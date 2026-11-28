@@ -554,16 +554,19 @@ export const flows = [
       const context = await browser.newContext({ viewport: VIEWPORT });
       await unlockDisplayContext(context, page, device);
       // Twelve timed events on one day: far more than a day's box holds on a 1080p screen.
-      const day = new Date().toLocaleDateString("en-CA", { timeZone: "America/Vancouver" });
+      // Match Vancouver's permanent UTC-7 (reliableTimeZone) and stub live alerts so an external warning cannot resize
+      // the stage between measuring the visible rows and reading "+N more".
+      const day = new Date().toLocaleDateString("en-CA", { timeZone: "Etc/GMT+7" });
       const events = Array.from({ length: 12 }, (_, i) => ({
         id: `e${i}`,
         title: `Event number ${i + 1}`,
-        start: `${day}T${String(8 + i).padStart(2, "0")}:00:00-08:00`,
-        end: `${day}T${String(8 + i).padStart(2, "0")}:30:00-08:00`,
+        start: `${day}T${String(8 + i).padStart(2, "0")}:00:00-07:00`,
+        end: `${day}T${String(8 + i).padStart(2, "0")}:30:00-07:00`,
         allDay: false,
         color: "#3b82f6",
         calendar: "family",
       }));
+      await context.route("**/api/display/alerts/**", (r) => r.fulfill({ json: { updatedAt: 1, alerts: [] } }));
       await context.route("**/api/display/calendar/**", (r) =>
         r.fulfill({ json: { updatedAt: 1, from: "2000-01-01", to: "2100-01-01", events, connected: true } }),
       );
@@ -571,11 +574,13 @@ export const flows = [
       await d.goto(device.url);
       const today = d.locator(".mo-today");
       await today.locator(".mo-more").waitFor();
-      const rows = await today.locator(".mo-ev").evaluateAll((els) => els.map((e) => [e.clientHeight, e.scrollHeight]));
+      const { rows, more } = await today.evaluate((el) => ({
+        rows: [...el.querySelectorAll(".mo-ev")].map((e) => [e.clientHeight, e.scrollHeight]),
+        more: el.querySelector(".mo-more")?.textContent ?? "",
+      }));
       expect(rows.length > 0 && rows.length < 12, `expected some rows hidden, got ${rows.length}`);
       for (const [shown, needed] of rows) expect(shown >= needed, `a row is squished (${shown}px of ${needed}px)`);
-      const more = await today.locator(".mo-more").textContent();
-      expect(more === `+${12 - rows.length} more`, `wrong count: ${more}`);
+      expect(more === `+${12 - rows.length} more`, `wrong count: ${more} (shown ${rows.length})`);
       await context.close();
     },
   },
