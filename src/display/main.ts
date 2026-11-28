@@ -722,6 +722,7 @@ function previewModeToggle(): HTMLButtonElement | null {
     { type: "button", class: "preview-mode", "aria-label": previewMode === "night" ? "Show day mode" : "Show night mode" },
     previewMode === "night" ? "Night" : "Day",
   ) as HTMLButtonElement;
+  if (window.parent !== window) btn.hidden = true;
   btn.addEventListener("click", () => {
     const next = (previewMode || "day") === "night" ? "day" : "night";
     setPreviewMode(next);

@@ -161,6 +161,22 @@ export const flows = [
       await page.goto(`${base}/household/`);
       await page.reload();
       await page.getByTestId("grid-editor").waitFor();
+      const mode = page.getByRole("button", { name: "Show night mode" });
+      await mode.waitFor();
+      const preview = page.frameLocator('iframe[title="Preview of This View"]');
+      await page.locator('[data-testid="grid-editor"][data-stage="ready"]').waitFor({ timeout: 10_000 });
+      // Cover the control with a widget hit target, as a calendar at the bottom of the view would.
+      const cover = page.locator("[data-widget]").first();
+      const originalGrid = await cover.getAttribute("style");
+      await cover.evaluate((el) => {
+        el.style.gridColumn = "1 / -1";
+        el.style.gridRow = "1 / -1";
+      });
+      await mode.click();
+      expect((await preview.locator("body").getAttribute("data-preview-mode")) === "night", "preview did not switch to night");
+      await page.getByRole("button", { name: "Show day mode" }).click();
+      expect((await preview.locator("body").getAttribute("data-preview-mode")) === "day", "preview did not switch back to day");
+      await cover.evaluate((el, style) => el.setAttribute("style", style), originalGrid);
       const widget = page.locator('[data-widget="home-countdown"]');
       // The keyboard moves the bottom-right corner, as dragging that corner does.
       await widget.focus();
