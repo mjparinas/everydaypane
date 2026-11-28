@@ -10,6 +10,7 @@ import { ShoppingList } from "@/components/ShoppingList";
 import { Bone } from "@/components/Skeleton";
 import { Mark } from "@/components/Wordmark";
 import type { DashboardConfig } from "@/lib/config/schema";
+import { notifyWallSignOut } from "@/lib/display/wallSignOut";
 import type { PlanId } from "@/lib/plans";
 import { signInHref } from "@/lib/site";
 
@@ -321,7 +322,9 @@ function AdminPanel({ email, personName, staff }: { email: string; personName?: 
 
   async function signOut() {
     await signOutThisPhone();
-    await fetch("/api/auth/signout/", { method: "POST" });
+    const response = await fetch("/api/auth/signout/", { method: "POST" });
+    if (!response.ok) throw new Error("Couldn't sign out");
+    notifyWallSignOut();
     // ClerkProvider mounts window.Clerk; revoke the browser session when present.
     const clerk = (window as unknown as { Clerk?: { signOut: (opts?: { redirectUrl?: string }) => Promise<void> } }).Clerk;
     if (clerk?.signOut) {

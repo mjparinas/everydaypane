@@ -16,7 +16,7 @@ export const DISPLAY_COOKIE = "ep_display";
 /** Wall document session for `/display/` (Melvin, 2026-11-23): bare `/d/<token>/` no longer unlocks the dashboard. */
 export const WALL_COOKIE = "ep_wall";
 /**
- * Unlock lasts until someone rotates the device link or deletes the display (Melvin, 2026-11-24).
+ * Unlock persists until the browser is locked or signed out, or the device link is rotated or deleted.
  * Browsers may clamp Max-Age (Chrome ~400 days); `/display/` re-issues cookies on each load so a living
  * wall stays unlocked. The seal expiry matches so a clamped cookie remains valid until Max-Age drops it.
  */
