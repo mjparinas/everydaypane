@@ -52,6 +52,7 @@ export function LiveLayoutEditor({
   const frame = useRef<HTMLIFrameElement>(null);
   const [scale, setScale] = useState(0.5);
   const [listening, setListening] = useState(false);
+  const [previewMode, setPreviewMode] = useState<"day" | "night">("day");
   const [drag, setDragState] = useState<Drag | null>(null);
   // Pointer handlers read the drag from this ref, not from the render: pointermove updates render at continuous
   // priority, so a fast pointerup could run with a closure from before the moves and drop the resize (seen in CI,
@@ -399,6 +400,21 @@ export function LiveLayoutEditor({
             );
           })}
         </div>
+        <button
+          type="button"
+          className="absolute right-2 bottom-2 z-20 rounded-full border border-white/30 bg-black/70 px-3 py-1 text-xs font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-50"
+          aria-label={previewMode === "night" ? "Show day mode" : "Show night mode"}
+          disabled={!listening}
+          onClick={() => {
+            const doc = frame.current?.contentDocument;
+            const control = doc?.querySelector<HTMLButtonElement>(".preview-mode");
+            if (!doc || !control) return;
+            control.click();
+            setPreviewMode(doc.body.dataset.previewMode === "night" ? "night" : "day");
+          }}
+        >
+          {previewMode === "night" ? "Night" : "Day"}
+        </button>
       </div>
     </div>
   );
