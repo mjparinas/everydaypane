@@ -315,11 +315,11 @@ html.portrait-view .stage {
   opacity: 1;
   transform: none;
 }
-/* Free walls (Melvin, 2026-11-28: "very transparent and subtle"): the mark sits in the edge padding's corner, under
-   the pop-ups, the night dimming and the screen saver, and never takes a touch. */
+/* Free walls (Melvin, 2026-11-28: "very transparent and subtle", highest z-index so it writes over everything):
+   the mark sits in the bottom-left corner over every layer and never takes a touch. */
 .brand-mark {
-  position: absolute;
-  z-index: 13;
+  position: fixed;
+  z-index: 2147483647;
   left: 10px;
   bottom: 10px;
   width: 26px;

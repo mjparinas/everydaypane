@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Widget } from "@/lib/config/schema";
@@ -1305,5 +1307,20 @@ describe("windy", () => {
     await vi.advanceTimersByTimeAsync(20);
     expect(el.querySelector(".wy-live iframe")).not.toBeNull();
     stop();
+  });
+});
+
+describe("brand mark", () => {
+  it("stays fixed in the bottom-left above every other display layer without taking touches", () => {
+    const css = readFileSync(resolve(process.cwd(), "src/display/display.css"), "utf8");
+    const block = css.match(/\.brand-mark\s*\{([^}]+)\}/)?.[1];
+    expect(block).toBeTruthy();
+    expect(block).toMatch(/position:\s*fixed\s*;/);
+    expect(block).toMatch(/pointer-events:\s*none\s*;/);
+    const markZ = Number(block?.match(/z-index:\s*(-?\d+)\s*;/)?.[1]);
+    expect(Number.isFinite(markZ)).toBe(true);
+    const otherZ = [...css.replace(/\.brand-mark\s*\{[^}]+\}/, "").matchAll(/z-index:\s*(-?\d+)\s*;/g)].map((m) => Number(m[1]));
+    expect(otherZ.length).toBeGreaterThan(0);
+    expect(markZ).toBeGreaterThan(Math.max(...otherZ));
   });
 });
