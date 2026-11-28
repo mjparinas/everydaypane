@@ -144,7 +144,7 @@ export function HomeView() {
               <Wordmark height={40} className="mb-5" />
               <Eyebrow>Family wall dashboard</Eyebrow>
               <p className="mt-3 inline-flex items-center gap-2 rounded-full border border-brand/25 bg-brand/10 px-3 py-1 text-sm font-semibold text-brand">
-                <span aria-hidden="true">✦</span> 14 days of Household free · No card
+                <span aria-hidden="true">✦</span> 14 days of Household free · No card needed
               </p>
               <h1 className="mt-4 font-display text-[2.55rem] leading-[1.05] font-extrabold tracking-tight text-balance sm:text-6xl">
                 Your Home, <span className="bg-gradient-to-r from-brand to-sky bg-clip-text text-transparent">at a glance.</span>
