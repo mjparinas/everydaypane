@@ -1325,4 +1325,22 @@ describe("brand mark", () => {
     expect(otherZ.length).toBeGreaterThan(0);
     expect(markZ).toBeGreaterThan(Math.max(...otherZ));
   });
+
+  it("keeps the Free plan pill fixed above the saver and leaves previews clear", () => {
+    const css = readFileSync(resolve(process.cwd(), "src/display/display.css"), "utf8");
+    const block = css.match(/\.free-plan-badge\s*\{([^}]+)\}/)?.[1];
+    expect(block).toBeTruthy();
+    expect(block).toMatch(/position:\s*fixed\s*;/);
+    expect(block).toMatch(/pointer-events:\s*none\s*;/);
+
+    const badgeZ = Number(block?.match(/z-index:\s*(-?\d+)\s*;/)?.[1]);
+    const saverZ = Number(css.match(/\.saver\s*\{[^}]*z-index:\s*(-?\d+)\s*;/s)?.[1]);
+    expect(Number.isFinite(badgeZ)).toBe(true);
+    expect(Number.isFinite(saverZ)).toBe(true);
+    expect(badgeZ).toBeGreaterThan(saverZ);
+
+    const main = readFileSync(resolve(process.cwd(), "src/display/main.ts"), "utf8");
+    expect(main).toMatch(/p\.plan === "free" && !PREVIEW/);
+    expect(main).toMatch(/const on = !PREVIEW &&/);
+  });
 });

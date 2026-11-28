@@ -345,7 +345,7 @@ function scheduleLoop(p: DisplayPayload) {
 function render(force = false) {
   if (!payload) return;
   const p = payload;
-  if (p.plan === "free") {
+  if (p.plan === "free" && !PREVIEW) {
     if (!freePlanBadge.isConnected) app.append(freePlanBadge);
   } else freePlanBadge.remove();
   const now = new Date();
@@ -610,7 +610,7 @@ function popups() {
 let mark: HTMLElement | null = null;
 let serverBrandMark: boolean | null = null;
 function brandMark() {
-  const on = serverBrandMark ?? payload?.brandMark === true;
+  const on = !PREVIEW && (serverBrandMark ?? payload?.brandMark === true);
   if (on && !mark) app.append((mark = h("div", { class: "brand-mark", "aria-hidden": "true" })));
   else if (!on && mark) {
     mark.remove();
