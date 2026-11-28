@@ -1,5 +1,6 @@
 import type { BriefSource } from "@/lib/briefSources";
 import type { DashboardConfig, Theme, View } from "@/lib/config/schema";
+import type { PlanId } from "@/lib/plans";
 import type { SchoolDayOff } from "@/lib/schoolCalendar";
 import type { ShoppingCategory } from "@/lib/shopping";
 
@@ -7,6 +8,7 @@ import type { ShoppingCategory } from "@/lib/shopping";
 // src/lib/display/payload.ts, read by src/display/. Types only, so the display bundle carries no schema code.
 
 export interface DisplayPayload {
+  plan: PlanId;
   version: number;
   device: { id: string; name: string } | null; // null: an admin's preview
   name: string;

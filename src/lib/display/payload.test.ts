@@ -12,6 +12,7 @@ describe("display payload", () => {
     expect(p.views.map((v) => v.id).sort()).toEqual(["home", "morning", "night"]);
     expect(Object.keys(p.themes)).toEqual(["aurora"]);
     expect(p.fixedViewId).toBeNull();
+    expect(p.plan).toBe("paid");
     expect(p.instantRefresh).toBe(false);
     expect(JSON.stringify(p)).not.toContain("integrations");
   });
@@ -27,6 +28,10 @@ describe("display payload", () => {
 
   it("can mark Household instant refresh", () => {
     expect(displayPayload(defaultConfig(), 1, device(null), null, { instantRefresh: true }).instantRefresh).toBe(true);
+  });
+
+  it("includes the account plan for display branding", () => {
+    expect(displayPayload(defaultConfig(), 1, device(null), null, { plan: "free" }).plan).toBe("free");
   });
 
   it("sends only a device's own view", () => {

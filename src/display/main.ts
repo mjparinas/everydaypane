@@ -78,6 +78,12 @@ let draftActive = false;
 
 const stage = h("main", { class: "stage" });
 const dim = h("div", { class: "dim", "aria-hidden": "true" });
+const freePlanBadge = h(
+  "div",
+  { class: "free-plan-badge", role: "img", "aria-label": "Everydaypane Free plan" },
+  h("img", { src: "/brand/mark.svg", alt: "", "aria-hidden": "true" }),
+  h("span", {}, "Free"),
+);
 const offlineDot = h("div", { class: "offline", role: "status" }, "Offline · showing saved data");
 const activityIndicator = h("div", { class: "updating", role: "status", "aria-label": "Checking for updates" });
 activityIndicator.append(h("span", { class: "spinner", "aria-hidden": "true" }), h("span", {}, "Updating"));
@@ -339,6 +345,9 @@ function scheduleLoop(p: DisplayPayload) {
 function render(force = false) {
   if (!payload) return;
   const p = payload;
+  if (p.plan === "free") {
+    if (!freePlanBadge.isConnected) app.append(freePlanBadge);
+  } else freePlanBadge.remove();
   const now = new Date();
   const { view, period, theme, palette, dimLevel } = pick(p, now);
   const mode = palette === theme.night ? "night" : "day";
