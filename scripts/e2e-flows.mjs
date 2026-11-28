@@ -312,6 +312,33 @@ export const flows = [
     },
   },
   {
+    name: "the app opens on Notes with tabs for To-Dos, Shopping, Meals, Chores and More",
+    async run({ browser, page, base, expect }) {
+      const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, storageState: await page.context().storageState() });
+      const p = await phone.newPage();
+      const errors = [];
+      p.on("pageerror", (e) => errors.push(e.message));
+      await p.goto(`${base}/app/`);
+      await p.getByRole("form", { name: "Post a note" }).waitFor();
+      const tabs = p.getByRole("navigation", { name: "Sections" });
+      await tabs.getByRole("button", { name: "Notes" }).and(p.locator("[aria-current=page]")).waitFor();
+      await p.getByRole("button", { name: "Add to Shopping" }).click();
+      await p.getByPlaceholder("Milk, bread, apples").waitFor();
+      expect(new URL(p.url()).hash === "#shopping", `address after Add to Shopping: ${p.url()}`);
+      await tabs.getByRole("button", { name: "To-Dos" }).click();
+      await p.getByText("No to-do lists yet").waitFor();
+      await p.goBack();
+      await tabs.getByRole("button", { name: "More" }).click();
+      await p.getByRole("heading", { name: "Whiteboard" }).waitFor();
+      await p.goBack();
+      await p.getByPlaceholder("Milk, bread, apples").waitFor();
+      const overflow = await p.evaluate(() => document.documentElement.scrollWidth > innerWidth);
+      expect(!overflow, "the app home scrolls sideways on a phone");
+      expect(errors.length === 0, errors.join("\n"));
+      await phone.close();
+    },
+  },
+  {
     name: "a family note reaches the display",
     async run({ browser, page, base, expect }) {
       const r = await page.request.post(`${base}/api/messages/`, {
@@ -340,7 +367,9 @@ export const flows = [
     async run({ browser, page, base, expect }) {
       const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, storageState: await page.context().storageState() });
       const p = await phone.newPage();
-      await p.goto(`${base}/family/`);
+      // The whiteboard lives under the family page's More tab.
+      await p.goto(`${base}/family/#more`);
+      await p.getByRole("heading", { name: "Whiteboard" }).waitFor();
       const canvas = p.getByRole("img", { name: "Whiteboard" }).or(p.locator("canvas[aria-label='Whiteboard']"));
       await canvas.scrollIntoViewIfNeeded();
       await p.getByRole("button", { name: "Colour #e11d48" }).click();
@@ -366,6 +395,8 @@ export const flows = [
       const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, storageState: await page.context().storageState() });
       const p = await phone.newPage();
       await p.goto(`${base}/family/`);
+      // Meals is its own tab; the page opens on Notes.
+      await p.getByRole("navigation", { name: "Sections" }).getByRole("button", { name: "Meals" }).click();
       // Tomorrow, not today: from 8 PM the widget starts at tomorrow, so a meal planned for today drops off in the evening.
       const tomorrow = p.getByRole("region", { name: /^Tomorrow/ });
       // Exact name: a "Repeat Dinner on …" select is also a combobox whose name contains Dinner.
@@ -523,16 +554,19 @@ export const flows = [
       const context = await browser.newContext({ viewport: VIEWPORT });
       await unlockDisplayContext(context, page, device);
       // Twelve timed events on one day: far more than a day's box holds on a 1080p screen.
-      const day = new Date().toLocaleDateString("en-CA", { timeZone: "America/Vancouver" });
+      // Match Vancouver's permanent UTC-7 (reliableTimeZone) and stub live alerts so an external warning cannot resize
+      // the stage between measuring the visible rows and reading "+N more".
+      const day = new Date().toLocaleDateString("en-CA", { timeZone: "Etc/GMT+7" });
       const events = Array.from({ length: 12 }, (_, i) => ({
         id: `e${i}`,
         title: `Event number ${i + 1}`,
-        start: `${day}T${String(8 + i).padStart(2, "0")}:00:00-08:00`,
-        end: `${day}T${String(8 + i).padStart(2, "0")}:30:00-08:00`,
+        start: `${day}T${String(8 + i).padStart(2, "0")}:00:00-07:00`,
+        end: `${day}T${String(8 + i).padStart(2, "0")}:30:00-07:00`,
         allDay: false,
         color: "#3b82f6",
         calendar: "family",
       }));
+      await context.route("**/api/display/alerts/**", (r) => r.fulfill({ json: { updatedAt: 1, alerts: [] } }));
       await context.route("**/api/display/calendar/**", (r) =>
         r.fulfill({ json: { updatedAt: 1, from: "2000-01-01", to: "2100-01-01", events, connected: true } }),
       );
@@ -540,11 +574,13 @@ export const flows = [
       await d.goto(device.url);
       const today = d.locator(".mo-today");
       await today.locator(".mo-more").waitFor();
-      const rows = await today.locator(".mo-ev").evaluateAll((els) => els.map((e) => [e.clientHeight, e.scrollHeight]));
+      const { rows, more } = await today.evaluate((el) => ({
+        rows: [...el.querySelectorAll(".mo-ev")].map((e) => [e.clientHeight, e.scrollHeight]),
+        more: el.querySelector(".mo-more")?.textContent ?? "",
+      }));
       expect(rows.length > 0 && rows.length < 12, `expected some rows hidden, got ${rows.length}`);
       for (const [shown, needed] of rows) expect(shown >= needed, `a row is squished (${shown}px of ${needed}px)`);
-      const more = await today.locator(".mo-more").textContent();
-      expect(more === `+${12 - rows.length} more`, `wrong count: ${more}`);
+      expect(more === `+${12 - rows.length} more`, `wrong count: ${more} (shown ${rows.length})`);
       await context.close();
     },
   },

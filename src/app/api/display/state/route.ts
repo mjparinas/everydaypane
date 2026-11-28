@@ -25,7 +25,7 @@ export async function GET(req: Request) {
   // A Free household's wall shows only what Free includes; Household widgets stay as "paused" notes (trial ended).
   // The household preview keeps every view, so a Free admin can still open and tidy the ones the wall dropped.
   const shown = plan === "paid" || preview ? config : lockForFree(config);
-  return json(displayPayload(shown, version, device, preview, { instantRefresh: plan === "paid" }), 200, {
+  return json(displayPayload(shown, version, device, preview, { instantRefresh: plan === "paid", brandMark: plan === "free" }), 200, {
     ETag: etag,
     "Cache-Control": "no-cache",
     "X-Display-Release": DISPLAY_ASSET_VERSION,
