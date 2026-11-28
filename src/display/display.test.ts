@@ -1327,6 +1327,6 @@ describe("brand mark", () => {
 
     const main = readFileSync(resolve(process.cwd(), "src/display/main.ts"), "utf8");
     expect(main).toMatch(/const on = !PREVIEW &&/);
-    expect(main).toContain("\"Free\"");
+    expect(main).toContain('"Free"');
   });
 });
