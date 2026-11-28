@@ -4,6 +4,7 @@ import { signInHref } from "@/lib/site";
 
 import { requestSession, signedInEmail, TEST_SESSION_COOKIE } from "./auth";
 import { sha256 } from "./crypto";
+import { lockDisplayCookies } from "./displayAuth";
 import { env } from "./env";
 import { json, notFound, sameOrigin } from "./http";
 
@@ -77,5 +78,6 @@ export async function signOutAdmin(_req: Request): Promise<Response> {
   const res = json({ ok: true, redirect: signInHref("/admin/") });
   res.headers.append("Set-Cookie", `${TEST_SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
   res.headers.append("Set-Cookie", `${ADMIN_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`);
+  for (const cookie of lockDisplayCookies()) res.headers.append("Set-Cookie", cookie);
   return res;
 }
