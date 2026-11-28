@@ -1316,6 +1316,8 @@ describe("brand mark", () => {
     const block = css.match(/\.brand-mark\s*\{([^}]+)\}/)?.[1];
     expect(block).toBeTruthy();
     expect(block).toMatch(/position:\s*fixed\s*;/);
+    expect(block).toMatch(/width:\s*52px\s*;/);
+    expect(block).toMatch(/height:\s*52px\s*;/);
     expect(block).toMatch(/pointer-events:\s*none\s*;/);
     const markZ = Number(block?.match(/z-index:\s*(-?\d+)\s*;/)?.[1]);
     expect(Number.isFinite(markZ)).toBe(true);

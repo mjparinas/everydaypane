@@ -322,8 +322,8 @@ html.portrait-view .stage {
   z-index: 2147483647;
   left: 10px;
   bottom: 10px;
-  width: 26px;
-  height: 26px;
+  width: 52px;
+  height: 52px;
   background: url(/brand/mark.svg) center / contain no-repeat;
   opacity: 0.18;
   pointer-events: none;
