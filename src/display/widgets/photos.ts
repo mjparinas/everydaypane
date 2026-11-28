@@ -359,6 +359,7 @@ export const photos = (
             dropAndRetry();
             return;
           }
+          fb.img.onload = fb.img.onerror = null;
           paint([fb], false, true);
         };
         fb.img.onerror = dropAndRetry;
@@ -379,6 +380,7 @@ export const photos = (
     const done = () => {
       if (stopped || --waiting > 0) return;
       window.clearTimeout(loadTimer);
+      for (const p of panes) p.img.onload = p.img.onerror = null;
       pending = [];
       // Every frame keeps to one pass: a feed change or midnight reshuffles only what this pass hasn't shown.
       for (const p of picks) seen.add(pickKey(p));
