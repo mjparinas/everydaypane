@@ -331,8 +331,8 @@ html.portrait-view .stage {
   pointer-events: none;
 }
 .brand-mark img {
-  width: 52px;
-  height: 52px;
+  width: 26px;
+  height: 26px;
 }
 /* Widgets fed from the server dim while the screen can't reach it; the ones the screen works out itself don't. */
 .app.is-offline .cell:not(.cell-clock, .cell-date, .cell-moon, .cell-timer, .cell-pomodoro, .cell-photos, .cell-whiteboard) {

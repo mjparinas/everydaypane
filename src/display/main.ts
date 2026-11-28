@@ -627,7 +627,7 @@ function brandMark() {
       "div",
       { class: "brand-mark", role: "img", "aria-label": "Everydaypane Free plan" },
       h("img", { src: "/brand/mark.svg", alt: "", "aria-hidden": "true" }),
-      h("span", {}, "Everydaypane · Free"),
+      h("span", {}, "Free"),
     );
     app.append(mark);
   } else if (!on && mark) {
