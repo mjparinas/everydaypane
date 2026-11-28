@@ -1,5 +1,6 @@
 import type { DashboardConfig, Theme } from "@/lib/config/schema";
 import type { DisplayPayload } from "@/lib/display/types";
+import type { PlanId } from "@/lib/plans";
 
 /** Enough of a device for the display payload: id, name, and which view it shows (null = schedule). */
 export type DisplayDevice = { id: string; name: string; viewId: string | null };
@@ -10,7 +11,7 @@ export function displayPayload(
   version: number,
   device: DisplayDevice | null,
   previewViewId: string | null = null,
-  opts: { instantRefresh?: boolean; brandMark?: boolean } = {},
+  opts: { instantRefresh?: boolean; brandMark?: boolean; plan?: PlanId } = {},
 ): DisplayPayload {
   const fixed = previewViewId ?? (device?.viewId && config.views.some((v) => v.id === device.viewId) ? device.viewId : null);
   const scheduled = config.schedule.enabled
@@ -26,6 +27,7 @@ export function displayPayload(
   for (const t of config.themes) if (themeIds.has(t.id)) themes[t.id] = t;
   const doorbell = config.integrations.homeAssistant.doorbell;
   return {
+    plan: opts.plan ?? "paid",
     version,
     device: device ? { id: device.id, name: device.name } : null,
     name: config.name,

@@ -148,4 +148,20 @@ describe("Refresh displays", () => {
       expect(body.feeds.shopping ?? 0).toBe(first.feeds.shopping ?? 0);
     });
   });
+
+  it("refreshes display state when the household plan changes", async () => {
+    const account = await createAccount("Free wall", "free.wall@example.com");
+    const { token } = await addDevice(account.id, "Kitchen", null);
+    const headers = { "x-display-token": token };
+    const initial = await stateGET(req("/api/display/state/", { headers }));
+    expect(initial.status).toBe(200);
+    expect(await initial.json()).toMatchObject({ plan: "free", instantRefresh: false });
+
+    await setAccountPlan(account.id, "paid");
+    const upgraded = await stateGET(
+      req("/api/display/state/", { headers: { ...headers, "if-none-match": initial.headers.get("etag") ?? "" } }),
+    );
+    expect(upgraded.status).toBe(200);
+    expect(await upgraded.json()).toMatchObject({ plan: "paid", instantRefresh: true });
+  });
 });
