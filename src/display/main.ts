@@ -408,9 +408,13 @@ async function loadState(): Promise<boolean> {
   }
   if (r.live && r.releaseVersion && r.releaseVersion !== document.body.dataset.v && reloadForRelease(r.releaseVersion)) return true;
   if (r.notModified) return true;
+  if (r.data) serverBrandMark = r.data.brandMark === true;
   // An embedded Views preview keeps showing the admin's draft until they clear it or leave.
   if (draftActive && payload) {
-    if (r.data) etag = r.etag ?? etag;
+    if (r.data) {
+      etag = r.etag ?? etag;
+      brandMark();
+    }
     return true;
   }
   if (!r.data) return false;
@@ -595,8 +599,9 @@ function popups() {
 // ---- Free walls: a faint Everydaypane mark in the bottom-left corner (Melvin, 2026-11-28). ----
 
 let mark: HTMLElement | null = null;
+let serverBrandMark: boolean | null = null;
 function brandMark() {
-  const on = payload?.brandMark === true;
+  const on = serverBrandMark ?? payload?.brandMark === true;
   if (on && !mark) app.append((mark = h("div", { class: "brand-mark", "aria-hidden": "true" })));
   else if (!on && mark) {
     mark.remove();
