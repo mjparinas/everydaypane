@@ -29,6 +29,7 @@ import {
 import { h } from "./dom";
 import { clockParts } from "./format";
 import { attachModal } from "./modal";
+import { modeOverrideActive, readWallMode, saveWallMode, type WallModeOverride } from "./mode";
 import { messagePopups } from "./popups";
 import { reloadForRelease } from "./release";
 import { screenSaver, type MountIdleView, type Saver } from "./saver";
@@ -52,6 +53,9 @@ let periodTimer: number | undefined;
 let statePollTimer: number | undefined;
 let statePollFailures = 0;
 let statePolling = false;
+let wallModeDevice: string | null = null;
+let wallMode: WallModeOverride | null = null;
+let modeButton: HTMLButtonElement | null = null;
 
 function announcePreviewLayout() {
   if (!PREVIEW) return;
@@ -134,9 +138,18 @@ function pick(
   const theme = themeOf(p, view);
   // A fixed view still follows day and night from the schedule; an admin preview can force either.
   const modePeriod = period ?? currentPeriod(p.schedule, now, p.location.timeZone, sun);
-  const mode = previewMode || p.schedule[modePeriod].mode;
+  if (!PREVIEW && p.device && wallModeDevice !== p.device.id) {
+    wallModeDevice = p.device.id;
+    wallMode = readWallMode(p.device.id);
+  }
+  if (wallMode && !modeOverrideActive(wallMode, p.schedule, now, p.location.timeZone, sun)) {
+    wallMode = null;
+    if (wallModeDevice) saveWallMode(wallModeDevice, null);
+  }
+  const forcedMode = PREVIEW ? previewMode : wallMode?.mode;
+  const mode = forcedMode || p.schedule[modePeriod].mode;
   // Preview night uses the overnight period's dim so the palette and dimming match what evening/overnight look like.
-  const dimLevel = previewMode === "night" ? p.schedule.night.dim : previewMode === "day" ? 0 : p.schedule[modePeriod].dim;
+  const dimLevel = forcedMode === "night" ? p.schedule.night.dim : forcedMode === "day" ? 0 : p.schedule[modePeriod].dim;
   return { view, period, theme, palette: mode === "night" ? theme.night : theme.day, dimLevel };
 }
 
@@ -351,6 +364,11 @@ function render(force = false) {
   const now = new Date();
   const { view, period, theme, palette, dimLevel } = pick(p, now);
   const mode = palette === theme.night ? "night" : "day";
+  if (modeButton) {
+    modeButton.disabled = false;
+    modeButton.textContent = mode === "night" ? "Night" : "Day";
+    modeButton.setAttribute("aria-label", mode === "night" ? "Show day mode" : "Show night mode");
+  }
   const screen = idleTheme(p);
   if (screen) applyTheme(screen, mode === "night" ? screen.night : screen.day, mode);
   else applyTheme(theme, palette, mode);
@@ -698,7 +716,10 @@ async function wakeLock() {
   }
 }
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) void wakeLock();
+  if (!document.hidden) {
+    void wakeLock();
+    render();
+  }
 });
 
 function nightlyReload() {
@@ -714,20 +735,26 @@ function nightlyReload() {
   );
 }
 
-/** Admin preview only (Melvin, 2026-11-22): a quiet control to flip day ↔ night without leaving the page. */
-function previewModeToggle(): HTMLButtonElement | null {
-  if (!PREVIEW) return null;
+/** A wall override lasts until the next scheduled mode change; previews keep their own mode. */
+function modeToggle(): HTMLButtonElement {
   const btn = h(
     "button",
-    { type: "button", class: "preview-mode", "aria-label": previewMode === "night" ? "Show day mode" : "Show night mode" },
+    { type: "button", class: PREVIEW ? "preview-mode" : "preview-mode wall-mode", "aria-label": "Show night mode" },
     previewMode === "night" ? "Night" : "Day",
   ) as HTMLButtonElement;
-  if (window.parent !== window) btn.hidden = true;
+  btn.disabled = true;
+  if (PREVIEW && window.parent !== window) btn.hidden = true;
   btn.addEventListener("click", () => {
-    const next = (previewMode || "day") === "night" ? "day" : "night";
-    setPreviewMode(next);
-    btn.textContent = next === "night" ? "Night" : "Day";
-    btn.setAttribute("aria-label", next === "night" ? "Show day mode" : "Show night mode");
+    const p = payload;
+    if (!p) return;
+    const next = shown.mode === "night" ? "day" : "night";
+    if (PREVIEW) setPreviewMode(next);
+    else if (p.device) {
+      const now = new Date();
+      const scheduled = p.schedule[currentPeriod(p.schedule, now, p.location.timeZone, sun)].mode;
+      wallMode = next === scheduled ? null : { mode: next, startedAt: now.getTime() };
+      saveWallMode(p.device.id, wallMode);
+    }
     render();
   });
   return btn;
@@ -811,9 +838,9 @@ async function start() {
   // Preview with no ?mode= still gets a starting mode from the schedule once settings load; default the button to day
   // until then so the control has a label.
   if (PREVIEW && !previewMode) setPreviewMode("day");
-  const modeBtn = previewModeToggle();
+  modeButton = modeToggle();
   const lockBtn = lockDisplayControl();
-  app.replaceChildren(stage, dim, offlineDot, activityIndicator, ...(modeBtn ? [modeBtn] : []), ...(lockBtn ? [lockBtn] : []));
+  app.replaceChildren(stage, dim, offlineDot, activityIndicator, modeButton, ...(lockBtn ? [lockBtn] : []));
   saver = screenSaver(app, () => payload, undefined, mountIdleView);
   // Offline has to read from across the kitchen: an amber pill that says since when, and the widgets fed from the
   // server dim, so saved data never passes for live (design review, 2026-11-26).

@@ -85,6 +85,16 @@ export const flows = [
         () => document.documentElement.scrollWidth > innerWidth || document.documentElement.scrollHeight > innerHeight,
       );
       expect(!overflow, "page scrolls");
+      const currentMode = await d.page.locator("html").getAttribute("data-mode");
+      const nextMode = currentMode === "day" ? "night" : "day";
+      await d.page.getByRole("button", { name: `Show ${nextMode} mode` }).click();
+      expect((await d.page.locator("html").getAttribute("data-mode")) === nextMode, "wall mode did not change");
+      await d.page.reload();
+      await d.page.waitForFunction((mode) => document.documentElement.dataset.mode === mode, nextMode);
+      await d.page.getByRole("button", { name: `Show ${currentMode} mode` }).waitFor();
+      expect((await d.page.locator("html").getAttribute("data-mode")) === nextMode, "wall mode did not survive reload");
+      await d.page.getByRole("button", { name: `Show ${currentMode} mode` }).click();
+      expect((await d.page.locator("html").getAttribute("data-mode")) === currentMode, "wall mode did not switch back");
       expect(d.errors.length === 0, d.errors.join("\n"));
       await d.context.close();
     },
