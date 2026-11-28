@@ -241,30 +241,6 @@ html.portrait-view .stage {
   pointer-events: none;
   transition: opacity 4s;
 }
-.free-plan-badge {
-  position: fixed;
-  right: max(16px, env(safe-area-inset-right));
-  bottom: max(16px, env(safe-area-inset-bottom));
-  z-index: 2147483646;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 10px 5px 6px;
-  border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--surface) 46%, transparent);
-  color: var(--text);
-  opacity: 0.68;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  line-height: 1;
-  pointer-events: none;
-}
-.free-plan-badge img {
-  width: 16px;
-  height: 16px;
-}
 /* Screen saver (Melvin, 2026-11-21): photos only, or dark. Over the dashboard, under the doorbell and the alert strip.
    The dashboard underneath is hidden so the browser stops painting it. */
 .saver {
@@ -321,7 +297,7 @@ html.portrait-view .stage {
   position: absolute;
   z-index: 40;
   right: 16px;
-  bottom: 12px;
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 52px);
   padding: 10px 20px;
   border-radius: 999px;
   font-size: calc(22px * var(--font-scale, 1));
@@ -339,18 +315,24 @@ html.portrait-view .stage {
   opacity: 1;
   transform: none;
 }
-/* Free walls (Melvin, 2026-11-28: "very transparent and subtle", highest z-index so it writes over everything):
-   the mark sits in the bottom-left corner over every layer and never takes a touch. */
+/* Free walls: the mark remains visible over every layer without taking touches. */
 .brand-mark {
   position: fixed;
   z-index: 2147483647;
-  left: 10px;
-  bottom: 10px;
+  left: max(10px, env(safe-area-inset-left));
+  top: max(10px, env(safe-area-inset-top));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 600;
+  opacity: 0.3;
+  pointer-events: none;
+}
+.brand-mark img {
   width: 52px;
   height: 52px;
-  background: url(/brand/mark.svg) center / contain no-repeat;
-  opacity: 0.18;
-  pointer-events: none;
 }
 /* Widgets fed from the server dim while the screen can't reach it; the ones the screen works out itself don't. */
 .app.is-offline .cell:not(.cell-clock, .cell-date, .cell-moon, .cell-timer, .cell-pomodoro, .cell-photos, .cell-whiteboard) {
@@ -362,7 +344,7 @@ html.portrait-view .stage {
   position: absolute;
   right: 16px;
   top: 16px;
-  z-index: 51;
+  z-index: 2147483647;
   display: flex;
   align-items: center;
   gap: 7px;
@@ -433,36 +415,42 @@ html.portrait-view .stage {
   outline: none;
 }
 .wall-mode {
-  bottom: 56px;
+  position: fixed;
+  z-index: 2147483647;
+  left: auto;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
   min-height: 44px;
   padding: 8px 16px;
-  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  background: color-mix(in srgb, var(--surface) 45%, transparent);
   color: var(--text);
   font-size: calc(16px * var(--font-scale, 1));
-  opacity: 0.85;
+  opacity: 0.75;
 }
-.saving .wall-mode {
+.saving .wall-mode,
+.saving .lock-display {
   visibility: hidden;
 }
 
 /* Soft-lock the wall (hold): clears cookies, back to the QR gate. Quiet so it doesn't fight widgets. */
 .lock-display {
-  position: absolute;
-  left: 12px;
-  bottom: 12px;
-  z-index: 30;
+  position: fixed;
+  left: max(12px, env(safe-area-inset-left));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  z-index: 2147483647;
+  min-height: 44px;
   margin: 0;
-  padding: 4px 10px;
+  padding: 8px 16px;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--text) 18%, transparent);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--surface) 70%, transparent);
-  color: var(--muted);
+  background: color-mix(in srgb, var(--surface) 45%, transparent);
+  color: var(--text);
   font: inherit;
-  font-size: calc(12px * var(--font-scale, 1));
+  font-size: calc(16px * var(--font-scale, 1));
   font-weight: 500;
   letter-spacing: 0.02em;
-  opacity: 0.4;
+  opacity: 0.75;
   cursor: pointer;
   touch-action: manipulation;
   transition:
@@ -477,6 +465,11 @@ html.portrait-view .stage {
 }
 .lock-display.holding {
   border-color: var(--danger);
+}
+.wall-mode:focus-visible,
+.lock-display:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
 }
 .lock-display:disabled {
   opacity: 0.55;

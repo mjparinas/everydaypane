@@ -84,12 +84,6 @@ let draftActive = false;
 
 const stage = h("main", { class: "stage" });
 const dim = h("div", { class: "dim", "aria-hidden": "true" });
-const freePlanBadge = h(
-  "div",
-  { class: "free-plan-badge", role: "img", "aria-label": "Everydaypane Free plan" },
-  h("img", { src: "/brand/mark.svg", alt: "", "aria-hidden": "true" }),
-  h("span", {}, "Free"),
-);
 const offlineDot = h("div", { class: "offline", role: "status" }, "Offline · showing saved data");
 const activityIndicator = h("div", { class: "updating", role: "status", "aria-label": "Checking for updates" });
 activityIndicator.append(h("span", { class: "spinner", "aria-hidden": "true" }), h("span", {}, "Updating"));
@@ -360,9 +354,6 @@ function scheduleLoop(p: DisplayPayload) {
 function render(force = false) {
   if (!payload) return;
   const p = payload;
-  if (p.plan === "free" && !PREVIEW) {
-    if (!freePlanBadge.isConnected) app.append(freePlanBadge);
-  } else freePlanBadge.remove();
   const now = new Date();
   const { view, period, theme, palette, dimLevel } = pick(p, now);
   const mode = palette === theme.night ? "night" : "day";
@@ -625,14 +616,21 @@ function popups() {
   }
 }
 
-// ---- Free walls: a faint Everydaypane mark in the bottom-left corner (Melvin, 2026-11-28). ----
+// ---- Free walls: a faint Everydaypane mark and plan label. ----
 
 let mark: HTMLElement | null = null;
 let serverBrandMark: boolean | null = null;
 function brandMark() {
   const on = !PREVIEW && (serverBrandMark ?? payload?.brandMark === true);
-  if (on && !mark) app.append((mark = h("div", { class: "brand-mark", "aria-hidden": "true" })));
-  else if (!on && mark) {
+  if (on && !mark) {
+    mark = h(
+      "div",
+      { class: "brand-mark", role: "img", "aria-label": "Everydaypane Free plan" },
+      h("img", { src: "/brand/mark.svg", alt: "", "aria-hidden": "true" }),
+      h("span", {}, "Everydaypane · Free"),
+    );
+    app.append(mark);
+  } else if (!on && mark) {
     mark.remove();
     mark = null;
   }

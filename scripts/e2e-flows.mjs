@@ -100,6 +100,106 @@ export const flows = [
     },
   },
   {
+    name: "wall controls and Free mark stay above widgets",
+    async run({ browser, page, base, expect }) {
+      const device = await addDevice(page, base, "home");
+      const context = await browser.newContext({ viewport: VIEWPORT, serviceWorkers: "block" });
+      await copyAdminSession(context, page, base);
+      await context.route("**/api/display/state/**", async (route) => {
+        const response = await route.fetch();
+        if (response.status() !== 200) return route.fulfill({ response });
+        const body = await response.json();
+        await route.fulfill({ response, json: { ...body, plan: "free", brandMark: true } });
+      });
+      const wall = await context.newPage();
+      await unlockOnPage(wall, device);
+      await wall.locator(".cell-clock").first().waitFor();
+      const mark = wall.getByRole("img", { name: "Everydaypane Free plan" });
+      await mark.waitFor();
+      const positions = await wall.evaluate(() => {
+        const mark = document.querySelector(".brand-mark");
+        const mode = document.querySelector(".wall-mode");
+        const lock = document.querySelector(".lock-display");
+        const updating = document.querySelector(".updating");
+        const rect = (el) => {
+          const r = el.getBoundingClientRect();
+          return { left: r.left, top: r.top, bottom: r.bottom, right: r.right };
+        };
+        const under = document.createElement("div");
+        Object.assign(under.style, { position: "fixed", inset: "0", zIndex: "2147483646" });
+        document.body.append(under);
+        const hit = (el) => {
+          const r = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+        };
+        return {
+          mark: rect(mark),
+          mode: rect(mode),
+          lock: rect(lock),
+          updating: rect(updating),
+          markPassesTouches: getComputedStyle(mark).pointerEvents === "none",
+          modeHit: hit(mode),
+          lockHit: hit(lock),
+          layers: [mark, mode, lock, updating].map((el) => getComputedStyle(el).zIndex),
+        };
+      });
+      expect(positions.mark.left < 20 && positions.mark.top < 20, "Free mark is not in the upper-left corner");
+      expect(positions.lock.left < 20 && positions.lock.bottom > 1060, "Lock is not in the bottom-left corner");
+      expect(positions.mode.right > 1900 && positions.mode.bottom > 1060, "Day/Night is not in the bottom-right corner");
+      expect(positions.mode.bottom === positions.lock.bottom, "Day/Night is not aligned with Lock");
+      expect(positions.updating.right > 1900 && positions.updating.top < 20, "Updating is not in the upper-right corner");
+      expect(positions.markPassesTouches && positions.modeHit && positions.lockHit, "floating controls are covered");
+      expect(
+        positions.layers.every((z) => z === "2147483647"),
+        "floating elements are not at the highest layer",
+      );
+      const clearsOffline = await wall.evaluate(() => {
+        const app = document.querySelector(".app");
+        const indicator = document.querySelector(".offline");
+        app.classList.add("is-offline");
+        indicator.classList.add("show");
+        const clear = indicator.getBoundingClientRect().bottom <= document.querySelector(".wall-mode").getBoundingClientRect().top;
+        app.classList.remove("is-offline");
+        indicator.classList.remove("show");
+        return clear;
+      });
+      expect(clearsOffline, "Day/Night overlaps the offline indicator");
+      const buttonsMatch = async () =>
+        wall.evaluate(() => {
+          const mode = document.querySelector(".wall-mode");
+          const lock = document.querySelector(".lock-display");
+          const a = getComputedStyle(mode);
+          const b = getComputedStyle(lock);
+          return (
+            a.fontSize === b.fontSize &&
+            a.fontWeight === b.fontWeight &&
+            a.opacity === b.opacity &&
+            a.backgroundColor === b.backgroundColor &&
+            mode.getBoundingClientRect().bottom === lock.getBoundingClientRect().bottom
+          );
+        });
+      expect(await buttonsMatch(), "Day/Night does not match Lock");
+      const currentMode = await wall.locator("html").getAttribute("data-mode");
+      const nextMode = currentMode === "day" ? "night" : "day";
+      await wall.getByRole("button", { name: `Show ${nextMode} mode` }).click();
+      expect((await wall.locator("html").getAttribute("data-mode")) === nextMode, "covered Day/Night control did not work");
+      await wall.mouse.move(400, 200);
+      await wall.waitForFunction(
+        () =>
+          getComputedStyle(document.querySelector(".wall-mode")).opacity ===
+          getComputedStyle(document.querySelector(".lock-display")).opacity,
+      );
+      expect(await buttonsMatch(), "Day/Night no longer matches Lock after switching modes");
+      const lock = wall.getByRole("button", { name: "Hold to lock this display" });
+      const lockBox = await lock.boundingBox();
+      await wall.mouse.move(lockBox.x + lockBox.width / 2, lockBox.y + lockBox.height / 2);
+      await wall.mouse.down();
+      await wall.waitForURL(/\/display\/unlock/, { timeout: 5000 });
+      await wall.mouse.up();
+      await context.close();
+    },
+  },
+  {
     name: "a display picks up admin changes by polling",
     async run({ browser, page, base, expect }) {
       const device = await addDevice(page, base, "home");
