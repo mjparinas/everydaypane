@@ -1317,7 +1317,10 @@ panel can be complex if you need it to be."
   each merge commit gets its own full run, because merges land minutes apart and a cancelled run left them unchecked.
   Markdown-only changes still get a green "CI passed" (so branch protection is happy), but types, tests and the build
   are skipped (Melvin, 2026-11-23: document changes shouldn't trigger CI tests).
-- A bug fix comes with a test that fails without it. Flaky tests are fixed at the cause, never retried.
+- A bug fix comes with a test that fails without it.
+- **Never just re-run flaky tests — fix them** (Melvin, 2026-11-28: "dont just re-run flaky tests, fix them"). Don't retry
+  a failing test or re-run a failed CI job hoping it passes; diagnose and fix the underlying cause (race condition,
+  unstubbed live network call, time-zone drift, shared state, etc.), even when the flake is unrelated to the PR.
 - Test data is plain and readable; nothing random.
 - **Agents fix and merge their own pull requests** (Melvin, 2026-11-17: "auto fix and merge prs please"). An agent
   fixes CI failures and review feedback on the pull requests it opens, and merges each one once "CI passed" is green.
