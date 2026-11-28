@@ -150,7 +150,7 @@ describe("Refresh displays", () => {
   });
 
   it("refreshes display state when the household plan changes", async () => {
-    const account = await createAccount("Free wall", "free.wall@example.com");
+    const account = await createAccount("Free wall", "free.wall@example.com", undefined, { trial: false });
     const { token } = await addDevice(account.id, "Kitchen", null);
     const headers = { "x-display-token": token };
     const initial = await stateGET(req("/api/display/state/", { headers }));
