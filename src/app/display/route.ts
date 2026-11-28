@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
-import { readCookie } from "@/server/auth";
-import { tokenFromSealedCookie, unlockDisplayCookies, WALL_COOKIE, wallCookieFromRequest } from "@/server/displayAuth";
+import { readCookie, requestSession } from "@/server/auth";
+import { lockDisplayCookies, tokenFromSealedCookie, unlockDisplayCookies, WALL_COOKIE, wallCookieFromRequest } from "@/server/displayAuth";
 import { displayHtml } from "@/server/displayHtml";
 
 /**
@@ -12,7 +12,9 @@ export async function GET(req: Request) {
   const wall = readCookie(req, WALL_COOKIE);
   const token = await tokenFromSealedCookie(wall);
   const device = token ? await wallCookieFromRequest(req) : null;
-  if (token && device) {
+  const session = device ? await requestSession(req) : null;
+  const otherHousehold = Boolean(device && session && device.accountId !== session.accountId);
+  if (token && device && !otherHousehold) {
     const cookies = unlockDisplayCookies(token);
     const res = displayHtml({
       token,
@@ -29,5 +31,6 @@ export async function GET(req: Request) {
   const locked = NextResponse.redirect(new URL("/display/unlock/", req.url));
   locked.headers.set("Cache-Control", "no-store");
   locked.headers.set("Vary", "Cookie");
+  if (otherHousehold) for (const cookie of lockDisplayCookies()) locked.headers.append("Set-Cookie", cookie);
   return locked;
 }

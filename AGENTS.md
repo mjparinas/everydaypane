@@ -1286,10 +1286,10 @@ panel can be complex if you need it to be."
   is turned on in Clerk; this app does not gate on it (Melvin, 2026-11-25). Nothing a request writes can add someone
   to those staff lists. CI uses `AUTH_TEST_MODE=1` and `ep_test_session` instead of Clerk.
 - **Wall unlock with your phone** (Melvin, 2026-11-23: QR is for the display, not household `/signin/` — Tuned-style
-  code relay; kept through the Clerk migration; indefinite once unlocked Melvin, 2026-11-24): `/display/unlock/` shows
+  code relay; kept through the Clerk migration; persistent once unlocked Melvin, 2026-11-24): `/display/unlock/` shows
   a QR and eight-character code (`device_sign_ins`, 10 minutes). The phone opens `/signin/phone/`, signs in with Clerk
   (or test mode) if needed, **picks which display**, and taps Approve; the wall polls and claims `ep_wall` +
-  `ep_display` for that device. Unlock lasts until **New link** or the display is deleted (`DISPLAY_COOKIE_MS` is years;
+  `ep_display` for that device. Unlock lasts until the browser is locked or signed out, **New link**, or display deletion (`DISPLAY_COOKIE_MS` is years;
   `/display/` re-issues cookies on each load). Signed-in browsers on the wall can pick a display without QR
   (`POST /api/auth/device/select/`). Codes and poll secrets are stored only as hashes; the handoff is encrypted until
   the wall takes it once.
@@ -1307,9 +1307,12 @@ panel can be complex if you need it to be."
   settings, or anything beyond those three APIs through that helper — but the same token still unlocks `/api/display/*`
   if someone crafts requests (as the wall already can).
 - **Display image auth:** unlocking `/display/` sets HttpOnly `ep_wall` (`Path=/`) and `ep_display`
-  (`Path=/api/display/`) for years (effectively until New link / delete; browsers may clamp Max-Age, and each
+  (`Path=/api/display/`) for years (until local lock or sign-out, New link or deletion; browsers may clamp Max-Age, and each
   `/display/` load refreshes both); `<img>` uses `ep_display`; the long-lived device token stays in
   `x-display-token` / `data-token` for fetch, never in image query strings.
+- Signing out of an account clears the wall cookies in that browser and tells any open wall tab to lock; other screens
+  stay unlocked. If a browser signs into a different household while an old wall cookie remains, `/display/` clears it
+  and asks to unlock again.
 - **Home Assistant URL:** must be public https; changing it (save or backup restore) clears the stored token and
   Cloudflare Access pair so they are never sent to a new host.
 - Error reports are scrubbed of emails, display tokens (including 8-character `/d/` links) and cookies before they leave (`src/lib/sentryScrub.ts`).

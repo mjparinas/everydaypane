@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { OPEN_TABS, PERIOD_TABS, resolveAdminTab, type AdminTab } from "@/lib/adminTabs";
+import { notifyWallSignOut } from "@/lib/display/wallSignOut";
 import { signInHref } from "@/lib/site";
 
 import { AdminAuthCard, AdminShell } from "./AdminChrome";
@@ -171,6 +172,7 @@ export function AdminApp() {
   async function signOut() {
     try {
       await api("/api/admin/signout/", { method: "POST", body: "{}" });
+      notifyWallSignOut();
       setGate("signin");
       setStaff(null);
     } catch (e) {

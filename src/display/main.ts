@@ -6,6 +6,7 @@ import { widgetVisible } from "@/lib/config/visibility";
 import { parseDraftMessage, previewLayoutMessage, previewReadyMessage } from "@/lib/display/draftMessage";
 import type { DisplayPayload, HaData, WeatherData } from "@/lib/display/types";
 import { diffWidgets, isPortraitView, placeWidgets, sameStageGrid, stageGridStyle, type PlacedWidget } from "@/lib/display/viewDiff";
+import { onWallSignOut } from "@/lib/display/wallSignOut";
 
 import { onAlarm, startAlarms } from "./alarm";
 import { alertStrip } from "./alerts";
@@ -41,6 +42,7 @@ import type { Cleanup, WidgetContext } from "./widgets/types";
 // Household long-poll for instant refresh), the next period change and the burn-in shift.
 
 const app = document.getElementById("app") as HTMLElement;
+if (!PREVIEW && TOKEN) onWallSignOut(() => location.replace("/display/unlock/"));
 let payload: DisplayPayload | null = null;
 let etag: string | undefined;
 const mounts = new Map<string, { cell: HTMLElement; stop: Cleanup; widget: Widget }>();
