@@ -284,7 +284,7 @@ const localDate = (now: number, timeZone: string) =>
 
 /**
  * The days one feed covers: the whole month grid around today (a week either side of the month) and at least the
- * next six weeks (the most a month widget can show from this week), so the month view and the schedule share one fetch.
+ * next eight weeks (the most a month widget can show from this week), so the month view and the schedule share one fetch.
  */
 export function feedRange(now: number, timeZone: string): { from: string; to: string; today: string } {
   const today = localDate(now, timeZone);
@@ -292,8 +292,8 @@ export function feedRange(now: number, timeZone: string): { from: string; to: st
   const nextMonth = addDays(first, 32).slice(0, 8) + "01";
   const from = addDays(first, -7);
   const monthEnd = addDays(nextMonth, 7);
-  const sixWeeks = addDays(today, 43);
-  return { from, to: monthEnd > sixWeeks ? monthEnd : sixWeeks, today };
+  const eightWeeks = addDays(today, 57);
+  return { from, to: monthEnd > eightWeeks ? monthEnd : eightWeeks, today };
 }
 
 async function eventsFor(
@@ -346,7 +346,7 @@ export async function calendarFeed(accountId: string, config: DashboardConfig, n
     TTL,
     async () => {
       const lists = await Promise.all(calendars.map((c) => eventsFor(accountId, c, from, to)));
-      return { updatedAt: now, from, to, events: sortEvents(lists.flat()).slice(0, 600) };
+      return { updatedAt: now, from, to, events: sortEvents(lists.flat()).slice(0, 800) };
     },
     now,
   );

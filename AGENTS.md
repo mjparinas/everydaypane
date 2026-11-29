@@ -40,7 +40,7 @@ same change, and moves it out of **In progress** when it merges.
 | Phone edit QR (`editQr`) | QR to `/d/<token>/edit/` for meals, shopping, messages and family photos with no sign-in | This display's address |
 | Countdowns (`countdown`) | Days until holidays, birthdays, **anniversaries** and events, yearly ones roll over; the age a birthday turns or an anniversary's years; an optional **photo per date**; on the day it leads the tile with the photo large ("Happy birthday, Sam!", `celebrate`, on by default) | Settings document; photos in the private photo library store (`src/server/countdownPhotos.ts`) |
 | Schedule (`agenda`) | Today, or the next 1 to 14 days | Google Calendar + Microsoft 365 + iCal links, family events |
-| Month calendar (`calendarMonth`) | Month grid or 1 to 6 weeks from this one, Sunday or Monday start, weekends on or off, title toggle, fit titles (wrap/shrink, on by default), scroll after N weeks (default 3), optional tap-to-open day details with every event and its source colour | Google Calendar + Microsoft 365 + iCal links, family events |
+| Month calendar (`calendarMonth`) | Month grid or 1 to 8 weeks from this one, Sunday or Monday start, weekends on or off, title toggle, fit titles (wrap/shrink, on by default), scroll after N weeks (default 3), optional tap-to-open day details with every event and its source colour | Google Calendar + Microsoft 365 + iCal links, family events |
 | Week calendar (`calendarWeek`) | One week in a grid, optional weekends | Same calendar feed |
 | Up next (`calendarUpNext`) | The next event large, with a short following list | Same calendar feed |
 | Garbage day (`garbage`) | Next pickups, 1 to 8 weeks | Township of Langley (Recycle Coach) |
@@ -358,17 +358,18 @@ npm run templates:previews  # regenerate public/templates/*.png from real widget
 - **B.C. permanent daylight time** (Melvin, 2026-11-22): some display browsers have old time-zone data and move
   `America/Vancouver` back one hour in November. Everydaypane uses Vancouver's historical rules before the March 8,
   2026 transition and fixed UTC−7 after it for clocks, dates, calendars and time-of-day display schedules.
-- **Month calendar weeks and weekends** (Melvin, 2026-11-21: "allow users to customize how many weeks to display,
-  minimum 1, max is 6", and "allow calendar to hide or show weekends"): the month widget shows the whole month (the
-  default, as before) or 1 to 6 weeks starting with this one (`weeks`), and can drop the Saturday and Sunday columns
-  (`showWeekends`, on by default). Rolling weeks don't dim the next month's days and mark the 1st of the next month
-  ("Dec 1"). The heading names only the single month showing the most (never "November – December 2026"), stays sticky
-  while that month clearly leads, and slides the outgoing month up as the incoming month slides in from the bottom in
-  proportion to how much of the outgoing month is left while scrolling (Melvin, 2026-11-28). The calendar feed covers at
-  least the next six weeks for this. Weeks already started on Sunday or Monday (`weekStartsOn`).
+- **Month calendar weeks and weekends** (Melvin, 2026-11-21: "allow users to customize how many weeks to display",
+  extended to 8 weeks 2026-11-28, and "allow calendar to hide or show weekends"): the month widget shows the whole month
+  (the default, as before) or 1 to 8 weeks starting with this one (`weeks`), and can drop the Saturday and Sunday
+  columns (`showWeekends`, on by default). Rolling weeks don't dim the next month's days and mark the 1st of the next
+  month ("Dec 1"). The heading names only a single month (never "November – December 2026"), stays sticky on the current
+  month until the week holding the 1st of the next month rises to the top row, and slides the outgoing month up as the
+  incoming month slides in from the bottom over the second half of that last week leaving the top (Melvin, 2026-11-28).
+  The calendar feed covers at least the next eight weeks for this. Weeks already started on Sunday or Monday
+  (`weekStartsOn`).
 - **Month calendar fit titles and scroll** (Melvin, 2026-11-22): event titles wrap (and shrink if needed) so they are
   not cut off with an ellipsis (`fitTitles`, on by default); busy days still use “+N more”. When the grid has more
-  week rows than `scrollWeeks` (1 to 6, default 3), each week is sized as if only that many fit the tile and the rest
+  week rows than `scrollWeeks` (1 to 8, default 3), each week is sized as if only that many fit the tile and the rest
   scrolls by touch.
 - **Commute time** (Melvin, 2026-11-19): drive times with live traffic from home to up to six places (work, school),
   set up in Settings › Commute; a place can have a "be there by" time, and the widget then says when to leave (see
@@ -758,7 +759,7 @@ panel can be complex if you need it to be."
   The widget uses the same five-second Home Assistant feed as the other tiles.
 - **Google Calendar:** an admin connects one Google account from Settings (OAuth, `calendar.readonly`, redirect
   `<site>/api/google/callback/`); the refresh token is a stored secret, the chosen calendars and their colours live in
-  `config.integrations.google.calendars`. The server fetches the month grid around today plus the next six weeks into
+  `config.integrations.google.calendars`. The server fetches the month grid around today plus the next eight weeks into
   one five-minute feed (`/api/display/calendar/`) that the schedule and month widgets share. Events are placed by the
   dashboard's time zone (tzdata has B.C. on UTC−7 all year from 2026, so don't hard-code −08:00 in tests).
 - **Google Tasks** (Melvin, 2026-11-17: he asked for Google Keep, which has no API for personal accounts, and chose

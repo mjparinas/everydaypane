@@ -86,10 +86,17 @@ export const agenda: Mount<"agenda"> = (el, w, ctx) => {
 const MO_GAP_PX = 3;
 /** Smallest event title size when fitting (Melvin, 2026-11-22). */
 const FIT_FLOOR_PX = 8;
-/** Half-width of the share band around 50/50 where the outgoing month title slides up as the next slides in. */
-const TITLE_SLIDE_BAND = 0.12;
+/** Portion of the outgoing month's last week row over which the title slides out as the 1st rises to the top. */
+const TITLE_SLIDE_PORTION = 0.5;
 /** Snap tiny edge fractions so subpixel scroll rounding never leaves a clipped sliver at rest. */
 const TITLE_SLIDE_EPS = 0.005;
+
+export interface RowFrame {
+  /** Distance from the scroll viewport's top edge to this week row's top edge (px). */
+  top: number;
+  /** Row height in px. */
+  height: number;
+}
 
 export interface MonthHeading {
   /** Earlier (or sole) visible month in YYYY-MM. */
@@ -198,8 +205,8 @@ export const calendarMonth: Mount<"calendarMonth"> = (el, w, ctx) => {
       const cur = curSpan;
       const next = nextSpan;
       const syncTitle = () => {
-        const weights = visibleWeekWeights(daysEl, weeks, w.scrollWeeks);
-        applyMonthHeading(cur, next, monthHeading(weeks, weights, w.scrollWeeks), month);
+        const frames = visibleRowFrames(daysEl, weeks, w.scrollWeeks);
+        applyMonthHeading(cur, next, monthHeading(weeks, frames), month);
       };
       syncTitle();
       daysEl.addEventListener("scroll", syncTitle, { passive: true });
@@ -301,94 +308,77 @@ function monthLabel(ym: string): string {
   return fmt("UTC", { month: "long", year: "numeric" }).format(noon(`${ym}-01`));
 }
 
+/** Month key (YYYY-MM) for a week row: switches to the next month on the week holding its 1st (or first visible day). */
+const weekMonth = (wk: string[]): string => wk[wk.length - 1]?.slice(0, 7) ?? "";
+
 /**
- * Picks the single month heading to show and, while scrolling between two months, how far the outgoing title has slid
- * up as the incoming title slides in from the bottom (Melvin, 2026-11-28). A month stays sticky while it clearly leads;
- * around the 50/50 crossover the outgoing title moves in proportion to how much of that month is left.
+ * Picks the single month heading to show and, while scrolling, how far the outgoing title has slid up as the incoming
+ * title slides in from the bottom (Melvin, 2026-11-28). The heading stays on the current month until the week holding
+ * the 1st of the next month reaches the top row: sticky for the first half of that last week leaving the top, then
+ * sliding in proportion to how much of that week is left.
  */
-export function monthHeading(weeks: string[][], rowWeights?: number[], scrollWeeks?: number): MonthHeading {
-  const totals = new Map<string, number>();
+export function monthHeading(weeks: string[][], rows?: RowFrame[]): MonthHeading {
+  const firstWeek = weeks[0];
+  if (!firstWeek) return { current: "", next: null, progress: 0 };
+  if (!rows || rows.length === 0) {
+    return { current: weekMonth(firstWeek), next: null, progress: 0 };
+  }
+
+  // Topmost week row that still extends below the viewport's top edge.
+  let topIdx = 0;
   for (let i = 0; i < weeks.length; i++) {
-    const wk = weeks[i];
-    const weight = rowWeights ? (rowWeights[i] ?? 0) : 1;
-    if (!wk || weight <= 0) continue;
-    for (const day of wk) {
-      const ym = day.slice(0, 7);
-      totals.set(ym, (totals.get(ym) ?? 0) + weight);
+    const row = rows[i];
+    if (row && row.height > 0 && row.top + row.height > 0.5) {
+      topIdx = i;
+      break;
     }
-  }
-  const entries = [...totals.entries()];
-  // Descending by visible weight; Map insertion order breaks ties in favour of the earlier month.
-  const byWeight = [...entries].sort((a, b) => b[1] - a[1]);
-  const top = byWeight[0];
-  if (!top) return { current: "", next: null, progress: 0 };
-  const runnerUp = byWeight[1];
-  if (!rowWeights || !scrollWeeks || weeks.length <= scrollWeeks || !runnerUp) {
-    return { current: top[0], next: null, progress: 0 };
+    topIdx = i;
   }
 
-  const [first, second] = top[0] <= runnerUp[0] ? [top, runnerUp] : [runnerUp, top];
-  const [earlier, earlierW] = first;
-  const [later, laterW] = second;
-  const pairTotal = earlierW + laterW;
-  const share = pairTotal > 0 ? earlierW / pairTotal : 1;
-
-  // Reachable share range of `earlier` over `earlier + later` across the scroll span so the title never sits half-slid
-  // at the very top or bottom of the grid.
-  let minShare = 1;
-  let maxShare = 0;
-  for (let start = 0; start <= weeks.length - scrollWeeks; start++) {
-    let a = 0;
-    let b = 0;
-    for (let r = start; r < start + scrollWeeks; r++) {
-      for (const day of weeks[r] ?? []) {
-        const ym = day.slice(0, 7);
-        if (ym === earlier) a++;
-        else if (ym === later) b++;
-      }
-    }
-    if (a + b > 0) {
-      const s = a / (a + b);
-      if (s < minShare) minShare = s;
-      if (s > maxShare) maxShare = s;
-    }
+  const curWeek = weeks[topIdx];
+  const curRow = rows[topIdx];
+  if (!curWeek || !curRow || curRow.height <= 0) {
+    return { current: weekMonth(firstWeek), next: null, progress: 0 };
+  }
+  const curMonth = weekMonth(curWeek);
+  const nextWeek = weeks[topIdx + 1];
+  const nextMonth = nextWeek ? weekMonth(nextWeek) : "";
+  if (!nextMonth || nextMonth === curMonth) {
+    return { current: curMonth, next: null, progress: 0 };
   }
 
-  if (maxShare < 0.5) return { current: later, next: null, progress: 0 };
-  if (minShare >= 0.5) return { current: earlier, next: null, progress: 0 };
-
-  const hi = Math.min(0.5 + TITLE_SLIDE_BAND, maxShare);
-  const lo = Math.max(0.5 - TITLE_SLIDE_BAND, minShare);
-  if (share >= hi) return { current: earlier, next: null, progress: 0 };
-  if (share <= lo) return { current: later, next: null, progress: 0 };
-
-  const progress = (hi - share) / (hi - lo);
-  if (progress <= TITLE_SLIDE_EPS) return { current: earlier, next: null, progress: 0 };
-  if (progress >= 1 - TITLE_SLIDE_EPS) return { current: later, next: null, progress: 0 };
-  return { current: earlier, next: later, progress };
+  // How much of this last week of `curMonth` is still below the top edge (1 at rest, 0 as the 1st reaches the top).
+  const remaining = Math.max(0, Math.min(1, (curRow.top + curRow.height) / curRow.height));
+  if (remaining >= TITLE_SLIDE_PORTION) {
+    return { current: curMonth, next: null, progress: 0 };
+  }
+  const progress = (TITLE_SLIDE_PORTION - remaining) / TITLE_SLIDE_PORTION;
+  if (progress <= TITLE_SLIDE_EPS) return { current: curMonth, next: null, progress: 0 };
+  if (progress >= 1 - TITLE_SLIDE_EPS) return { current: nextMonth, next: null, progress: 0 };
+  return { current: curMonth, next: nextMonth, progress };
 }
 
-function visibleWeekWeights(daysEl: HTMLElement, weeks: string[][], scrollWeeks: number): number[] {
+function visibleRowFrames(daysEl: HTMLElement, weeks: string[][], scrollWeeks: number): RowFrame[] | undefined {
   const box = daysEl.getBoundingClientRect();
   const cells = daysEl.children;
   const firstCell = cells[0];
   if (box.height > 0 && firstCell) {
     const firstRect = firstCell.getBoundingClientRect();
     if (firstRect.height > 0) {
-      const weights: number[] = [];
+      const frames: RowFrame[] = [];
       let idx = 0;
       for (let i = 0; i < weeks.length; i++) {
         const wk = weeks[i];
         const cell = cells[idx];
         idx += wk?.length ?? 0;
         if (!cell) {
-          weights.push(0);
+          frames.push({ top: 0, height: 0 });
           continue;
         }
         const r = i === 0 ? firstRect : cell.getBoundingClientRect();
-        weights.push(Math.max(0, Math.min(r.bottom, box.bottom) - Math.max(r.top, box.top)));
+        frames.push({ top: r.top - box.top, height: r.height });
       }
-      return weights;
+      return frames;
     }
   }
   const viewH = daysEl.clientHeight;
@@ -396,13 +386,9 @@ function visibleWeekWeights(daysEl: HTMLElement, weeks: string[][], scrollWeeks:
     const rowH = (viewH - (scrollWeeks - 1) * MO_GAP_PX) / scrollWeeks;
     const step = rowH + MO_GAP_PX;
     const top = daysEl.scrollTop;
-    const bottom = top + viewH;
-    return weeks.map((_, i) => {
-      const rowTop = i * step;
-      return Math.max(0, Math.min(rowTop + rowH, bottom) - Math.max(rowTop, top));
-    });
+    return weeks.map((_, i) => ({ top: i * step - top, height: rowH }));
   }
-  return weeks.map((_, i) => (i < scrollWeeks ? 1 : 0));
+  return undefined;
 }
 
 const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;

@@ -166,51 +166,74 @@ describe("month calendar scrolling heading", () => {
     return { el, daysEl, cur, next, stop };
   };
 
-  it("stays sticky while a month leads, slides proportionally through the crossover, and sticks on the next month", async () => {
-    // 2026-11-17 with 6 weeks (Nov 15–Dec 26) and scrollWeeks 3:
+  it("stays on November while Nov 22–28 is at the top, slides as Dec 1 rises to the top, and switches to January when Jan 1 reaches the top", async () => {
+    // 2026-11-28 with 8 weeks (Nov 22–Jan 16) and scrollWeeks 3:
     // rowH = 100px, gap = 3px => clientHeight = 306px, step = 103px.
-    const { daysEl, cur, next, stop } = await mountMonth("2026-11-17T12:00:00-07:00", { weeks: 6, scrollWeeks: 3 });
+    // Row 0: Nov 22–28 (Nov)
+    // Row 1: Nov 29–Dec 5 (Dec 1!)
+    // Row 2..4: Dec 6–26 (Dec)
+    // Row 5: Dec 27–Jan 2 (Jan 1!)
+    const { daysEl, cur, next, stop } = await mountMonth("2026-11-28T12:00:00-07:00", { weeks: 8, scrollWeeks: 3 });
     Object.defineProperty(daysEl, "clientHeight", { configurable: true, get: () => 306 });
     const scrollTo = (y: number) => {
       daysEl.scrollTop = y;
       daysEl.dispatchEvent(new Event("scroll"));
     };
+    const shiftOf = (el: HTMLElement | null) => parseFloat(el?.style.transform.match(/-?\d+(\.\d+)?/)?.[0] ?? "0");
 
-    // At rest (0px): 16 Nov / 5 Dec (76% Nov) — sticky on November.
+    // At rest (0px): Nov 22–28 is at the top, Dec 1 is in row 2 — still November and sticky.
     scrollTo(0);
     expect(cur()?.textContent).toBe("November 2026");
     expect(cur()?.style.transform).toBe("");
     expect(next()?.hidden).toBe(true);
 
-    // Early scroll (30px, ~66% Nov): still in the sticky zone before the slide starts.
-    scrollTo(30);
+    // First half of Row 0 scrolling off (40px, 60% of Row 0 left): November stays sticky.
+    scrollTo(40);
     expect(cur()?.textContent).toBe("November 2026");
     expect(cur()?.style.transform).toBe("");
     expect(next()?.hidden).toBe(true);
 
-    // Mid-crossover (~81px, ~50/50 Nov/Dec): November slides up ~50% while December slides in from the bottom ~50%.
-    const shiftOf = (el: HTMLElement | null) => parseFloat(el?.style.transform.match(/-?\d+(\.\d+)?/)?.[0] ?? "0");
-    scrollTo(62);
+    // Second half of Row 0 scrolling off (60px -> 75px): November slides up proportionally as December slides in from below.
+    scrollTo(60);
     const earlyShift = shiftOf(cur());
-    scrollTo(81);
+    scrollTo(75); // 25px left of 100px row => halfway through the 50px slide
     expect(cur()?.textContent).toBe("November 2026");
     expect(next()?.hidden).toBe(false);
     expect(next()?.textContent).toBe("December 2026");
     const midShift = shiftOf(cur());
     const nextShift = shiftOf(next());
     expect(midShift).toBeLessThan(earlyShift);
-    expect(midShift).toBeLessThan(-40);
-    expect(midShift).toBeGreaterThan(-60);
-    // Outgoing bottom meets incoming top (next sits exactly 100% below current).
+    expect(midShift).toBeCloseTo(-50, 1);
     expect(nextShift - midShift).toBeCloseTo(100, 1);
 
-    // Past the crossover (140px, ~31% Nov / 69% Dec): December settles cleanly and stays sticky.
-    scrollTo(140);
+    // Row 1 (Dec 1) reaches the top row (103px): switches cleanly to sticky December.
+    scrollTo(103);
     expect(cur()?.textContent).toBe("December 2026");
     expect(cur()?.style.transform).toBe("");
     expect(next()?.hidden).toBe(true);
 
-    // Scrolling back to the top returns smoothly to sticky November.
+    // Through December (rows 2, 3, 4 at top = 206px, 309px, 412px): December stays sticky.
+    for (const y of [206, 309, 412, 450]) {
+      scrollTo(y);
+      expect(cur()?.textContent).toBe("December 2026");
+      expect(cur()?.style.transform).toBe("");
+      expect(next()?.hidden).toBe(true);
+    }
+
+    // Second half of Row 4 (Dec 20–26) scrolling off (487px): December slides up as January 2027 slides in.
+    scrollTo(487);
+    expect(cur()?.textContent).toBe("December 2026");
+    expect(next()?.hidden).toBe(false);
+    expect(next()?.textContent).toBe("January 2027");
+    expect(shiftOf(cur())).toBeCloseTo(-50, 1);
+
+    // Row 5 (Jan 1) reaches the top row (515px): switches cleanly to sticky January 2027.
+    scrollTo(515);
+    expect(cur()?.textContent).toBe("January 2027");
+    expect(cur()?.style.transform).toBe("");
+    expect(next()?.hidden).toBe(true);
+
+    // Scrolling back to the top returns cleanly to sticky November.
     scrollTo(0);
     expect(cur()?.textContent).toBe("November 2026");
     expect(cur()?.style.transform).toBe("");
@@ -218,41 +241,52 @@ describe("month calendar scrolling heading", () => {
     stop();
   });
 
-  it("never rests half-slid at the top or bottom scroll boundaries and handles year rollover", async () => {
-    // 2026-11-28 with 6 weeks (Nov 22–Jan 2): December already leads at the very top (12 Dec vs 9 Nov).
-    const topDec = await mountMonth("2026-11-28T12:00:00-07:00", { weeks: 6, scrollWeeks: 3 });
-    Object.defineProperty(topDec.daysEl, "clientHeight", { configurable: true, get: () => 306 });
-    topDec.daysEl.dispatchEvent(new Event("scroll"));
-    expect(topDec.cur()?.textContent).toBe("December 2026");
-    expect(topDec.cur()?.style.transform).toBe("");
-    expect(topDec.next()?.hidden).toBe(true);
-    topDec.stop();
+  it("shows the next month immediately when the 1st is already in the top row, and works with weekends hidden", async () => {
+    // 2026-11-29 (Sun): Row 0 is Nov 29–Dec 5, so Dec 1 is already in the top row.
+    const decAtTop = await mountMonth("2026-11-29T12:00:00-07:00", { weeks: 8, scrollWeeks: 3 });
+    expect(decAtTop.cur()?.textContent).toBe("December 2026");
+    expect(decAtTop.next()?.hidden).toBe(true);
+    decAtTop.stop();
 
-    // 2026-11-01 with 6 weeks (Nov 1–Dec 12): December barely leads at the very bottom (12 Dec vs 9 Nov), so it settles cleanly at maxScroll.
-    const botDec = await mountMonth("2026-11-01T12:00:00-07:00", { weeks: 6, scrollWeeks: 3 });
-    Object.defineProperty(botDec.daysEl, "clientHeight", { configurable: true, get: () => 306 });
-    botDec.daysEl.scrollTop = 309; // 3 * step (weeks 3..5)
-    botDec.daysEl.dispatchEvent(new Event("scroll"));
-    expect(botDec.cur()?.textContent).toBe("December 2026");
-    expect(botDec.cur()?.style.transform).toBe("");
-    expect(botDec.next()?.hidden).toBe(true);
-    botDec.stop();
-
-    // 2026-12-20 with 6 weeks (Dec 20–Jan 30): rolls over from December 2026 to January 2027.
-    const newYear = await mountMonth("2026-12-20T12:00:00-07:00", { weeks: 6, scrollWeeks: 3 });
-    Object.defineProperty(newYear.daysEl, "clientHeight", { configurable: true, get: () => 306 });
-    newYear.daysEl.scrollTop = 0;
-    newYear.daysEl.dispatchEvent(new Event("scroll"));
-    expect(newYear.cur()?.textContent).toBe("December 2026");
-    newYear.daysEl.scrollTop = 206;
-    newYear.daysEl.dispatchEvent(new Event("scroll"));
-    expect(newYear.cur()?.textContent).toBe("January 2027");
-    expect(newYear.next()?.hidden).toBe(true);
-    newYear.stop();
+    // With weekends hidden, Nov 1 (Sun) is dropped so Nov 2–6 starts November cleanly.
+    const weekdaysOnly = [
+      ["2026-10-26", "2026-10-27", "2026-10-28", "2026-10-29", "2026-10-30"],
+      ["2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06"],
+    ];
+    expect(
+      monthHeading(weekdaysOnly, [
+        { top: 0, height: 100 },
+        { top: 103, height: 100 },
+      ]),
+    ).toEqual({
+      current: "2026-10",
+      next: null,
+      progress: 0,
+    });
+    expect(
+      monthHeading(weekdaysOnly, [
+        { top: -75, height: 100 },
+        { top: 28, height: 100 },
+      ]),
+    ).toEqual({
+      current: "2026-10",
+      next: "2026-11",
+      progress: 0.5,
+    });
+    expect(
+      monthHeading(weekdaysOnly, [
+        { top: -103, height: 100 },
+        { top: 0, height: 100 },
+      ]),
+    ).toEqual({
+      current: "2026-11",
+      next: null,
+      progress: 0,
+    });
   });
 
   it("keeps a custom title fixed and snaps cleanly under reduced motion", async () => {
-    const custom = await mountMonth("2026-11-17T12:00:00-07:00", { weeks: 6, scrollWeeks: 3, title: "Family Schedule" });
+    const custom = await mountMonth("2026-11-28T12:00:00-07:00", { weeks: 8, scrollWeeks: 3, title: "Family Schedule" });
     expect(custom.el.querySelector(".mo-title")?.textContent).toBe("Family Schedule");
     expect(custom.cur()).toBeNull();
     custom.stop();
@@ -261,27 +295,19 @@ describe("month calendar scrolling heading", () => {
       "matchMedia",
       vi.fn(() => ({ matches: true }) as MediaQueryList),
     );
-    const reduced = await mountMonth("2026-11-17T12:00:00-07:00", { weeks: 6, scrollWeeks: 3 });
+    const reduced = await mountMonth("2026-11-28T12:00:00-07:00", { weeks: 8, scrollWeeks: 3 });
     Object.defineProperty(reduced.daysEl, "clientHeight", { configurable: true, get: () => 306 });
-    reduced.daysEl.scrollTop = 70; // still >50% Nov, inside the slide band
+    reduced.daysEl.scrollTop = 65; // inside first half of slide band (progress < 0.5)
     reduced.daysEl.dispatchEvent(new Event("scroll"));
     expect(reduced.cur()?.textContent).toBe("November 2026");
     expect(reduced.cur()?.style.transform).toBe("");
     expect(reduced.next()?.hidden).toBe(true);
 
-    reduced.daysEl.scrollTop = 92; // >50% Dec, still inside the slide band
+    reduced.daysEl.scrollTop = 85; // inside second half of slide band (progress >= 0.5)
     reduced.daysEl.dispatchEvent(new Event("scroll"));
     expect(reduced.cur()?.textContent).toBe("December 2026");
     expect(reduced.cur()?.style.transform).toBe("");
     expect(reduced.next()?.hidden).toBe(true);
     reduced.stop();
-  });
-
-  it("breaks exact ties in favour of the earlier month", () => {
-    const weeks = [
-      ["2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27", "2026-11-28", "2026-11-29", "2026-11-30"],
-      ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06", "2026-12-07"],
-    ];
-    expect(monthHeading(weeks)).toEqual({ current: "2026-11", next: null, progress: 0 });
   });
 });

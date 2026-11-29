@@ -64,7 +64,7 @@ export async function combinedFeed(accountId: string, config: DashboardConfig, n
       from,
       to,
       events: sortEvents([...(google?.value.events ?? []), ...(m365?.value.events ?? []), ...linked, ...family])
-        .slice(0, 800)
+        .slice(0, 1000)
         .map((e) => (config.calendarTitleCase ? { ...e, title: titleCase(e.title) } : e)),
     },
     connected: true,

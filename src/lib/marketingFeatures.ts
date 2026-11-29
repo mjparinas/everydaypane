@@ -39,7 +39,7 @@ const FEATURE_BLURBS: Partial<Record<WidgetType, string>> = {
   earth: "earth.nullschool.net centred on your place.",
   windy: "Windy's map on one layer: radar, rain, wind, temperature, clouds, snow or air quality.",
   agenda: "Today or the next 1–14 days from Google, iCal and family events.",
-  calendarMonth: "Month or 1–6 weeks, weekends on/off, fit titles, scroll.",
+  calendarMonth: "Month or 1–8 weeks, weekends on/off, fit titles, scroll.",
   calendarWeek: "One week in a grid, optional weekends.",
   calendarUpNext: "The next event large, with a short following list.",
   countdown: "Birthdays, anniversaries and holidays with a photo each; the age or the years, and a celebration on the day.",

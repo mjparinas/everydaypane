@@ -610,18 +610,18 @@ describe("month calendar", () => {
     expect((await month({ weeks: 1, weekStartsOn: 1 })).days).toEqual(["16", "17", "18", "19", "20", "21", "22"]);
   });
 
-  it("runs six weeks into the next month and titles only the month showing the most", async () => {
-    const m = await month({ weeks: 6 });
-    expect(m.days).toHaveLength(42);
-    expect(m.rows).toMatch(/^repeat\(6,/);
+  it("runs up to eight weeks into upcoming months and titles the top row's month", async () => {
+    const m = await month({ weeks: 8 });
+    expect(m.days).toHaveLength(56);
+    expect(m.rows).toMatch(/^repeat\(8,/);
     expect(m.scroll).toBe(true);
     expect(m.days.slice(16, 18)).toEqual(["Dec 1", "2"]);
+    expect(m.days.slice(47, 49)).toEqual(["Jan 1", "2"]);
     expect(m.title).toBe("November 2026");
 
-    // Showing all six weeks without scrolling gives December more days than November (26 vs 16).
-    const full = await month({ weeks: 6, scrollWeeks: 6 });
+    const full = await month({ weeks: 8, scrollWeeks: 8 });
     expect(full.scroll).toBe(false);
-    expect(full.title).toBe("December 2026");
+    expect(full.title).toBe("November 2026");
   });
 
   it("fills the tile without scrolling when there are at most scrollWeeks rows", async () => {

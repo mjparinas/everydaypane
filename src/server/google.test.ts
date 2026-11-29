@@ -91,11 +91,11 @@ describe("Google Calendar data", () => {
     expect(calendarName({ id: "abc@group.calendar.google.com", name: "Soccer" }, "Melvin Parinas")).toBe("Soccer");
   });
 
-  it("covers the month grid around today and the next six weeks", () => {
+  it("covers the month grid around today and the next eight weeks", () => {
     const now = Date.parse("2026-11-17T20:00:00Z");
-    // Six weeks from this one (Sunday Nov 15 to Saturday Dec 26) reach past the month grid.
-    expect(feedRange(now, "America/Vancouver")).toEqual({ from: "2026-10-25", to: "2026-12-30", today: "2026-11-17" });
-    expect(feedRange(Date.parse("2026-11-29T20:00:00Z"), "America/Vancouver").to).toBe("2027-01-11");
+    // Eight weeks from this one (Sunday Nov 15 to Saturday Jan 9) reach past the month grid.
+    expect(feedRange(now, "America/Vancouver")).toEqual({ from: "2026-10-25", to: "2027-01-13", today: "2026-11-17" });
+    expect(feedRange(Date.parse("2026-11-29T20:00:00Z"), "America/Vancouver").to).toBe("2027-01-25");
   });
 });
 

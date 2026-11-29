@@ -81,11 +81,14 @@ export const TIME_ZONES = [
   { value: "UTC", label: "UTC" },
 ] as const;
 
-// The month calendar shows the whole month, or 1 to 6 weeks starting with this one (Melvin, 2026-11-21).
-type WeeksChoice = "month" | "1" | "2" | "3" | "4" | "5" | "6";
+// The month calendar shows the whole month, or 1 to 8 weeks starting with this one (Melvin, 2026-11-21; 8 weeks 2026-11-28).
+type WeeksChoice = "month" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8";
 const WEEKS_OPTIONS: { value: WeeksChoice; label: string }[] = [
   { value: "month", label: "The Whole Month" },
-  ...(["1", "2", "3", "4", "5", "6"] as const).map((n) => ({ value: n, label: n === "1" ? "This Week" : `${n} weeks from this one` })),
+  ...(["1", "2", "3", "4", "5", "6", "7", "8"] as const).map((n) => ({
+    value: n,
+    label: n === "1" ? "This Week" : `${n} weeks from this one`,
+  })),
 ];
 
 function zoneOptions(current: string) {
@@ -634,7 +637,7 @@ function TypeSettings({
               label="Scroll After"
               value={w.scrollWeeks}
               min={1}
-              max={6}
+              max={8}
               format={(n) => `${n} week${n === 1 ? "" : "s"}`}
               onChange={(v) => e((x) => void (x.scrollWeeks = v))}
               hint="When the calendar shows more weeks than this, each week keeps that height and you can scroll the rest."

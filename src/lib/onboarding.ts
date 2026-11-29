@@ -71,7 +71,7 @@ export const ONBOARDING: readonly OnboardingStep[] = [
     points: [
       { text: "Google Calendar and Microsoft 365, each calendar in its own colour." },
       { text: "Today's schedule, a week grid, a month, or just “up next” in big letters across the room.", flag: "widget.calendarMonth" },
-      { text: "Pick Sunday or Monday weeks, hide weekends, show one to six weeks at a time." },
+      { text: "Pick Sunday or Monday weeks, hide weekends, show one to eight weeks at a time." },
       { text: "Changes on your phone reach the wall within a few minutes." },
     ],
     tip: "Household adds iCal links (school, sports teams, a shared Outlook calendar) and up to 50 calendars.",
