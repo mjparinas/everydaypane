@@ -361,9 +361,11 @@ npm run templates:previews  # regenerate public/templates/*.png from real widget
 - **Month calendar weeks and weekends** (Melvin, 2026-11-21: "allow users to customize how many weeks to display,
   minimum 1, max is 6", and "allow calendar to hide or show weekends"): the month widget shows the whole month (the
   default, as before) or 1 to 6 weeks starting with this one (`weeks`), and can drop the Saturday and Sunday columns
-  (`showWeekends`, on by default). Rolling weeks don't dim the next month's days; its first day reads "Dec 1" and the
-  title names both months. The calendar feed covers at least the next six weeks for this. Weeks already started on
-  Sunday or Monday (`weekStartsOn`).
+  (`showWeekends`, on by default). Rolling weeks don't dim the next month's days and mark the 1st of the next month
+  ("Dec 1"). The heading names only the single month showing the most (never "November – December 2026"), stays sticky
+  while that month clearly leads, and slides the outgoing month up as the incoming month slides in from the bottom in
+  proportion to how much of the outgoing month is left while scrolling (Melvin, 2026-11-28). The calendar feed covers at
+  least the next six weeks for this. Weeks already started on Sunday or Monday (`weekStartsOn`).
 - **Month calendar fit titles and scroll** (Melvin, 2026-11-22): event titles wrap (and shrink if needed) so they are
   not cut off with an ellipsis (`fitTitles`, on by default); busy days still use “+N more”. When the grid has more
   week rows than `scrollWeeks` (1 to 6, default 3), each week is sized as if only that many fit the tile and the rest

@@ -1516,6 +1516,23 @@ html.portrait-view .stage {
   font-size: 1.6em;
   font-weight: 700;
 }
+.mo-title-slide {
+  position: relative;
+  overflow: hidden;
+  line-height: 1.25;
+}
+.mo-title-line {
+  display: block;
+  white-space: nowrap;
+  will-change: transform;
+}
+.mo-title-line[hidden] {
+  display: none;
+}
+.mo-title-next {
+  position: absolute;
+  inset: 0;
+}
 .mo-grid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
