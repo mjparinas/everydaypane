@@ -2,7 +2,7 @@ import { addDays, byDay, dayLabel, eventDays, eventTime, isWeekend, localDate, m
 import type { CalendarData, CalendarEvent } from "@/lib/display/types";
 
 import { subscribe } from "../api";
-import { fill, fillTile, h } from "../dom";
+import { fill, fillTile, h, setText } from "../dom";
 import { fmt } from "../format";
 import { everyMinute } from "../ticker";
 import type { Mount } from "./types";
@@ -86,6 +86,19 @@ export const agenda: Mount<"agenda"> = (el, w, ctx) => {
 const MO_GAP_PX = 3;
 /** Smallest event title size when fitting (Melvin, 2026-11-22). */
 const FIT_FLOOR_PX = 8;
+/** Half-width of the share band around 50/50 where the outgoing month title slides up as the next slides in. */
+const TITLE_SLIDE_BAND = 0.12;
+/** Snap tiny edge fractions so subpixel scroll rounding never leaves a clipped sliver at rest. */
+const TITLE_SLIDE_EPS = 0.005;
+
+export interface MonthHeading {
+  /** Earlier (or sole) visible month in YYYY-MM. */
+  current: string;
+  /** Later visible month in YYYY-MM while sliding between two months, or null when sticky. */
+  next: string | null;
+  /** 0 when sticky; (0, 1) while `current` slides up and `next` slides in from the bottom. */
+  progress: number;
+}
 
 export const calendarMonth: Mount<"calendarMonth"> = (el, w, ctx) => {
   const root = h("div", { class: "w-month" }, h("div", { class: "w-empty" }, "Loading the calendar…"));
@@ -93,10 +106,13 @@ export const calendarMonth: Mount<"calendarMonth"> = (el, w, ctx) => {
   let data: CalendarData | null = null;
   let drawn = "";
   let closeDetails: (() => void) | null = null;
+  let stopScroll: (() => void) | null = null;
 
   const draw = (now: number) => {
     if (!data) return;
     if (data.connected === false) {
+      stopScroll?.();
+      stopScroll = null;
       root.className = "w-month";
       return fill(root, notConnected());
     }
@@ -104,6 +120,8 @@ export const calendarMonth: Mount<"calendarMonth"> = (el, w, ctx) => {
     const sig = `${data.updatedAt}|${today}|${el.clientHeight}|${w.fitTitles}|${w.scrollWeeks}|${w.showDayDetails}`;
     if (sig === drawn) return;
     drawn = sig;
+    stopScroll?.();
+    stopScroll = null;
 
     // Whole month (the default) or a rolling run of weeks starting with this one; weekends dropped if switched off.
     const rolling = w.weeks !== undefined;
@@ -120,44 +138,73 @@ export const calendarMonth: Mount<"calendarMonth"> = (el, w, ctx) => {
       ? `repeat(${weeks.length},minmax(calc((100% - ${(w.scrollWeeks - 1) * MO_GAP_PX}px) / ${w.scrollWeeks}),0))`
       : `repeat(${weeks.length},minmax(0,1fr))`;
 
+    // Show a single dominant month heading (never "Month – Month"); while scrolling across months, track the scroll.
+    const dynamicTitle = w.showTitle && !w.title && rolling && scrolling;
+    let curSpan: HTMLSpanElement | null = null;
+    let nextSpan: HTMLSpanElement | null = null;
+    let titleEl: HTMLDivElement | null = null;
+    if (w.showTitle) {
+      if (dynamicTitle) {
+        curSpan = h("span", { class: "mo-title-line mo-title-current" });
+        nextSpan = h("span", { class: "mo-title-line mo-title-next", hidden: true, "aria-hidden": "true" });
+        titleEl = h("div", { class: "mo-title mo-title-slide" }, curSpan, nextSpan);
+      } else {
+        const text = w.title || monthLabel(rolling ? monthHeading(weeks).current || month : month);
+        titleEl = h("div", { class: "mo-title" }, text);
+      }
+    }
+
+    const daysEl = h(
+      "div",
+      { class: `${cols} mo-days${scrolling ? " mo-scroll" : ""}`, style: `grid-template-rows:${rows}` },
+      ...weeks.flat().map((d) => {
+        const list = days.get(d) ?? [];
+        const dateText = fmt("UTC", { weekday: "long", month: "long", day: "numeric", year: "numeric" }).format(noon(d));
+        const contents = [
+          // In rolling weeks the first of a month says which month it starts ("Dec 1").
+          h("div", { class: "mo-num" }, rolling && d.endsWith("-01") ? shortDate(d) : String(Number(d.slice(8)))),
+          ...list.map((e) =>
+            h(
+              "div",
+              { class: `mo-ev${e.allDay ? " mo-all" : ""}`, style: `--c:${e.color}` },
+              e.allDay ? null : h("span", { class: "mo-t" }, eventTime(e, d, ctx.timeZone, ctx.hour12).replace(/^Until /, "→")),
+              e.title,
+            ),
+          ),
+        ];
+        const classes = `mo-day${!rolling && d.slice(0, 7) !== month ? " mo-out" : ""}${d === today ? " mo-today" : ""}${d < today ? " mo-past" : ""}`;
+        if (!w.showDayDetails) return h("div", { class: classes, "data-date": d }, ...contents);
+        const count = list.length ? `${list.length} event${list.length === 1 ? "" : "s"}` : "no events";
+        const cell = h(
+          "button",
+          { type: "button", class: `${classes} mo-day-action`, "data-date": d, "aria-label": `${dateText}, ${count}` },
+          ...contents,
+        );
+        cell.addEventListener("click", () => {
+          closeDetails = openDayDetails(d, list, cell, ctx);
+        });
+        return cell;
+      }),
+    );
+
     root.className = w.fitTitles ? "w-month mo-fit" : "w-month";
     fill(
       root,
-      w.showTitle ? h("div", { class: "mo-title" }, w.title || monthTitle(today, rolling ? weeks.flat() : [today])) : null,
+      titleEl,
       h("div", { class: `${cols} mo-names`, "aria-hidden": "true" }, ...weekdayNames.map((n) => h("div", { class: "mo-name" }, n))),
-      h(
-        "div",
-        { class: `${cols} mo-days${scrolling ? " mo-scroll" : ""}`, style: `grid-template-rows:${rows}` },
-        ...weeks.flat().map((d) => {
-          const list = days.get(d) ?? [];
-          const dateText = fmt("UTC", { weekday: "long", month: "long", day: "numeric", year: "numeric" }).format(noon(d));
-          const contents = [
-            // In rolling weeks the first of a month says which month it starts ("Dec 1").
-            h("div", { class: "mo-num" }, rolling && d.endsWith("-01") ? shortDate(d) : String(Number(d.slice(8)))),
-            ...list.map((e) =>
-              h(
-                "div",
-                { class: `mo-ev${e.allDay ? " mo-all" : ""}`, style: `--c:${e.color}` },
-                e.allDay ? null : h("span", { class: "mo-t" }, eventTime(e, d, ctx.timeZone, ctx.hour12).replace(/^Until /, "→")),
-                e.title,
-              ),
-            ),
-          ];
-          const classes = `mo-day${!rolling && d.slice(0, 7) !== month ? " mo-out" : ""}${d === today ? " mo-today" : ""}${d < today ? " mo-past" : ""}`;
-          if (!w.showDayDetails) return h("div", { class: classes, "data-date": d }, ...contents);
-          const count = list.length ? `${list.length} event${list.length === 1 ? "" : "s"}` : "no events";
-          const cell = h(
-            "button",
-            { type: "button", class: `${classes} mo-day-action`, "data-date": d, "aria-label": `${dateText}, ${count}` },
-            ...contents,
-          );
-          cell.addEventListener("click", () => {
-            closeDetails = openDayDetails(d, list, cell, ctx);
-          });
-          return cell;
-        }),
-      ),
+      daysEl,
     );
+    if (curSpan && nextSpan) {
+      const cur = curSpan;
+      const next = nextSpan;
+      const syncTitle = () => {
+        const weights = visibleWeekWeights(daysEl, weeks, w.scrollWeeks);
+        applyMonthHeading(cur, next, monthHeading(weeks, weights, w.scrollWeeks), month);
+      };
+      syncTitle();
+      daysEl.addEventListener("scroll", syncTitle, { passive: true });
+      stopScroll = () => daysEl.removeEventListener("scroll", syncTitle);
+    }
     for (const day of root.querySelectorAll<HTMLElement>(".mo-day")) {
       if (w.fitTitles) fitDayTitles(day);
       trimDay(day);
@@ -170,6 +217,7 @@ export const calendarMonth: Mount<"calendarMonth"> = (el, w, ctx) => {
   });
   const stopTick = everyMinute((now) => draw(now.getTime()));
   return () => {
+    stopScroll?.();
     closeDetails?.();
     stopFeed();
     stopTick();
@@ -248,13 +296,135 @@ function openDayDetails(
 const noon = (d: string) => Date.parse(`${d}T12:00:00Z`);
 const shortDate = (d: string) => fmt("UTC", { month: "short", day: "numeric" }).format(noon(d));
 
-/** "November 2026", or "November – December 2026" when the shown days run into the next month. */
-function monthTitle(today: string, shown: string[]): string {
-  const first = shown[0] ?? today;
-  const last = shown[shown.length - 1] ?? today;
-  const long = (d: string, year: boolean) => fmt("UTC", year ? { month: "long", year: "numeric" } : { month: "long" }).format(noon(d));
-  if (first.slice(0, 7) === last.slice(0, 7)) return long(first, true);
-  return `${long(first, first.slice(0, 4) !== last.slice(0, 4))} – ${long(last, true)}`;
+/** Formats a YYYY-MM key as "November 2026". */
+function monthLabel(ym: string): string {
+  return fmt("UTC", { month: "long", year: "numeric" }).format(noon(`${ym}-01`));
+}
+
+/**
+ * Picks the single month heading to show and, while scrolling between two months, how far the outgoing title has slid
+ * up as the incoming title slides in from the bottom (Melvin, 2026-11-28). A month stays sticky while it clearly leads;
+ * around the 50/50 crossover the outgoing title moves in proportion to how much of that month is left.
+ */
+export function monthHeading(weeks: string[][], rowWeights?: number[], scrollWeeks?: number): MonthHeading {
+  const totals = new Map<string, number>();
+  for (let i = 0; i < weeks.length; i++) {
+    const wk = weeks[i];
+    const weight = rowWeights ? (rowWeights[i] ?? 0) : 1;
+    if (!wk || weight <= 0) continue;
+    for (const day of wk) {
+      const ym = day.slice(0, 7);
+      totals.set(ym, (totals.get(ym) ?? 0) + weight);
+    }
+  }
+  const entries = [...totals.entries()];
+  // Descending by visible weight; Map insertion order breaks ties in favour of the earlier month.
+  const byWeight = [...entries].sort((a, b) => b[1] - a[1]);
+  const top = byWeight[0];
+  if (!top) return { current: "", next: null, progress: 0 };
+  const runnerUp = byWeight[1];
+  if (!rowWeights || !scrollWeeks || weeks.length <= scrollWeeks || !runnerUp) {
+    return { current: top[0], next: null, progress: 0 };
+  }
+
+  const [first, second] = top[0] <= runnerUp[0] ? [top, runnerUp] : [runnerUp, top];
+  const [earlier, earlierW] = first;
+  const [later, laterW] = second;
+  const pairTotal = earlierW + laterW;
+  const share = pairTotal > 0 ? earlierW / pairTotal : 1;
+
+  // Reachable share range of `earlier` over `earlier + later` across the scroll span so the title never sits half-slid
+  // at the very top or bottom of the grid.
+  let minShare = 1;
+  let maxShare = 0;
+  for (let start = 0; start <= weeks.length - scrollWeeks; start++) {
+    let a = 0;
+    let b = 0;
+    for (let r = start; r < start + scrollWeeks; r++) {
+      for (const day of weeks[r] ?? []) {
+        const ym = day.slice(0, 7);
+        if (ym === earlier) a++;
+        else if (ym === later) b++;
+      }
+    }
+    if (a + b > 0) {
+      const s = a / (a + b);
+      if (s < minShare) minShare = s;
+      if (s > maxShare) maxShare = s;
+    }
+  }
+
+  if (maxShare < 0.5) return { current: later, next: null, progress: 0 };
+  if (minShare >= 0.5) return { current: earlier, next: null, progress: 0 };
+
+  const hi = Math.min(0.5 + TITLE_SLIDE_BAND, maxShare);
+  const lo = Math.max(0.5 - TITLE_SLIDE_BAND, minShare);
+  if (share >= hi) return { current: earlier, next: null, progress: 0 };
+  if (share <= lo) return { current: later, next: null, progress: 0 };
+
+  const progress = (hi - share) / (hi - lo);
+  if (progress <= TITLE_SLIDE_EPS) return { current: earlier, next: null, progress: 0 };
+  if (progress >= 1 - TITLE_SLIDE_EPS) return { current: later, next: null, progress: 0 };
+  return { current: earlier, next: later, progress };
+}
+
+function visibleWeekWeights(daysEl: HTMLElement, weeks: string[][], scrollWeeks: number): number[] {
+  const box = daysEl.getBoundingClientRect();
+  const cells = daysEl.children;
+  const firstCell = cells[0];
+  if (box.height > 0 && firstCell) {
+    const firstRect = firstCell.getBoundingClientRect();
+    if (firstRect.height > 0) {
+      const weights: number[] = [];
+      let idx = 0;
+      for (let i = 0; i < weeks.length; i++) {
+        const wk = weeks[i];
+        const cell = cells[idx];
+        idx += wk?.length ?? 0;
+        if (!cell) {
+          weights.push(0);
+          continue;
+        }
+        const r = i === 0 ? firstRect : cell.getBoundingClientRect();
+        weights.push(Math.max(0, Math.min(r.bottom, box.bottom) - Math.max(r.top, box.top)));
+      }
+      return weights;
+    }
+  }
+  const viewH = daysEl.clientHeight;
+  if (viewH > 0) {
+    const rowH = (viewH - (scrollWeeks - 1) * MO_GAP_PX) / scrollWeeks;
+    const step = rowH + MO_GAP_PX;
+    const top = daysEl.scrollTop;
+    const bottom = top + viewH;
+    return weeks.map((_, i) => {
+      const rowTop = i * step;
+      return Math.max(0, Math.min(rowTop + rowH, bottom) - Math.max(rowTop, top));
+    });
+  }
+  return weeks.map((_, i) => (i < scrollWeeks ? 1 : 0));
+}
+
+const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+
+function applyMonthHeading(cur: HTMLSpanElement, next: HTMLSpanElement, heading: MonthHeading, fallbackMonth: string): void {
+  const curMonth = heading.current || fallbackMonth;
+  if (heading.next && heading.progress > 0 && !reducedMotion()) {
+    setText(cur, monthLabel(curMonth));
+    cur.style.transform = `translateY(${(-heading.progress * 100).toFixed(2)}%)`;
+    next.hidden = false;
+    setText(next, monthLabel(heading.next));
+    next.style.transform = `translateY(${((1 - heading.progress) * 100).toFixed(2)}%)`;
+    return;
+  }
+  const stickyMonth = heading.next && heading.progress >= 0.5 ? heading.next : curMonth;
+  setText(cur, monthLabel(stickyMonth));
+  cur.style.transform = "";
+  if (!next.hidden || next.textContent) {
+    next.hidden = true;
+    next.textContent = "";
+    next.style.transform = "";
+  }
 }
 
 /**
