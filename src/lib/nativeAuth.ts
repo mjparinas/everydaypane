@@ -7,40 +7,11 @@ export const NATIVE_AUTH_SCHEME = "everydaypane";
 export const NATIVE_SSO_CALLBACK = `${NATIVE_AUTH_SCHEME}://sso-callback`;
 
 /**
- * A stand-in Window Clerk's `signIn.sso({ popup })` navigates instead of the Cap WebView.
- * When Clerk assigns `popup.location.href`, we open that URL in ASWebAuthenticationSession / Custom Tabs.
+ * Starts Google (or other OAuth) without navigating the Cap WebView.
+ * Clerk's `signIn.sso({ popup })` rewrites redirects to a postMessage popup-callback, which Custom Tabs
+ * cannot complete — so we `create` the attempt, open `externalVerificationRedirectURL` in the system
+ * browser, then finish on `/signin/sso-callback/` (Melvin, 2026-11-30).
  */
-export function captureOAuthPopup(onNavigate: (url: string) => void): Window {
-  const state = { closed: false, href: "about:blank" };
-  const location = {
-    get href() {
-      return state.href;
-    },
-    set href(value: string) {
-      state.href = value;
-      if (value && value !== "about:blank") onNavigate(value);
-    },
-    assign(value: string) {
-      location.href = value;
-    },
-    replace(value: string) {
-      location.href = value;
-    },
-  };
-  return {
-    get closed() {
-      return state.closed;
-    },
-    close() {
-      state.closed = true;
-    },
-    location,
-    focus() {},
-    blur() {},
-  } as unknown as Window;
-}
-
-/** Opens the system auth browser and returns the deep-link callback URL, or null when cancelled / unavailable. */
 export async function openNativeAuthSession(url: string): Promise<string | null> {
   if (!inNativeApp()) return null;
   const plugin = nativePlugin();

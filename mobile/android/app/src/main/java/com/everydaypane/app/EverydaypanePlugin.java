@@ -57,6 +57,7 @@ public class EverydaypanePlugin extends Plugin {
         pendingAuthCall = null;
         pendingAuthScheme = null;
         if (call == null) return;
+        bridge.releaseCall(call);
         JSObject r = new JSObject();
         r.put("callbackUrl", uri.toString());
         call.resolve(r);
@@ -218,11 +219,15 @@ public class EverydaypanePlugin extends Plugin {
         if (pendingAuthCall != null) pendingAuthCall.reject("cancelled");
         pendingAuthCall = call;
         pendingAuthScheme = scheme;
+        // Keep the bridge call across Custom Tabs (activity pause); otherwise JS sees a cancel mid-flow.
+        call.setKeepAlive(true);
+        bridge.saveCall(call);
         try {
             CustomTabsIntent tabs = new CustomTabsIntent.Builder().setShowTitle(true).build();
             tabs.intent.addFlags(Intent.FLAG_ACTIVITY_NO_HISTORY);
             tabs.launchUrl(getActivity(), Uri.parse(url));
         } catch (Exception e) {
+            bridge.releaseCall(call);
             pendingAuthCall = null;
             pendingAuthScheme = null;
             call.reject("Couldn't open the sign-in browser");
@@ -242,8 +247,10 @@ public class EverydaypanePlugin extends Plugin {
     @Override
     protected void handleOnDestroy() {
         if (pendingAuthCall != null) {
+            bridge.releaseCall(pendingAuthCall);
             pendingAuthCall.reject("cancelled");
             pendingAuthCall = null;
+            pendingAuthScheme = null;
         }
         super.handleOnDestroy();
     }

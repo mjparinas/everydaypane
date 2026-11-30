@@ -59,11 +59,14 @@ payload as the cookie.
 
 ### Google sign-in (system browser)
 
-Google blocks OAuth inside the Cap WebView. The app opens Google in **ASWebAuthenticationSession** (iOS) or **Chrome
-Custom Tabs** (Android) and returns through `everydaypane://sso-callback`.
+Google blocks OAuth inside the Cap WebView. The app creates the Clerk OAuth attempt, opens the verification URL in
+**ASWebAuthenticationSession** (iOS) or **Chrome Custom Tabs** (Android), and finishes on `/signin/sso-callback/`
+after `everydaypane://sso-callback` returns. Do not use Clerk's `sso({ popup })` path in Cap — it targets a
+postMessage popup-callback that Custom Tabs cannot complete.
 
 **You (once) in the Clerk Dashboard:** Native applications → **Allowlist for mobile SSO redirect** → add
 `everydaypane://sso-callback`. Without that entry, Google still fails with `authorization_invalid`.
 
 Native phones always land on `/signin/` (not the Account Portal) so **Continue with Google** can run that flow;
-email codes keep working there too.
+email codes keep working there too. The Cap shell does not allow-navigate `accounts.everydaypane.com`, so Account
+Portal Google cannot run in the WebView by mistake.
