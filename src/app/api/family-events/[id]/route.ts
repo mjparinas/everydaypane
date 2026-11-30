@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { removeFamilyEvent, updateFamilyEvent } from "@/server/familyEvents";
-import { forbidden, json, notFound, readJson, sameOrigin, unauthorized } from "@/server/http";
+import { allowSessionMutation, forbidden, json, notFound, readJson, unauthorized } from "@/server/http";
 import { requestSession } from "@/server/viewer";
 
 const isoDate = z.iso.date();
@@ -21,9 +21,9 @@ const body = z
   });
 
 export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  if (!sameOrigin(req)) return json({ error: "Not allowed" }, 403);
   const session = await requestSession(req);
   if (!session) return unauthorized();
+  if (!allowSessionMutation(req, session)) return json({ error: "Not allowed" }, 403);
   const accountId = session.accountId;
   const parsed = body.safeParse(await readJson(req, 4_000).catch(() => null));
   if (!parsed.success) return json({ error: parsed.error.issues[0]?.message ?? "Bad request" }, 400);
@@ -38,9 +38,9 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
 }
 
 export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  if (!sameOrigin(req)) return json({ error: "Not allowed" }, 403);
   const session = await requestSession(req);
   if (!session) return unauthorized();
+  if (!allowSessionMutation(req, session)) return json({ error: "Not allowed" }, 403);
   const accountId = session.accountId;
   const result = await removeFamilyEvent(accountId, (await ctx.params).id, { email: session.email, admin: session.role === "admin" });
   if (result === "not-found") return notFound();

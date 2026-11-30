@@ -149,3 +149,12 @@ unlock it with the phone QR as usual. The app keeps it awake and full screen. Fo
 
 Changing the site address (`NEXT_PUBLIC_SITE_URL`) means changing `server.url` and `allowNavigation` in
 `capacitor.config.json` and shipping a new app version.
+
+
+## Phone remote extras (timers and GPS presence)
+
+On top of `/app/` and the native shell, the wall can sync **shared kitchen timers** (`/api/family/timers/`,
+`/api/display/timers/`) and **named-place GPS presence** for Who's home (`/api/family/presence/`,
+`/api/display/presence/`). Optional remote screens live under `/m/`. Category push tokens for timers use
+`src/server/familyPush.ts` (optional `PUSH_DISPATCH_URL`); message and alert pushes stay on `src/server/push.ts`
+(APNs / FCM via `mobile_devices`). Clerk Bearer auth is documented in `docs/clerk.md`.

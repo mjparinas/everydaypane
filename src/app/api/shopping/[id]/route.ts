@@ -2,8 +2,8 @@ import { z } from "zod";
 
 import { SHOPPING_CATEGORIES } from "@/lib/shopping";
 import { rateLimit } from "@/server/db";
-import { familyEditorAccountId, familyEditorFor, familyEditorKey } from "@/server/familyAuth";
-import { json, notFound, readJson, sameOrigin, unauthorized } from "@/server/http";
+import { allowFamilyMutation, familyEditorAccountId, familyEditorFor, familyEditorKey } from "@/server/familyAuth";
+import { json, notFound, readJson, unauthorized } from "@/server/http";
 import { removeShoppingItem, setShoppingDoneFromPhone, updateShoppingItem } from "@/server/shopping";
 
 // Ticking, moving to another aisle, marking running low and removing one item, for a signed-in phone or `/d/<token>/edit/`. The wall has its own route and must
@@ -17,9 +17,9 @@ const patch = z
   .refine((b) => b.done !== undefined || b.category !== undefined || b.low !== undefined);
 
 export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  if (!sameOrigin(req)) return json({ error: "Not allowed" }, 403);
   const editor = await familyEditorFor(req);
   if (!editor) return unauthorized();
+  if (!allowFamilyMutation(req, editor)) return json({ error: "Not allowed" }, 403);
   const accountId = familyEditorAccountId(editor);
   if (!(await limited(familyEditorKey(editor)))) return tooMany();
   const parsed = patch.safeParse(await readJson(req, 1_000).catch(() => null));
@@ -34,9 +34,9 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
 }
 
 export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  if (!sameOrigin(req)) return json({ error: "Not allowed" }, 403);
   const editor = await familyEditorFor(req);
   if (!editor) return unauthorized();
+  if (!allowFamilyMutation(req, editor)) return json({ error: "Not allowed" }, 403);
   const accountId = familyEditorAccountId(editor);
   if (!(await limited(familyEditorKey(editor)))) return tooMany();
   return (await removeShoppingItem(accountId, (await ctx.params).id)) ? json({ ok: true }) : notFound();

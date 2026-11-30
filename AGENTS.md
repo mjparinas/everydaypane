@@ -14,7 +14,7 @@ for widgets). Don't suggest anything listed there as new; if an idea extends som
 and what it adds. Every pull request that adds a widget, an integration or a display behaviour updates this list in the
 same change, and moves it out of **In progress** when it merges.
 
-## What already exists (checked against the code, 2026-11-25)
+## What already exists (checked against the code, 2026-11-29)
 
 **Widgets** (`widgetSchema`, drawn by `src/display/widgets/`):
 
@@ -100,6 +100,8 @@ same change, and moves it out of **In progress** when it merges.
 | Airports (`airports`) | METAR summary per ICAO code; optional delays | Aviation Weather; Aviationstack with `AIRPORT_API_KEY` |
 | Google Maps (`maps`) | Map for a place query | google.com/maps embed iframe |
 | Internet (`internet`) | Ping every 10 s to 5 min with Online / Slow / Offline, a graph of the last 60 checks and the share that failed; download and upload speed every 1 to 24 h or on a tap | The screen's own browser against Cloudflare's speed test servers |
+
+**Phone remote extras** (Melvin, 2026-11-29: wall is the OS, phone is the remote): shared kitchen timers (`/api/family/timers/`, `/api/display/timers/`), GPS presence places for Who's home (`/api/family/presence/`, `/api/display/presence/`), optional `/m/` remote screens, and Clerk Bearer auth for Cap clients — on top of the Everydaypane app in `mobile/` / `/app/` (see below). Setup [`docs/mobile-app.md`](docs/mobile-app.md).
 
 **Display behaviour:** Household walls show family changes (messages and pop-ups, shopping, meals, chores, whiteboard, family events, uploaded photos) within a second or two over the settings long-poll; a **Day/Night control on the wall** overrides its colours until the next scheduled mode change, including across reloads (per display; Melvin, 2026-11-28); calendar event titles in **title case** (`calendarTitleCase`, on by default; acronyms kept); several views on a drag-and-drop grid (chosen rows and columns, gap, edge padding and **tile padding**; presets include **12×8 landscape** and **8×12 portrait**, with portrait stages letterboxed on a landscape panel), **per-widget visibility by part of day** (`visiblePeriods`), optional **view loop** on schedule followers (`schedule.loopSeconds`), **widgets layered on top of a photos widget**
 (photos as the backdrop), **per-widget background** (on/off and opacity; theme surface opacity is the default; clocks and dates start with no panel), **per-widget font size** (`fontScale`, 70–150 %, text widgets only — not photos, radar, wildfires, camera, earth, Windy, embeds or the whiteboard), **per-widget outer padding** (`outerPadding`, 0–48 px, omitted means none; insets the panel in its grid cell), a time-of-day schedule
@@ -190,6 +192,7 @@ zone lookup, sports teams to follow, TransLink (the TTC, Calgary, Edmonton, Hali
 ## In progress
 
 - **Launch & growth** (Melvin, 2026-11-23): public Free signup, Household billing UI, marketing/legal copy, SEO polish and GTM checklist — see [`docs/launch.md`](docs/launch.md).
+- **Companion store release** (Melvin, 2026-11-29): TestFlight / Play internal track, push gateway (`PUSH_DISPATCH_URL`), App Store / Play listing — see [`docs/mobile-app.md`](docs/mobile-app.md).
 
 ## Commands
 
@@ -540,6 +543,7 @@ npm run templates:previews  # regenerate public/templates/*.png from real widget
   the tick and the name with Edit opening Low, aisle and Remove, a meal's Repeat shows only once it has words or a
   series, and Add Event folds the calendar form away with an inclusive Last Day. Claude's calls.
 - **Canadian English** in everything a person reads (colour, centre, favourite), as in Liftsmith.
+- **Wall OS / phone remote** (Melvin, 2026-11-29): the landscape wall display stays the household operating system (views, widgets, schedule, alerts). The Capacitor iOS/Android app (`mobile/`, UI at `/app/` plus optional `/m/` remote screens) is a remote with bidirectional data — not Expo. Views layout editing stays on web `/household/`. Native plugins (GPS, push, share, widgets, optional biometrics) are required for App Store review; do not ship a thin WebView of `/family/` alone.
 
 ## Display: super lightweight (rule, Melvin, 2026-11-17)
 
@@ -1330,11 +1334,13 @@ panel can be complex if you need it to be."
 
 - `.github/workflows/ci.yml` runs on every pull request and every push to `main`: types, lint, formatting and
   dependency audit; Vitest with coverage; the production build; and the Playwright browser tests against that build
-  (`scripts/e2e.mjs`, which signs in with `AUTH_TEST_MODE` and fails on any console error). **"CI passed"** is the
-  one check to require. A new push to a pull request cancels its stale run, but runs on `main` are never cancelled:
-  each merge commit gets its own full run, because merges land minutes apart and a cancelled run left them unchecked.
-  Markdown-only changes still get a green "CI passed" (so branch protection is happy), but types, tests and the build
-  are skipped (Melvin, 2026-11-23: document changes shouldn't trigger CI tests).
+  (`scripts/e2e.mjs`, which signs in with `AUTH_TEST_MODE` and fails on any console error). Capacitor Android and iOS
+  unsigned builds run in `.github/workflows/mobile.yml` when `mobile/` changes (Melvin, 2026-11-27). **"CI passed"** is the
+  one check to require. A new push to a pull request cancels
+  its stale run, but runs on `main` are never cancelled: each merge commit gets its own full run, because merges land
+  minutes apart and a cancelled run left them unchecked. Markdown-only changes still get a green "CI passed" (so branch
+  protection is happy), but types, tests and the build are skipped (Melvin, 2026-11-23: document changes shouldn't
+  trigger CI tests).
 - A bug fix comes with a test that fails without it.
 - **Never just re-run flaky tests — fix them** (Melvin, 2026-11-28: "dont just re-run flaky tests, fix them"). Don't retry
   a failing test or re-run a failed CI job hoping it passes; diagnose and fix the underlying cause (race condition,

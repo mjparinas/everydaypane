@@ -1,13 +1,13 @@
 import { z } from "zod";
 
-import { familyEditorAccountId, familyEditorFor, familyEditorIsAdmin, familyEditorKey } from "@/server/familyAuth";
-import { forbidden, json, notFound, readJson, sameOrigin, unauthorized } from "@/server/http";
+import { allowFamilyMutation, familyEditorAccountId, familyEditorFor, familyEditorIsAdmin, familyEditorKey } from "@/server/familyAuth";
+import { forbidden, json, notFound, readJson, unauthorized } from "@/server/http";
 import { pinMessage, removeMessage } from "@/server/messages";
 
 export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  if (!sameOrigin(req)) return json({ error: "Not allowed" }, 403);
   const editor = await familyEditorFor(req);
   if (!editor) return unauthorized();
+  if (!allowFamilyMutation(req, editor)) return json({ error: "Not allowed" }, 403);
   const accountId = familyEditorAccountId(editor);
   const result = await removeMessage(accountId, (await ctx.params).id, {
     email: familyEditorKey(editor),
@@ -22,9 +22,9 @@ const patch = z.object({ pinned: z.boolean() });
 
 /** Pinning keeps a note at the top of every board. Admins only (not the kitchen edit link). */
 export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  if (!sameOrigin(req)) return json({ error: "Not allowed" }, 403);
   const editor = await familyEditorFor(req);
   if (!editor) return unauthorized();
+  if (!allowFamilyMutation(req, editor)) return json({ error: "Not allowed" }, 403);
   if (!familyEditorIsAdmin(editor)) return forbidden();
   const accountId = familyEditorAccountId(editor);
   const parsed = patch.safeParse(await readJson(req, 1_000).catch(() => null));

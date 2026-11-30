@@ -30,7 +30,7 @@ function withCsp(req: NextRequest, build: (headers: Headers) => NextResponse): N
 }
 
 function needsAuthPath(path: string): boolean {
-  return path.startsWith("/household") || path.startsWith("/admin") || path.startsWith("/family");
+  return path.startsWith("/household") || path.startsWith("/admin") || path.startsWith("/family") || path.startsWith("/m");
 }
 
 function hasTestSession(req: NextRequest): boolean {

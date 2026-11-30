@@ -1,6 +1,7 @@
 import { addTime, clockText, durationText, isDone, pauseTimer, resumeTimer, timeLeft, type KitchenTimer } from "@/lib/timers";
 
 import { clearAlarm, isRinging, onAlarm, setAlarm, unlockAudio } from "../alarm";
+import { post, refresh, send, subscribe } from "../api";
 import { fill, h, setText } from "../dom";
 import { everySecond } from "../ticker";
 import type { Mount } from "./types";
@@ -8,6 +9,7 @@ import type { Mount } from "./types";
 // Kitchen timers (Melvin, 2026-11-21: "1 with visual and sound alerts"): a tap on a preset starts a timer, several
 // can run at once, and when one is done the widget flashes, the screen shows it full screen and the display beeps
 // until someone taps. The timers are kept in localStorage, so a settings save or a reload doesn't lose the pasta.
+// Shared `/api/display/timers/` syncs with the Capacitor companion (Melvin, 2026-11-29).
 
 export const MAX_TIMERS = 6;
 // A finished timer nobody tapped stays on as "Done" for this long.
@@ -62,15 +64,26 @@ export const timer: Mount<"timer"> = (el, w) => {
 
   const start = (label: string, seconds: number) => {
     unlockAudio();
+    // Start on the wall at once; sync to the household feed when the network answers.
     const now = Date.now();
-    const t: KitchenTimer = { id: `${now.toString(36)}${seq++}`, label, totalMs: seconds * 1000, endsAt: now + seconds * 1000, leftMs: 0 };
+    const t: KitchenTimer = {
+      id: `${now.toString(36)}${seq++}`,
+      label,
+      totalMs: seconds * 1000,
+      endsAt: now + seconds * 1000,
+      leftMs: 0,
+    };
     setAlarm(alarmFor(t, t.endsAt!));
     change([...list, t].slice(-MAX_TIMERS));
+    void send("timers", { label, seconds }).then((ok) => {
+      if (ok) refresh("timers");
+    });
   };
 
   const remove = (t: KitchenTimer) => {
     clearAlarm(alarmKey(w.id, t.id));
     change(list.filter((x) => x.id !== t.id));
+    post("timers", { id: t.id, op: "dismiss" });
   };
 
   const toggle = (t: KitchenTimer) => {
@@ -81,6 +94,7 @@ export const timer: Mount<"timer"> = (el, w) => {
     if (next.endsAt === null) clearAlarm(alarmKey(w.id, t.id));
     else setAlarm(alarmFor(next, next.endsAt));
     change(list.map((x) => (x.id === t.id ? next : x)));
+    post("timers", { id: t.id, op: next.endsAt === null ? "pause" : "resume" });
   };
 
   const more = (t: KitchenTimer) => {
@@ -88,6 +102,7 @@ export const timer: Mount<"timer"> = (el, w) => {
     const next = addTime(t, 60_000, Date.now());
     if (next.endsAt !== null) setAlarm(alarmFor(next, next.endsAt));
     change(list.map((x) => (x.id === t.id ? next : x)));
+    post("timers", { id: t.id, op: "add" });
   };
 
   const button = (cls: string, label: string, text: string, onTap: () => void) => {
@@ -205,8 +220,24 @@ export const timer: Mount<"timer"> = (el, w) => {
   saveTimers(w.id, list);
   draw();
 
+  // Household feed is source of truth when it has timers (phone remote + other walls). Empty leaves local offline ones.
+  const stopShared = subscribe<{ timers: KitchenTimer[] }>("timers", 5_000, (data) => {
+    if (!Array.isArray(data.timers)) return;
+    const remote = data.timers.filter((t) => typeof t.id === "string" && typeof t.totalMs === "number");
+    if (!remote.length) return;
+    for (const t of remote) {
+      if (t.endsAt !== null && !isDone(t, Date.now())) setAlarm(alarmFor(t, t.endsAt));
+    }
+    const next = remote.slice(0, MAX_TIMERS);
+    const same =
+      next.length === list.length &&
+      next.every((t, i) => t.id === list[i]?.id && t.endsAt === list[i]?.endsAt && t.leftMs === list[i]?.leftMs);
+    if (!same) change(next);
+  });
+
   return () => {
     stopTick?.();
     stopAlarms();
+    stopShared();
   };
 };

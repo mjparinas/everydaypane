@@ -2,8 +2,8 @@ import { z } from "zod";
 
 import { choreBoard, choresTag, redeemChoreReward, setChoreDone } from "@/server/chores";
 import { loadConfig } from "@/server/config";
-import { familyEditorAccountId, familyEditorFor } from "@/server/familyAuth";
-import { json, readJson, sameOrigin, unauthorized } from "@/server/http";
+import { allowFamilyMutation, familyEditorAccountId, familyEditorFor } from "@/server/familyAuth";
+import { json, readJson, unauthorized } from "@/server/http";
 
 // Kids chores phone API (Melvin, 2026-11-23): same chart as the wall, for `/family/chores/` and `/d/<token>/chores/`.
 // Auth is a family session or the display token (like meals/shopping). Ticks skip the wall's allowCheck gate.
@@ -38,9 +38,9 @@ const redeemBody = z.object({
 });
 
 export async function POST(req: Request) {
-  if (!sameOrigin(req)) return json({ error: "Not allowed" }, 403);
   const editor = await familyEditorFor(req);
   if (!editor) return unauthorized();
+  if (!allowFamilyMutation(req, editor)) return json({ error: "Not allowed" }, 403);
   const accountId = familyEditorAccountId(editor);
   const config = (await loadConfig(accountId)).config;
   const raw = await readJson(req, 1000).catch(() => null);

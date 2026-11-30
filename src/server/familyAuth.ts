@@ -2,6 +2,7 @@ import "server-only";
 
 import { requestSession, type Session } from "./auth";
 import { deviceForToken, type Device } from "./devices";
+import { allowSessionMutation, sameOrigin } from "./http";
 
 /**
  * Who may edit the family's meals, shopping list and message board from a phone: a signed-in admin or family
@@ -31,4 +32,13 @@ export function familyEditorIsAdmin(editor: FamilyEditor): boolean {
 
 export function familyEditorAccountId(editor: FamilyEditor): string {
   return editor.kind === "session" ? editor.session.accountId : editor.device.accountId;
+}
+
+/**
+ * Kitchen token editors stay same-origin only; signed-in companion sessions may mutate cross-origin (Capacitor).
+ * Melvin, 2026-11-29.
+ */
+export function allowFamilyMutation(req: Request, editor: FamilyEditor): boolean {
+  if (editor.kind === "session") return allowSessionMutation(req, editor.session);
+  return sameOrigin(req);
 }

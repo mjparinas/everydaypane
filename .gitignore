@@ -1,4 +1,9 @@
 node_modules
+apps/mobile/node_modules
+apps/mobile/ios/App/Pods
+apps/mobile/android/.gradle
+apps/mobile/android/build
+apps/mobile/android/app/build
 .next
 out
 coverage

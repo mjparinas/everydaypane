@@ -12,10 +12,28 @@ export function sameOrigin(req: Request): boolean {
   const origin = req.headers.get("origin");
   if (!origin) return req.headers.get("sec-fetch-site") === "same-origin";
   try {
-    return new URL(origin).host === new URL(req.url).host;
+    const o = new URL(origin);
+    const u = new URL(req.url);
+    // Capacitor (`capacitor://localhost`) shares the host string "localhost" — never treat custom schemes as our site.
+    if (o.protocol !== "http:" && o.protocol !== "https:") return false;
+    return o.host === u.host;
   } catch {
     return false;
   }
+}
+
+/**
+ * Mutations from the Capacitor companion are not same-origin (`capacitor://` or Bearer).
+ * Require a verified household session, and never open cookie CSRF from arbitrary sites.
+ * Melvin, 2026-11-29: wall OS / phone remote.
+ */
+export function allowSessionMutation(req: Request, session: { email: string } | null | undefined): boolean {
+  if (sameOrigin(req)) return true;
+  if (!session?.email) return false;
+  const origin = req.headers.get("origin") ?? "";
+  if (origin.startsWith("capacitor://") || origin.startsWith("ionic://")) return true;
+  const auth = req.headers.get("authorization") ?? "";
+  return auth.toLowerCase().startsWith("bearer ");
 }
 
 /** The caller's address. Vercel sets x-forwarded-for itself, so its first entry can be trusted there. */
