@@ -85,8 +85,118 @@ export const flows = [
         () => document.documentElement.scrollWidth > innerWidth || document.documentElement.scrollHeight > innerHeight,
       );
       expect(!overflow, "page scrolls");
+      const currentMode = await d.page.locator("html").getAttribute("data-mode");
+      const nextMode = currentMode === "day" ? "night" : "day";
+      await d.page.getByRole("button", { name: `Show ${nextMode} mode` }).click();
+      expect((await d.page.locator("html").getAttribute("data-mode")) === nextMode, "wall mode did not change");
+      await d.page.reload();
+      await d.page.waitForFunction((mode) => document.documentElement.dataset.mode === mode, nextMode);
+      await d.page.getByRole("button", { name: `Show ${currentMode} mode` }).waitFor();
+      expect((await d.page.locator("html").getAttribute("data-mode")) === nextMode, "wall mode did not survive reload");
+      await d.page.getByRole("button", { name: `Show ${currentMode} mode` }).click();
+      expect((await d.page.locator("html").getAttribute("data-mode")) === currentMode, "wall mode did not switch back");
       expect(d.errors.length === 0, d.errors.join("\n"));
       await d.context.close();
+    },
+  },
+  {
+    name: "wall controls and Free mark stay above widgets",
+    async run({ browser, page, base, expect }) {
+      const device = await addDevice(page, base, "home");
+      const context = await browser.newContext({ viewport: VIEWPORT, serviceWorkers: "block" });
+      await copyAdminSession(context, page, base);
+      await context.route("**/api/display/state/**", async (route) => {
+        const response = await route.fetch();
+        if (response.status() !== 200) return route.fulfill({ response });
+        const body = await response.json();
+        await route.fulfill({ response, json: { ...body, plan: "free", brandMark: true } });
+      });
+      const wall = await context.newPage();
+      await unlockOnPage(wall, device);
+      await wall.locator(".cell-clock").first().waitFor();
+      const mark = wall.getByRole("img", { name: "Everydaypane Free plan" });
+      await mark.waitFor();
+      const positions = await wall.evaluate(() => {
+        const mark = document.querySelector(".brand-mark");
+        const mode = document.querySelector(".wall-mode");
+        const lock = document.querySelector(".lock-display");
+        const updating = document.querySelector(".updating");
+        const rect = (el) => {
+          const r = el.getBoundingClientRect();
+          return { left: r.left, top: r.top, bottom: r.bottom, right: r.right };
+        };
+        const under = document.createElement("div");
+        Object.assign(under.style, { position: "fixed", inset: "0", zIndex: "2147483646" });
+        document.body.append(under);
+        const hit = (el) => {
+          const r = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+        };
+        return {
+          mark: rect(mark),
+          mode: rect(mode),
+          lock: rect(lock),
+          updating: rect(updating),
+          markPassesTouches: getComputedStyle(mark).pointerEvents === "none",
+          modeHit: hit(mode),
+          lockHit: hit(lock),
+          layers: [mark, mode, lock, updating].map((el) => getComputedStyle(el).zIndex),
+        };
+      });
+      expect(positions.mark.left < 20 && positions.mark.top < 20, "Free mark is not in the upper-left corner");
+      expect(positions.lock.left < 20 && positions.lock.bottom > 1060, "Lock is not in the bottom-left corner");
+      expect(positions.mode.right > 1900 && positions.mode.bottom > 1060, "Day/Night is not in the bottom-right corner");
+      expect(positions.mode.bottom === positions.lock.bottom, "Day/Night is not aligned with Lock");
+      expect(positions.updating.right > 1900 && positions.updating.top < 20, "Updating is not in the upper-right corner");
+      expect(positions.markPassesTouches && positions.modeHit && positions.lockHit, "floating controls are covered");
+      expect(
+        positions.layers.every((z) => z === "2147483647"),
+        "floating elements are not at the highest layer",
+      );
+      const clearsOffline = await wall.evaluate(() => {
+        const app = document.querySelector(".app");
+        const indicator = document.querySelector(".offline");
+        app.classList.add("is-offline");
+        indicator.classList.add("show");
+        const clear = indicator.getBoundingClientRect().bottom <= document.querySelector(".wall-mode").getBoundingClientRect().top;
+        app.classList.remove("is-offline");
+        indicator.classList.remove("show");
+        return clear;
+      });
+      expect(clearsOffline, "Day/Night overlaps the offline indicator");
+      const buttonsMatch = async () =>
+        wall.evaluate(() => {
+          const mode = document.querySelector(".wall-mode");
+          const lock = document.querySelector(".lock-display");
+          const a = getComputedStyle(mode);
+          const b = getComputedStyle(lock);
+          return (
+            a.fontSize === b.fontSize &&
+            a.fontWeight === b.fontWeight &&
+            a.opacity === b.opacity &&
+            a.backgroundColor === b.backgroundColor &&
+            mode.getBoundingClientRect().bottom === lock.getBoundingClientRect().bottom
+          );
+        });
+      expect(await buttonsMatch(), "Day/Night does not match Lock");
+      const currentMode = await wall.locator("html").getAttribute("data-mode");
+      const nextMode = currentMode === "day" ? "night" : "day";
+      await wall.getByRole("button", { name: `Show ${nextMode} mode` }).click();
+      expect((await wall.locator("html").getAttribute("data-mode")) === nextMode, "covered Day/Night control did not work");
+      await wall.mouse.move(400, 200);
+      await wall.waitForFunction(
+        () =>
+          getComputedStyle(document.querySelector(".wall-mode")).opacity ===
+          getComputedStyle(document.querySelector(".lock-display")).opacity,
+      );
+      expect(await buttonsMatch(), "Day/Night no longer matches Lock after switching modes");
+      const lock = wall.getByRole("button", { name: "Hold to lock this display" });
+      const lockBox = await lock.boundingBox();
+      await wall.mouse.move(lockBox.x + lockBox.width / 2, lockBox.y + lockBox.height / 2);
+      await wall.mouse.down();
+      await wall.waitForURL(/\/display\/unlock/, { timeout: 5000 });
+      await wall.mouse.up();
+      await context.close();
     },
   },
   {
@@ -149,7 +259,9 @@ export const flows = [
       expect(html.includes("ok"), "health");
       const js = await fetch(`${base}/display/display.js`);
       const bytes = (await js.arrayBuffer()).byteLength;
-      expect(bytes < 120_000, `display.js is ${bytes} bytes before gzip`);
+      // Doubled with the gzipped budget (Melvin, 2026-11-25: "double the size of the limit"); bundle-check.mjs holds
+      // the real 80 KB gzipped line, this only catches a bundle that stopped minifying.
+      expect(bytes < 240_000, `display.js is ${bytes} bytes before gzip`);
     },
   },
   {
@@ -159,24 +271,95 @@ export const flows = [
       await page.goto(`${base}/household/`);
       await page.reload();
       await page.getByTestId("grid-editor").waitFor();
+      const mode = page.getByRole("button", { name: "Show night mode" });
+      await mode.waitFor();
+      const preview = page.frameLocator('iframe[title="Preview of This View"]');
+      await page.locator('[data-testid="grid-editor"][data-stage="ready"]').waitFor({ timeout: 10_000 });
+      // Cover the control with a widget hit target, as a calendar at the bottom of the view would.
+      const cover = page.locator("[data-widget]").first();
+      const originalGrid = await cover.getAttribute("style");
+      await cover.evaluate((el) => {
+        el.style.gridColumn = "1 / -1";
+        el.style.gridRow = "1 / -1";
+      });
+      await mode.click();
+      expect((await preview.locator("body").getAttribute("data-preview-mode")) === "night", "preview did not switch to night");
+      await page.getByRole("button", { name: "Show day mode" }).click();
+      expect((await preview.locator("body").getAttribute("data-preview-mode")) === "day", "preview did not switch back to day");
+      await cover.evaluate((el, style) => el.setAttribute("style", style), originalGrid);
       const widget = page.locator('[data-widget="home-countdown"]');
       // The keyboard moves the bottom-right corner, as dragging that corner does.
       await widget.focus();
       await page.keyboard.press("Shift+ArrowLeft");
+      // The editor relabels the widget on its next render, so wait for the label rather than read it at once.
+      const labelled = (text) =>
+        page
+          .locator(`[data-widget="home-countdown"][aria-label*="${text}"]`)
+          .waitFor({ timeout: 5_000 })
+          .catch(() => undefined);
+      await labelled("2 by 3");
       const after = await widget.getAttribute("aria-label");
       expect(after.includes("2 by 3"), `the widget didn't shrink: ${after}`);
       // Any corner resizes (Melvin, 2026-11-21). Dragging the top-left one a cell left grows the widget onto the
       // photos, which other widgets may cover, while its bottom-right corner stays put.
+      // The overlay follows the preview's stage, which the preview reports once it has drawn (and again when a draft
+      // changes it). Pressing before that report lands hit the overlay a few pixels off the handle in CI
+      // (2026-11-26: pointermove on the handle, pointerdown on the grid), so wait for the report and a still layout.
+      await page.locator('[data-testid="grid-editor"][data-stage="ready"]').waitFor({ timeout: 10_000 });
+      const box = () => widget.locator('[data-corner="nw"]').boundingBox();
+      let handle = await box();
+      for (let i = 0; i < 20; i++) {
+        await page.waitForTimeout(100);
+        const again = await box();
+        if (again && handle && again.x === handle.x && again.y === handle.y) break;
+        handle = again;
+      }
       const grid = await page.getByTestId("grid-editor").boundingBox();
-      const handle = await widget.locator('[data-corner="nw"]').boundingBox();
       const cell = grid.width / 12;
+      // What sits under the handle, so a failure says whether something covered it.
+      const under = await page.evaluate(
+        ([x, y]) => {
+          const el = document.elementFromPoint(x, y);
+          return el
+            ? `${el.tagName}${el.getAttribute("data-corner") ? `[${el.getAttribute("data-corner")}]` : ""}.${el.className}`.slice(0, 120)
+            : "nothing";
+        },
+        [handle.x + handle.width / 2, handle.y + handle.height / 2],
+      );
+      // The pointer events the editor gets, so a failure says whether the drag was cancelled or never moved.
+      await page.evaluate(() => {
+        const log = [];
+        window.__pointerLog = log;
+        const grid = document.querySelector('[data-testid="grid-editor"]');
+        for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel", "lostpointercapture", "gotpointercapture"]) {
+          grid.addEventListener(
+            type,
+            (e) =>
+              log.push(
+                `${type}@${Math.round(e.clientX)},${Math.round(e.clientY)}:${e.target.getAttribute?.("data-corner") ?? e.target.tagName}`,
+              ),
+            true,
+          );
+        }
+      });
       await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
       await page.mouse.down();
       await page.mouse.move(handle.x + handle.width / 2 - cell, handle.y + handle.height / 2, { steps: 5 });
+      const during = await widget.getAttribute("aria-label");
       await page.mouse.up();
+      await labelled("3 by 3 at column 9, row 6");
       const grown = await widget.getAttribute("aria-label");
-      expect(grown.includes("3 by 3 at column 9, row 6"), `the top-left corner didn't resize: ${grown}`);
-      await page.getByRole("button", { name: "Publish to wall", exact: true }).click();
+      // Every widget's place in the editor, so a failure shows what the grown widget would have overlapped.
+      const layout = grown.includes("3 by 3 at column 9, row 6")
+        ? ""
+        : `${(await page.locator("[data-widget]").evaluateAll((els) => els.map((el) => el.getAttribute("aria-label")))).join(" | ")}; events: ${(
+            await page.evaluate(() => window.__pointerLog ?? [])
+          ).join(" ")}`;
+      expect(
+        grown.includes("3 by 3 at column 9, row 6"),
+        `the top-left corner didn't resize: ${grown} (during the drag: ${during}; under the handle: ${under}; grid ${Math.round(grid.width)} px; layout: ${layout})`,
+      );
+      await page.getByRole("button", { name: "Publish to Wall", exact: true }).click();
       await page.getByText(/Published\. Displays update/).waitFor();
       const { config } = await (await page.request.get(`${base}/api/household/config/`)).json();
       const saved = config.views.find((v) => v.id === "home").widgets.find((w) => w.id === "home-countdown");
@@ -188,8 +371,8 @@ export const flows = [
     async run({ page, base, expect }) {
       await page.goto(`${base}/household/#settings/backup`);
       await page.reload();
-      await page.getByRole("link", { name: "Download backup" }).waitFor();
-      const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Download backup" }).click()]);
+      await page.getByRole("link", { name: "Download Backup" }).waitFor();
+      const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Download Backup" }).click()]);
       expect(/^everydaypane-settings-\d{4}-\d{2}-\d{2}\.json$/.test(download.suggestedFilename()), download.suggestedFilename());
       const file = await download.path();
       // Change the settings behind the page's back, then put the backup's back.
@@ -203,7 +386,7 @@ export const flows = [
       await page.reload();
       await page.locator('input[type="file"][accept*="json"]').setInputFiles(file);
       await page.getByTestId("restore-confirm").waitFor();
-      await page.getByRole("button", { name: "Restore these settings" }).click();
+      await page.getByRole("button", { name: "Restore These Settings" }).click();
       await page.getByText(/^Restored .*Displays pick it up within 30 seconds\.$/).waitFor();
       const after = await (await page.request.get(`${base}/api/household/config/`)).json();
       expect(after.config.name === before.config.name, `name is ${after.config.name}`);
@@ -248,9 +431,36 @@ export const flows = [
       await p.goto(`${base}/household/`);
       await p.getByTestId("grid-editor").waitFor();
       await p.getByRole("navigation", { name: "Sections" }).last().getByRole("button", { name: "Colours" }).click();
-      await p.getByRole("button", { name: "Copy this scheme" }).waitFor();
+      await p.getByRole("button", { name: "Copy This Scheme" }).waitFor();
       const overflow = await p.evaluate(() => document.documentElement.scrollWidth > innerWidth);
       expect(!overflow, "the admin panel scrolls sideways on a phone");
+      await phone.close();
+    },
+  },
+  {
+    name: "the app opens on Notes with tabs for To-Dos, Shopping, Meals, Chores and More",
+    async run({ browser, page, base, expect }) {
+      const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, storageState: await page.context().storageState() });
+      const p = await phone.newPage();
+      const errors = [];
+      p.on("pageerror", (e) => errors.push(e.message));
+      await p.goto(`${base}/app/`);
+      await p.getByRole("form", { name: "Post a note" }).waitFor();
+      const tabs = p.getByRole("navigation", { name: "Sections" });
+      await tabs.getByRole("button", { name: "Notes" }).and(p.locator("[aria-current=page]")).waitFor();
+      await p.getByRole("button", { name: "Add to Shopping" }).click();
+      await p.getByPlaceholder("Milk, bread, apples").waitFor();
+      expect(new URL(p.url()).hash === "#shopping", `address after Add to Shopping: ${p.url()}`);
+      await tabs.getByRole("button", { name: "To-Dos" }).click();
+      await p.getByText("No to-do lists yet").waitFor();
+      await p.goBack();
+      await tabs.getByRole("button", { name: "More" }).click();
+      await p.getByRole("heading", { name: "Whiteboard" }).waitFor();
+      await p.goBack();
+      await p.getByPlaceholder("Milk, bread, apples").waitFor();
+      const overflow = await p.evaluate(() => document.documentElement.scrollWidth > innerWidth);
+      expect(!overflow, "the app home scrolls sideways on a phone");
+      expect(errors.length === 0, errors.join("\n"));
       await phone.close();
     },
   },
@@ -279,11 +489,40 @@ export const flows = [
     },
   },
   {
+    name: "a doodle drawn on a phone lands on the whiteboard",
+    async run({ browser, page, base, expect }) {
+      const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, storageState: await page.context().storageState() });
+      const p = await phone.newPage();
+      // The whiteboard lives under the family page's More tab.
+      await p.goto(`${base}/family/#more`);
+      await p.getByRole("heading", { name: "Whiteboard" }).waitFor();
+      const canvas = p.getByRole("img", { name: "Whiteboard" }).or(p.locator("canvas[aria-label='Whiteboard']"));
+      await canvas.scrollIntoViewIfNeeded();
+      await p.getByRole("button", { name: "Colour #e11d48" }).click();
+      const box = await canvas.boundingBox();
+      expect(box, "no whiteboard on the family page");
+      const saved = p.waitForResponse((r) => r.url().includes("/api/whiteboard/") && r.request().method() === "POST");
+      await p.mouse.move(box.x + 40, box.y + 40);
+      await p.mouse.down();
+      await p.mouse.move(box.x + 120, box.y + 80, { steps: 8 });
+      await p.mouse.up();
+      expect((await saved).ok(), "the stroke wasn't saved");
+      await phone.close();
+      const board = await (await page.request.get(`${base}/api/whiteboard/`)).json();
+      expect(
+        board.strokes.some((s) => s.colour === "#e11d48"),
+        "the stroke isn't on the shared board",
+      );
+    },
+  },
+  {
     name: "a meal planned on a phone reaches the display",
     async run({ browser, page, base, expect }) {
       const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, storageState: await page.context().storageState() });
       const p = await phone.newPage();
       await p.goto(`${base}/family/`);
+      // Meals is its own tab; the page opens on Notes.
+      await p.getByRole("navigation", { name: "Sections" }).getByRole("button", { name: "Meals" }).click();
       // Tomorrow, not today: from 8 PM the widget starts at tomorrow, so a meal planned for today drops off in the evening.
       const tomorrow = p.getByRole("region", { name: /^Tomorrow/ });
       // Exact name: a "Repeat Dinner on …" select is also a combobox whose name contains Dinner.
@@ -374,7 +613,7 @@ export const flows = [
       const errors = [];
       d.on("pageerror", (e) => errors.push(e.message));
       await d.goto(device.url);
-      await d.locator(".ph-img.on").waitFor();
+      await d.locator(".ph-slide.on .ph-img").waitFor();
       await d.locator(".cell-clock .c-hm").waitFor();
       expect(await d.locator(".cell-clock").evaluate((el) => el.classList.contains("on-photo")), "the clock isn't marked as on the photo");
       expect(!(await d.locator(".cell-photos").evaluate((el) => el.classList.contains("on-photo"))), "the photo is marked as on itself");
@@ -420,7 +659,11 @@ export const flows = [
       const stripBottom = (await strip.boundingBox()).y + (await strip.boundingBox()).height;
       const firstCell = await d.locator(".cell").first().boundingBox();
       expect(firstCell.y >= stripBottom - 1, "the strip covers the widgets");
+      // A tap only opens the strip (design review, 2026-11-26); Dismiss is its own button.
       await strip.click();
+      await strip.getByText("Rainfall amounts of 80 to 100 mm.").waitFor();
+      expect((await d.locator(".alert-strip.show").count()) === 1, "a tap on the strip dismissed it");
+      await strip.getByRole("button", { name: "Dismiss" }).click();
       await d.locator(".alert-strip.show").waitFor({ state: "detached" });
       // Dismissed stays dismissed on this screen after a reload.
       await d.reload();
@@ -437,16 +680,19 @@ export const flows = [
       const context = await browser.newContext({ viewport: VIEWPORT });
       await unlockDisplayContext(context, page, device);
       // Twelve timed events on one day: far more than a day's box holds on a 1080p screen.
-      const day = new Date().toLocaleDateString("en-CA", { timeZone: "America/Vancouver" });
+      // Match Vancouver's permanent UTC-7 (reliableTimeZone) and stub live alerts so an external warning cannot resize
+      // the stage between measuring the visible rows and reading "+N more".
+      const day = new Date().toLocaleDateString("en-CA", { timeZone: "Etc/GMT+7" });
       const events = Array.from({ length: 12 }, (_, i) => ({
         id: `e${i}`,
         title: `Event number ${i + 1}`,
-        start: `${day}T${String(8 + i).padStart(2, "0")}:00:00-08:00`,
-        end: `${day}T${String(8 + i).padStart(2, "0")}:30:00-08:00`,
+        start: `${day}T${String(8 + i).padStart(2, "0")}:00:00-07:00`,
+        end: `${day}T${String(8 + i).padStart(2, "0")}:30:00-07:00`,
         allDay: false,
         color: "#3b82f6",
         calendar: "family",
       }));
+      await context.route("**/api/display/alerts/**", (r) => r.fulfill({ json: { updatedAt: 1, alerts: [] } }));
       await context.route("**/api/display/calendar/**", (r) =>
         r.fulfill({ json: { updatedAt: 1, from: "2000-01-01", to: "2100-01-01", events, connected: true } }),
       );
@@ -454,11 +700,13 @@ export const flows = [
       await d.goto(device.url);
       const today = d.locator(".mo-today");
       await today.locator(".mo-more").waitFor();
-      const rows = await today.locator(".mo-ev").evaluateAll((els) => els.map((e) => [e.clientHeight, e.scrollHeight]));
+      const { rows, more } = await today.evaluate((el) => ({
+        rows: [...el.querySelectorAll(".mo-ev")].map((e) => [e.clientHeight, e.scrollHeight]),
+        more: el.querySelector(".mo-more")?.textContent ?? "",
+      }));
       expect(rows.length > 0 && rows.length < 12, `expected some rows hidden, got ${rows.length}`);
       for (const [shown, needed] of rows) expect(shown >= needed, `a row is squished (${shown}px of ${needed}px)`);
-      const more = await today.locator(".mo-more").textContent();
-      expect(more === `+${12 - rows.length} more`, `wrong count: ${more}`);
+      expect(more === `+${12 - rows.length} more`, `wrong count: ${more} (shown ${rows.length})`);
       await context.close();
     },
   },
@@ -495,17 +743,54 @@ export const flows = [
     },
   },
   {
+    name: "an idle view takes over when nobody uses the screen, and a tap goes back to the dashboard without pressing it",
+    async run({ browser, page, base, expect }) {
+      const device = await addDevice(page, base, "home");
+      const context = await browser.newContext({ viewport: VIEWPORT });
+      await unlockDisplayContext(context, page, device);
+      let idleId = "";
+      await context.route("**/api/display/state/**", async (r) => {
+        try {
+          const res = await r.fetch();
+          if (res.status() !== 200) return await r.fulfill({ response: res });
+          const json = await res.json();
+          // The server sends only the views this screen needs, so idle on its own view (the settings here are changed
+          // in the browser, after the server picked them).
+          idleId = json.views.find((v) => v.widgets.length > 0)?.id ?? "";
+          json.screenSaver = { ...json.screenSaver, idle: true, shows: "view", viewId: idleId, minutes: 0.1 };
+          await r.fulfill({ response: res, json });
+        } catch {
+          // The page closed while this request was in flight.
+        }
+      });
+      const d = await context.newPage();
+      await d.goto(device.url);
+      await d.locator(".stage:not(.idle-stage) .cell").first().waitFor({ state: "attached" });
+      await d.locator(".saver.show.saver-view .idle-stage .cell").first().waitFor();
+      expect(idleId !== "", "the display got no view with widgets to idle on");
+      expect(
+        await d.locator(".stage:not(.idle-stage)").evaluate((el) => getComputedStyle(el).visibility === "hidden"),
+        "the dashboard still paints under the idle view",
+      );
+      expect(await d.locator(".idle-stage").evaluate((el) => getComputedStyle(el).pointerEvents === "none"), "the idle view takes touches");
+      await d.locator(".saver.show").click();
+      await d.locator(".idle-stage").waitFor({ state: "detached" });
+      expect(await d.locator(".stage:not(.idle-stage) .cell").first().isVisible(), "the dashboard didn't come back");
+      await context.close();
+    },
+  },
+  {
     name: "a kid ticks a chore off on the wall and earns its stars",
     async run({ browser, page, base, expect }) {
       // Settings › Chores on a phone: add a kid, then a chore for them.
       const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, storageState: await page.context().storageState() });
       const p = await phone.newPage();
       await p.goto(`${base}/household/#settings/chores`);
-      await p.getByLabel("Add a kid").waitFor();
-      await p.getByLabel("Add a kid").fill("Ana");
-      await p.getByLabel("Add a kid").press("Enter");
-      await p.getByLabel("Add a chore").fill("Make the bed");
-      await p.getByLabel("Add a chore").press("Enter");
+      await p.getByLabel("Add a Kid").waitFor();
+      await p.getByLabel("Add a Kid").fill("Ana");
+      await p.getByLabel("Add a Kid").press("Enter");
+      await p.getByLabel("Add a Chore").fill("Make the bed");
+      await p.getByLabel("Add a Chore").press("Enter");
       await p.getByRole("group", { name: "Who" }).getByRole("button", { name: "Ana", pressed: true }).waitFor();
       const overflow = await p.evaluate(() => document.documentElement.scrollWidth > innerWidth);
       expect(!overflow, "Settings › Chores scrolls sideways on a phone");

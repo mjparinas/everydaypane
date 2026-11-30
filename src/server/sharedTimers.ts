@@ -5,7 +5,7 @@ import { randomBytes } from "node:crypto";
 import { addTime, isDone, pauseTimer, resumeTimer, type KitchenTimer } from "@/lib/timers";
 
 import { query, run } from "./db";
-import { notifyAccount } from "./push";
+import { notifyAccount } from "./familyPush";
 
 // Shared kitchen timers for every wall and the Capacitor companion (Melvin, 2026-11-29: phone remote).
 // Arithmetic stays in src/lib/timers.ts; this table is the source of truth when online.

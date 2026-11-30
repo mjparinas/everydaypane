@@ -1,6 +1,7 @@
 import { auth, clerkClient } from "@clerk/nextjs/server";
 
 import { authTestMode, clearedTestSessionCookie, clerkConfigured } from "@/server/auth";
+import { lockDisplayCookies } from "@/server/displayAuth";
 import { json, sameOrigin } from "@/server/http";
 
 export async function POST(req: Request) {
@@ -18,7 +19,8 @@ export async function POST(req: Request) {
     }
   }
 
-  const headers: Record<string, string> = {};
-  if (authTestMode()) headers["Set-Cookie"] = clearedTestSessionCookie();
-  return json({ ok: true }, 200, headers);
+  const res = json({ ok: true });
+  if (authTestMode()) res.headers.append("Set-Cookie", clearedTestSessionCookie());
+  for (const cookie of lockDisplayCookies()) res.headers.append("Set-Cookie", cookie);
+  return res;
 }

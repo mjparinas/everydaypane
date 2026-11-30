@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { requestSession } from "@/server/auth";
 import { allowSessionMutation, json, readJson, unauthorized } from "@/server/http";
-import { PUSH_CATEGORIES, registerPushToken, unregisterPushToken } from "@/server/push";
+import { PUSH_CATEGORIES, registerPushToken, unregisterPushToken } from "@/server/familyPush";
 
 const registerBody = z.object({
   op: z.literal("register"),

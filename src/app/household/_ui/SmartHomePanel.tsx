@@ -2,10 +2,15 @@
 
 import { useState, useSyncExternalStore } from "react";
 
+import { smartHomeFlag } from "@/lib/featureFlags";
 import type { NativeSmartProvider } from "@/lib/smartHome";
 
 import { setAirthingsStatus, useAirthings } from "./airthings";
+import { setPoolStatus, usePools } from "./blueRiiot";
 import { ConfirmButton, NumberInput, Section, Text, Toggle } from "./fields";
+import { Flagged } from "./flags";
+import { LaundrySection } from "./LaundrySection";
+import { SprinklersSection } from "./rachio";
 import { loadSmartHome, useSmartHome, type SmartServiceStatus } from "./smartHome";
 import { useAdmin } from "./store";
 
@@ -19,7 +24,7 @@ const RESULTS: Record<string, string> = {
 const noop = () => () => undefined;
 const readResults = () => {
   const q = new URLSearchParams(window.location.search);
-  return `${q.get("nest") ?? ""}|${q.get("ecobee") ?? ""}|${q.get("smartthings") ?? ""}`;
+  return `${q.get("nest") ?? ""}|${q.get("ecobee") ?? ""}|${q.get("smartthings") ?? ""}|${q.get("hue") ?? ""}`;
 };
 
 function ServiceBlock({
@@ -68,7 +73,7 @@ function ServiceBlock({
       ) : (
         <div className="flex flex-wrap gap-2">
           <a className="btn-ghost" href={`/api/smart-home/${provider}/connect/`}>
-            Use another account
+            Use Another Account
           </a>
           <ConfirmButton label="Disconnect" onConfirm={onDisconnect} />
         </div>
@@ -122,7 +127,7 @@ function GoveeBlock({ status, onChanged }: { status: SmartServiceStatus | undefi
         </p>
       )}
       <Text
-        label={status?.connected ? "Replace API key" : "Govee API key"}
+        label={status?.connected ? "Replace API Key" : "Govee API Key"}
         type="password"
         value={key}
         maxLength={80}
@@ -131,9 +136,71 @@ function GoveeBlock({ status, onChanged }: { status: SmartServiceStatus | undefi
       />
       <div className="flex flex-wrap gap-2">
         <button type="button" className="btn-primary" disabled={busy || key.trim().length < 8} onClick={() => void save()}>
-          {busy ? "Checking…" : "Save key"}
+          {busy ? "Checking…" : "Save Key"}
         </button>
-        {status?.connected && <ConfirmButton label="Remove key" onConfirm={() => void remove()} />}
+        {status?.connected && <ConfirmButton label="Remove Key" onConfirm={() => void remove()} />}
+      </div>
+    </div>
+  );
+}
+
+/** LIFX lights (Melvin, 2026-11-25): a personal access token from cloud.lifx.com, checked with LIFX before it is kept. */
+function LifxBlock({ status, onChanged }: { status: SmartServiceStatus | undefined; onChanged: () => void }) {
+  const [token, setToken] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function save() {
+    setBusy(true);
+    setNote("");
+    const r = await fetch("/api/household/smart-home/", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ lifxToken: token.trim() }),
+    }).catch(() => null);
+    const body = ((await r?.json().catch(() => ({}))) ?? {}) as { error?: string; devices?: number };
+    setBusy(false);
+    if (!r?.ok) return setNote(body.error ?? "Couldn't save that.");
+    setToken("");
+    setNote(`Saved. LIFX lists ${body.devices ?? 0} light${body.devices === 1 ? "" : "s"} on this token.`);
+    onChanged();
+  }
+
+  async function remove() {
+    setNote("");
+    const r = await fetch("/api/household/smart-home/?provider=lifx", { method: "DELETE" }).catch(() => null);
+    if (!r?.ok) setNote("Couldn't remove the token.");
+    onChanged();
+  }
+
+  return (
+    <div className="grid gap-2 rounded-xl border border-line p-3">
+      <h3 className="font-semibold">LIFX</h3>
+      <p className="text-sm text-soft">
+        {status?.expired
+          ? "LIFX stopped accepting the saved token. Paste a new one."
+          : status?.connected
+            ? "Connected. Add a Smart device widget, pick LIFX lights as its provider and choose a light."
+            : "Lights on and off, brightness and colour. Sign in at cloud.lifx.com › Settings › Personal access tokens › Generate new token. See docs/lifx.md."}
+      </p>
+      {note && (
+        <p className="rounded-xl bg-bg p-3 text-sm" role="status">
+          {note}
+        </p>
+      )}
+      <Text
+        label={status?.connected ? "Replace Token" : "LIFX Token"}
+        type="password"
+        value={token}
+        maxLength={120}
+        hint="Saved encrypted on the server and never shown again."
+        onChange={setToken}
+      />
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn-primary" disabled={busy || token.trim().length < 16} onClick={() => void save()}>
+          {busy ? "Checking…" : "Save Token"}
+        </button>
+        {status?.connected && <ConfirmButton label="Remove Token" onConfirm={() => void remove()} />}
       </div>
     </div>
   );
@@ -146,7 +213,7 @@ export function SmartHomePanel() {
   const [error, setError] = useState("");
   const [tempestToken, setTempestToken] = useState("");
   const [wuKey, setWuKey] = useState("");
-  const [nestR, ecobeeR, stR] = useSyncExternalStore(noop, readResults, () => "||").split("|");
+  const [nestR, ecobeeR, stR, hueR] = useSyncExternalStore(noop, readResults, () => "|||").split("|");
 
   async function disconnect(provider: NativeSmartProvider) {
     setError("");
@@ -171,46 +238,68 @@ export function SmartHomePanel() {
 
   return (
     <>
-      <Section id="settings-smart-home" title="Smart home (direct)">
+      <Section id="settings-smart-home" title="Smart Home (Direct)">
         <p className="text-sm text-soft">
-          Control Nest, ecobee, SmartThings and Govee lights on the wall without Home Assistant. Home Assistant tiles keep working; each
-          tile picks where its device comes from. Google Nest needs a paid Device Access subscription — see docs/nest.md.
+          Control Nest, ecobee, SmartThings, and Govee, Philips Hue and LIFX lights on the wall without Home Assistant. Home Assistant tiles
+          keep working; each tile picks where its device comes from. Google Nest needs a paid Device Access subscription — see docs/nest.md.
         </p>
         {error && <p className="text-sm text-bad">{error}</p>}
-        <ServiceBlock
-          name="Nest"
-          provider="nest"
-          status={status?.nest}
-          result={nestR ?? ""}
-          envNames="NEST_PROJECT_ID and Google OAuth (or NEST_CLIENT_ID / NEST_CLIENT_SECRET)"
-          docs="docs/nest.md"
-          onDisconnect={() => void disconnect("nest")}
-        />
-        <ServiceBlock
-          name="ecobee"
-          provider="ecobee"
-          status={status?.ecobee}
-          result={ecobeeR ?? ""}
-          envNames="ECOBEE_CLIENT_ID and ECOBEE_CLIENT_SECRET"
-          docs="docs/ecobee.md"
-          onDisconnect={() => void disconnect("ecobee")}
-        />
-        <ServiceBlock
-          name="SmartThings"
-          provider="smartthings"
-          status={status?.smartthings}
-          result={stR ?? ""}
-          envNames="SMARTTHINGS_CLIENT_ID and SMARTTHINGS_CLIENT_SECRET"
-          docs="docs/smartthings.md"
-          onDisconnect={() => void disconnect("smartthings")}
-        />
-        <GoveeBlock status={status?.govee} onChanged={() => void loadSmartHome(true)} />
+        <Flagged name={smartHomeFlag("nest")}>
+          <ServiceBlock
+            name="Nest"
+            provider="nest"
+            status={status?.nest}
+            result={nestR ?? ""}
+            envNames="NEST_PROJECT_ID and Google OAuth (or NEST_CLIENT_ID / NEST_CLIENT_SECRET)"
+            docs="docs/nest.md"
+            onDisconnect={() => void disconnect("nest")}
+          />
+        </Flagged>
+        <Flagged name={smartHomeFlag("ecobee")}>
+          <ServiceBlock
+            name="ecobee"
+            provider="ecobee"
+            status={status?.ecobee}
+            result={ecobeeR ?? ""}
+            envNames="ECOBEE_CLIENT_ID and ECOBEE_CLIENT_SECRET"
+            docs="docs/ecobee.md"
+            onDisconnect={() => void disconnect("ecobee")}
+          />
+        </Flagged>
+        <Flagged name={smartHomeFlag("smartthings")}>
+          <ServiceBlock
+            name="SmartThings"
+            provider="smartthings"
+            status={status?.smartthings}
+            result={stR ?? ""}
+            envNames="SMARTTHINGS_CLIENT_ID and SMARTTHINGS_CLIENT_SECRET"
+            docs="docs/smartthings.md"
+            onDisconnect={() => void disconnect("smartthings")}
+          />
+        </Flagged>
+        <Flagged name={smartHomeFlag("govee")}>
+          <GoveeBlock status={status?.govee} onChanged={() => void loadSmartHome(true)} />
+        </Flagged>
+        <Flagged name={smartHomeFlag("hue")}>
+          <ServiceBlock
+            name="Philips Hue"
+            provider="hue"
+            status={status?.hue}
+            result={hueR ?? ""}
+            envNames="HUE_CLIENT_ID and HUE_CLIENT_SECRET"
+            docs="docs/hue.md"
+            onDisconnect={() => void disconnect("hue")}
+          />
+        </Flagged>
+        <Flagged name={smartHomeFlag("lifx")}>
+          <LifxBlock status={status?.lifx} onChanged={() => void loadSmartHome(true)} />
+        </Flagged>
       </Section>
 
-      <Section id="settings-weather-stations" title="Weather stations">
+      <Section id="settings-weather-stations" title="Weather Stations">
         <p className="text-sm text-soft">Tempest and Weather Underground need Household. Open-Meteo weather is unchanged on Free.</p>
         <NumberInput
-          label="Tempest station id"
+          label="Tempest Station ID"
           value={smart.tempest.stationId ?? 0}
           min={0}
           max={999_999}
@@ -218,7 +307,7 @@ export function SmartHomePanel() {
           onChange={(v) => edit((c) => void (c.integrations.smartHome.tempest.stationId = v > 0 ? v : undefined))}
         />
         <Text
-          label="Tempest API token"
+          label="Tempest API Token"
           type="password"
           value={tempestToken}
           maxLength={80}
@@ -231,17 +320,17 @@ export function SmartHomePanel() {
           disabled={!tempestToken.trim()}
           onClick={() => void saveSecret({ tempestToken: tempestToken.trim() })}
         >
-          Save Tempest token
+          Save Tempest Token
         </button>
         <Text
-          label="Weather Underground station id"
+          label="Weather Underground Station ID"
           value={smart.weatherUnderground.stationId}
           maxLength={24}
           placeholder="ICALANG13"
           onChange={(v) => edit((c) => void (c.integrations.smartHome.weatherUnderground.stationId = v.trim().toUpperCase()))}
         />
         <Text
-          label="WU API key (optional)"
+          label="WU API Key (Optional)"
           type="password"
           value={wuKey}
           maxLength={80}
@@ -254,26 +343,32 @@ export function SmartHomePanel() {
           disabled={!wuKey.trim()}
           onClick={() => void saveSecret({ wuApiKey: wuKey.trim() })}
         >
-          Save WU key
+          Save WU Key
         </button>
       </Section>
 
       <IndoorAirSection />
 
-      <Section id="settings-menus" title="School menus">
+      <SprinklersSection />
+
+      <PoolSection />
+
+      <LaundrySection />
+
+      <Section id="settings-menus" title="School Menus">
         <p className="text-sm text-soft">
           Nutrislice district slug and default school name. Example for Langley: slug <code className="text-xs">langleysd35</code>, school
           slug from the district&rsquo;s Nutrislice site. Menus never copy into the meal plan.
         </p>
         <Text
-          label="District slug"
+          label="District Slug"
           value={smart.menus.slug}
           maxLength={80}
           placeholder="langleysd35"
           onChange={(v) => edit((c) => void (c.integrations.smartHome.menus.slug = v.trim()))}
         />
         <Text
-          label="Default school slug"
+          label="Default School Slug"
           value={smart.menus.schoolName}
           maxLength={80}
           onChange={(v) => edit((c) => void (c.integrations.smartHome.menus.schoolName = v.trim()))}
@@ -310,7 +405,7 @@ function IndoorAirSection() {
   }
 
   return (
-    <Section id="settings-indoor-air" title="Indoor air (Airthings)">
+    <Section id="settings-indoor-air" title="Indoor Air (Airthings)">
       <p className="text-sm text-soft">
         Radon, CO₂, VOC, particles, humidity and temperature from your Airthings monitors. Make an API client at dashboard.airthings.com ›
         Integrations › API (read-only is enough) and paste it here; it is checked with Airthings and saved encrypted. A Wave only reaches
@@ -335,8 +430,8 @@ function IndoorAirSection() {
           </div>
         </>
       ) : null}
-      <Text label="Client id" value={clientId} maxLength={100} onChange={setClientId} />
-      <Text label="Client secret" type="password" value={secret} maxLength={200} onChange={setSecret} />
+      <Text label="Client ID" value={clientId} maxLength={100} onChange={setClientId} />
+      <Text label="Client Secret" type="password" value={secret} maxLength={200} onChange={setSecret} />
       {error && <p className="text-sm text-bad">{error}</p>}
       <button
         type="button"
@@ -344,22 +439,22 @@ function IndoorAirSection() {
         disabled={busy || !clientId.trim() || !secret.trim()}
         onClick={() => void send("PUT")}
       >
-        {busy ? "Checking…" : status?.configured ? "Replace API client" : "Connect Airthings"}
+        {busy ? "Checking…" : status?.configured ? "Replace API Client" : "Connect Airthings"}
       </button>
       <Toggle
-        label="High radon on the alert strip"
+        label="High Radon on the Alert Strip"
         checked={air.alertRadon}
         hint="When a device reads 150 Bq/m³ (4 pCi/L) or more, Airthings' red level."
         onChange={(v) => edit((c) => void (c.integrations.smartHome.airthings.alertRadon = v))}
       />
       <Toggle
-        label="High CO₂ on the alert strip"
+        label="High CO₂ on the Alert Strip"
         checked={air.alertCo2}
         onChange={(v) => edit((c) => void (c.integrations.smartHome.airthings.alertCo2 = v))}
       />
       {air.alertCo2 && (
         <NumberInput
-          label="CO₂ alert from (ppm)"
+          label="CO₂ Alert from (Ppm)"
           value={air.co2Ppm}
           min={800}
           max={5000}
@@ -367,6 +462,79 @@ function IndoorAirSection() {
           onChange={(v) => edit((c) => void (c.integrations.smartHome.airthings.co2Ppm = v))}
         />
       )}
+    </Section>
+  );
+}
+
+/**
+ * Settings › Pool: the Blue Riiot app's own email and password (Blue Riiot has no developer API), checked by signing in
+ * before they are saved encrypted.
+ */
+function PoolSection() {
+  const status = usePools();
+  const edit = useAdmin((s) => s.edit);
+  const pool = useAdmin((s) => s.config.integrations.smartHome.blueRiiot);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function send(method: "PUT" | "DELETE") {
+    setBusy(true);
+    setError("");
+    const r = await fetch("/api/household/blueriiot/", {
+      method,
+      headers: { "Content-Type": "application/json" },
+      ...(method === "PUT" ? { body: JSON.stringify({ email: email.trim(), password }) } : {}),
+    }).catch(() => null);
+    const body = (await r?.json().catch(() => null)) as { error?: string; configured?: boolean; pools?: [] } | null;
+    setBusy(false);
+    if (!r?.ok) return setError(body?.error || "Couldn't save that.");
+    setEmail("");
+    setPassword("");
+    setPoolStatus({ configured: body?.configured ?? false, pools: body?.pools ?? [], error: "" });
+  }
+
+  return (
+    <Section id="settings-pool" title="Pool (Blue Riiot)">
+      <p className="text-sm text-soft">
+        Water temperature, pH, ORP and salinity from a Blue Connect. Blue Riiot has no developer API, so this signs in with the email and
+        password you use in the Blue Riiot app, the way community integrations do; they are checked with Blue Riiot and saved encrypted.
+        It&rsquo;s unofficial, so a change on Blue Riiot&rsquo;s side can break it — see docs/blue-riiot.md.
+      </p>
+      {!status ? (
+        <p className="text-sm text-soft">Checking…</p>
+      ) : status.configured ? (
+        <>
+          {status.error ? (
+            <p className="text-sm text-bad">{status.error}</p>
+          ) : (
+            <p className="text-sm" role="status">
+              Connected. {status.pools.length ? `Pools: ${status.pools.map((p) => p.name).join(", ")}.` : "Blue Riiot lists no pools yet."}
+            </p>
+          )}
+          <div className="justify-self-start">
+            <ConfirmButton label="Disconnect Blue Riiot" onConfirm={() => void send("DELETE")} />
+          </div>
+        </>
+      ) : null}
+      <Text label="Blue Riiot Email" value={email} maxLength={200} onChange={setEmail} />
+      <Text label="Blue Riiot Password" type="password" value={password} maxLength={200} onChange={setPassword} />
+      {error && <p className="text-sm text-bad">{error}</p>}
+      <button
+        type="button"
+        className="btn-ghost justify-self-start"
+        disabled={busy || !email.trim() || !password}
+        onClick={() => void send("PUT")}
+      >
+        {busy ? "Checking…" : status?.configured ? "Replace Sign-In" : "Connect Blue Riiot"}
+      </button>
+      <Toggle
+        label="Pool Water Out of Range on the Alert Strip"
+        checked={pool.alerts}
+        hint="pH, ORP, free chlorine or salinity past Blue Riiot's warning range, from a reading in the last six hours."
+        onChange={(v) => edit((c) => void (c.integrations.smartHome.blueRiiot.alerts = v))}
+      />
     </Section>
   );
 }

@@ -34,6 +34,8 @@ export const env = {
       .map((d) => d.trim().toLowerCase())
       .filter(Boolean),
   resendKey: () => process.env.RESEND_API_KEY ?? "",
+  /** Sender's postal address, required in every marketing-style email (CASL, CAN-SPAM). Onboarding emails wait for it. */
+  mailPostalAddress: () => process.env.MAIL_POSTAL_ADDRESS?.trim() ?? "",
   mailFrom: () => process.env.MAIL_FROM || "Everydaypane <onboarding@resend.dev>",
   siteUrl: () =>
     process.env.NEXT_PUBLIC_SITE_URL ||
@@ -51,10 +53,14 @@ export const env = {
   sonosClientSecret: () => process.env.SONOS_CLIENT_SECRET ?? "",
   /** Commute times with live traffic (docs/commute.md). */
   tomtomKey: () => process.env.TOMTOM_API_KEY ?? "",
+  /** Local gas prices from Google's Places API (docs/gas-prices.md): a Maps Platform key with Places API (New) on. */
+  googleMapsKey: () => process.env.GOOGLE_MAPS_API_KEY ?? "",
   // TransLink's open API (docs/translink.md): one key for the realtime departures feed.
   translinkKey: () => process.env.TRANSLINK_API_KEY ?? "",
-  /** Optional package tracking (docs/packages.md): 17track, AfterShip-style aggregator. */
-  packageTrackKey: () => process.env.PACKAGE_TRACK_API_KEY ?? "",
+  /** Ontario 511 developer key (511on.ca › Developers). Without it Ontario road events are skipped. */
+  ontario511Key: () => process.env.ONTARIO_511_KEY ?? "",
+  /** 511 Alberta developer key (511.alberta.ca › Developers). Without it Alberta road events are skipped. */
+  alberta511Key: () => process.env.ALBERTA_511_KEY ?? "",
   todoistClientId: () => process.env.TODOIST_CLIENT_ID ?? "",
   todoistClientSecret: () => process.env.TODOIST_CLIENT_SECRET ?? "",
   dropboxClientId: () => process.env.DROPBOX_CLIENT_ID ?? "",
@@ -72,6 +78,8 @@ export const env = {
   ecobeeClientSecret: () => process.env.ECOBEE_CLIENT_SECRET ?? "",
   smartthingsClientId: () => process.env.SMARTTHINGS_CLIENT_ID ?? "",
   smartthingsClientSecret: () => process.env.SMARTTHINGS_CLIENT_SECRET ?? "",
+  hueClientId: () => process.env.HUE_CLIENT_ID ?? "",
+  hueClientSecret: () => process.env.HUE_CLIENT_SECRET ?? "",
   wuApiKey: () => process.env.WU_API_KEY ?? "",
   finnhubKey: () => process.env.FINNHUB_API_KEY ?? "",
   gnewsKey: () => process.env.GNEWS_API_KEY ?? "",
@@ -90,6 +98,9 @@ export const env = {
   cronSecret: () => process.env.CRON_SECRET ?? "",
   stripeSecretKey: () => process.env.STRIPE_SECRET_KEY ?? "",
   stripePriceId: () => process.env.STRIPE_PRICE_ID ?? "",
+  stripePriceIdYearly: () => process.env.STRIPE_PRICE_ID_YEARLY ?? "",
+  /** "1" turns on Stripe Tax in Checkout once the account has tax registrations (Settings › Tax in Stripe). */
+  stripeAutomaticTax: () => process.env.STRIPE_AUTOMATIC_TAX === "1",
   stripeWebhookSecret: () => process.env.STRIPE_WEBHOOK_SECRET ?? "",
   isProduction: () => process.env.VERCEL_ENV === "production",
 };

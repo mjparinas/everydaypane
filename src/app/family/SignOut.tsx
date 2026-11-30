@@ -3,7 +3,15 @@
 import { useClerk } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
 
+import { signOutThisPhone } from "@/components/NativeApp";
+import { notifyWallSignOut } from "@/lib/display/wallSignOut";
 import { signInHref } from "@/lib/site";
+
+async function signOutAccount() {
+  const response = await fetch("/api/auth/signout/", { method: "POST" });
+  if (!response.ok) throw new Error("Couldn't sign out");
+  notifyWallSignOut();
+}
 
 export function SignOut() {
   const clerkReady = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY?.startsWith("pk_"));
@@ -16,10 +24,12 @@ function TestSignOut() {
     <button
       className="btn-ghost"
       onClick={() => {
-        void fetch("/api/auth/signout/", { method: "POST" }).then(() => router.replace("/signin/"));
+        void signOutThisPhone()
+          .then(signOutAccount)
+          .then(() => router.replace("/signin/"));
       }}
     >
-      Sign out
+      Sign Out
     </button>
   );
 }
@@ -31,10 +41,13 @@ function ClerkSignOut() {
     <button
       className="btn-ghost"
       onClick={() => {
-        void signOut({ redirectUrl: signInHref() }).catch(() => router.replace(signInHref()));
+        void signOutThisPhone()
+          .then(signOutAccount)
+          .then(() => signOut({ redirectUrl: signInHref() }))
+          .catch(() => router.replace(signInHref()));
       }}
     >
-      Sign out
+      Sign Out
     </button>
   );
 }

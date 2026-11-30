@@ -1,13 +1,18 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 
 import { familyAuthError, useFamilyAuth, useFamilyFetch } from "@/components/FamilyAuth";
 import type { ShoppingData, ShoppingItem } from "@/lib/display/types";
+import { groupByCategory, SHOPPING_CATEGORIES, SHOPPING_CATEGORY_LABELS, type ShoppingCategory } from "@/lib/shopping";
+import { guessCategory } from "@/lib/shoppingGuess";
+
+import { ShoppingListSkeleton } from "./Skeleton";
 
 // The family shopping list (Melvin, 2026-11-22), for phones: add an item, tick it off, remove it, clear what's
 // bought, or pull in this week's meals. Displays show it within a minute. Used by /family/, the admin Shopping tab,
-// and `/d/<token>/edit/`.
+// and `/d/<token>/edit/`. Open items are grouped by aisle; each can move aisle or be marked running low (Melvin,
+// 2026-11-26).
 
 export function ShoppingList() {
   const familyFetch = useFamilyFetch();
@@ -15,6 +20,7 @@ export function ShoppingList() {
   const viaDisplay = Boolean(displayToken);
   const [items, setItems] = useState<ShoppingItem[] | null>(null);
   const [text, setText] = useState("");
+  const [low, setLow] = useState(false);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -64,10 +70,11 @@ export function ShoppingList() {
       const r = await familyFetch("/api/shopping/", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: next }),
+        body: JSON.stringify(low ? { text: next, low: true } : { text: next }),
       });
       if (!r.ok) return setError(await errorOf(r, "Couldn't add that."));
       setText("");
+      setLow(false);
       await reload();
     } catch {
       setError("No connection. That item wasn't added.");
@@ -76,14 +83,16 @@ export function ShoppingList() {
     }
   }
 
-  async function toggle(item: ShoppingItem) {
+  const toggle = (item: ShoppingItem) => patch(item, { done: !item.done });
+
+  async function patch(item: ShoppingItem, change: { done?: boolean; low?: boolean; category?: ShoppingCategory }) {
     setBusy(true);
     setNote("");
     try {
       const r = await familyFetch(`/api/shopping/${encodeURIComponent(item.id)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ done: !item.done }),
+        body: JSON.stringify(change),
       });
       if (!r.ok) return setError(await errorOf(r, "Couldn't update that."));
       await reload();
@@ -145,13 +154,12 @@ export function ShoppingList() {
     }
   }
 
-  if (!items) return <p className="text-sm text-soft">{error || "Loading…"}</p>;
+  if (!items) return error ? <p className="text-sm text-bad">{error}</p> : <ShoppingListSkeleton />;
   const open = items.filter((i) => !i.done);
   const done = items.filter((i) => i.done);
 
   return (
     <div className="grid gap-3">
-      <p className="text-sm text-soft">The wall shows this list and can tick items off.</p>
       <form className="flex gap-2" onSubmit={(e) => void add(e)}>
         <label className="min-w-0 flex-1">
           <span className="sr-only">New item</span>
@@ -163,10 +171,22 @@ export function ShoppingList() {
             onChange={(e) => setText(e.target.value)}
           />
         </label>
+        <button
+          type="button"
+          className={low ? "btn-ghost border-amber-400 bg-amber-100 text-amber-900" : "btn-ghost"}
+          aria-pressed={low}
+          title="Still Some Left, Pick It Up if You're There"
+          onClick={() => setLow((v) => !v)}
+        >
+          Low
+        </button>
         <button className="btn-primary" disabled={busy || !text.trim()}>
           Add
         </button>
       </form>
+      {text.trim() && (
+        <p className="-mt-1 text-xs text-soft">Goes under {SHOPPING_CATEGORY_LABELS[guessCategory(text)]}. You can move it after.</p>
+      )}
       {error && (
         <p className="text-sm text-bad" role="alert">
           {error}
@@ -176,45 +196,139 @@ export function ShoppingList() {
       {items.length === 0 ? (
         <p className="text-sm text-soft">Nothing on the list yet.</p>
       ) : (
-        <ul className="grid gap-1" aria-label="Shopping items">
-          {[...open, ...done].map((item) => (
-            <li key={item.id} className="flex items-center gap-2">
-              <label className="flex min-w-0 flex-1 items-center gap-3 py-2">
-                <input
-                  type="checkbox"
-                  className="h-5 w-5 shrink-0 accent-brand"
-                  checked={item.done}
-                  disabled={busy}
-                  aria-label={item.done ? `Put ${item.text} back on the list` : `Mark ${item.text} bought`}
-                  onChange={() => void toggle(item)}
-                />
-                <span className={item.done ? "min-w-0 flex-1 truncate text-soft line-through" : "min-w-0 flex-1 truncate"}>
-                  {item.text}
-                </span>
-              </label>
-              <button
-                type="button"
-                className="btn-ghost px-3"
-                disabled={busy}
-                aria-label={`Remove ${item.text}`}
-                onClick={() => void remove(item)}
-              >
-                Remove
-              </button>
-            </li>
+        <div className="grid gap-3">
+          {groupByCategory(open).map((g) => (
+            <section key={g.category} aria-label={SHOPPING_CATEGORY_LABELS[g.category]}>
+              <h3 className="text-xs font-bold tracking-wide text-soft uppercase">{SHOPPING_CATEGORY_LABELS[g.category]}</h3>
+              <ul className="grid">
+                {g.items.map((item) => (
+                  <Row key={item.id} item={item} busy={busy} onToggle={toggle} onPatch={patch} onRemove={remove} />
+                ))}
+              </ul>
+            </section>
           ))}
-        </ul>
+          {done.length > 0 && (
+            <section aria-label="Bought">
+              <h3 className="text-xs font-bold tracking-wide text-soft uppercase">Bought</h3>
+              <ul className="grid">
+                {done.map((item) => (
+                  <Row key={item.id} item={item} busy={busy} onToggle={toggle} onPatch={patch} onRemove={remove} />
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
       )}
       <div className="flex flex-wrap gap-2">
         <button type="button" className="btn-ghost" disabled={busy} onClick={() => void fromMeals()}>
-          Add from this week&apos;s meals
+          Add from This Week&apos;s Meals
         </button>
         {done.length > 0 && (
           <button type="button" className="btn-ghost" disabled={busy} onClick={() => void clearBought()}>
-            Clear bought
+            Clear Bought
           </button>
         )}
       </div>
     </div>
+  );
+}
+
+function Row({
+  item,
+  busy,
+  onToggle,
+  onPatch,
+  onRemove,
+}: {
+  item: ShoppingItem;
+  busy: boolean;
+  onToggle: (item: ShoppingItem) => Promise<void>;
+  onPatch: (item: ShoppingItem, change: { low?: boolean; category?: ShoppingCategory }) => Promise<void>;
+  onRemove: (item: ShoppingItem) => Promise<void>;
+}) {
+  // Each open item used to carry Low, an aisle menu and Remove all the time, three controls a row (Melvin,
+  // 2026-11-28: the family page felt busy). Now a row is the tick and the name, with "low" as a tag, and Edit opens
+  // those three under it. Bought items keep only Remove.
+  const [editing, setEditing] = useState(false);
+  const panel = useId();
+  return (
+    <li className="grid">
+      <div className="flex items-center gap-2">
+        <label className="flex min-h-11 min-w-0 flex-1 items-center gap-3 py-1">
+          <input
+            type="checkbox"
+            className="h-5 w-5 shrink-0 accent-brand"
+            checked={item.done}
+            disabled={busy}
+            aria-label={item.done ? `Put ${item.text} back on the list` : `Mark ${item.text} bought`}
+            onChange={() => void onToggle(item)}
+          />
+          <span className={item.done ? "min-w-0 break-words text-soft line-through" : "min-w-0 break-words"}>{item.text}</span>
+          {item.low && !item.done ? (
+            <span className="shrink-0 rounded-md bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-900">Low</span>
+          ) : null}
+        </label>
+        {item.done ? (
+          <button
+            type="button"
+            className="min-h-11 shrink-0 px-2 text-sm font-semibold text-soft hover:text-ink"
+            disabled={busy}
+            aria-label={`Remove ${item.text}`}
+            onClick={() => void onRemove(item)}
+          >
+            Remove
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={`min-h-11 shrink-0 px-2 text-sm font-semibold ${editing ? "text-brand" : "text-soft hover:text-ink"}`}
+            aria-expanded={editing}
+            aria-controls={panel}
+            aria-label={`Edit ${item.text}`}
+            onClick={() => setEditing((v) => !v)}
+          >
+            {editing ? "Done" : "Edit"}
+          </button>
+        )}
+      </div>
+      {editing && !item.done ? (
+        <div id={panel} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 pb-2 pl-8">
+          <button
+            type="button"
+            className={item.low ? "btn-ghost border-amber-400 bg-amber-100 px-3 text-amber-900" : "btn-ghost px-3"}
+            disabled={busy}
+            aria-pressed={item.low}
+            aria-label={item.low ? `${item.text}: running low. Tap if it's run out` : `Mark ${item.text} running low`}
+            onClick={() => void onPatch(item, { low: !item.low })}
+          >
+            Low
+          </button>
+          <label className="min-w-0">
+            <span className="sr-only">Aisle for {item.text}</span>
+            <select
+              className="field"
+              value={item.category}
+              disabled={busy}
+              onChange={(e) => void onPatch(item, { category: e.target.value as ShoppingCategory })}
+            >
+              {SHOPPING_CATEGORIES.map((c) => (
+                <option key={c} value={c}>
+                  {SHOPPING_CATEGORY_LABELS[c]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            className="btn-ghost px-3"
+            disabled={busy}
+            aria-label={`Remove ${item.text}`}
+            onClick={() => void onRemove(item)}
+          >
+            Remove
+          </button>
+        </div>
+      ) : null}
+    </li>
   );
 }

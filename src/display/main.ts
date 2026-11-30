@@ -6,6 +6,7 @@ import { widgetVisible } from "@/lib/config/visibility";
 import { parseDraftMessage, previewLayoutMessage, previewReadyMessage } from "@/lib/display/draftMessage";
 import type { DisplayPayload, HaData, WeatherData } from "@/lib/display/types";
 import { diffWidgets, isPortraitView, placeWidgets, sameStageGrid, stageGridStyle, type PlacedWidget } from "@/lib/display/viewDiff";
+import { onWallSignOut } from "@/lib/display/wallSignOut";
 
 import { onAlarm, startAlarms } from "./alarm";
 import { alertStrip } from "./alerts";
@@ -20,15 +21,19 @@ import {
   post,
   PREVIEW,
   previewMode,
+  refresh,
   retryDelay,
   setPreviewMode,
   subscribe,
   TOKEN,
 } from "./api";
 import { h } from "./dom";
+import { clockParts } from "./format";
 import { attachModal } from "./modal";
+import { modeOverrideActive, readWallMode, saveWallMode, type WallModeOverride } from "./mode";
+import { messagePopups } from "./popups";
 import { reloadForRelease } from "./release";
-import { screenSaver, type Saver } from "./saver";
+import { screenSaver, type MountIdleView, type Saver } from "./saver";
 import { mountWidget } from "./widgets";
 import { cameraLoop, HA_EVERY } from "./widgets/ha";
 import type { Cleanup, WidgetContext } from "./widgets/types";
@@ -38,6 +43,7 @@ import type { Cleanup, WidgetContext } from "./widgets/types";
 // Household long-poll for instant refresh), the next period change and the burn-in shift.
 
 const app = document.getElementById("app") as HTMLElement;
+if (!PREVIEW && TOKEN) onWallSignOut(() => location.replace("/display/unlock/"));
 let payload: DisplayPayload | null = null;
 let etag: string | undefined;
 const mounts = new Map<string, { cell: HTMLElement; stop: Cleanup; widget: Widget }>();
@@ -49,6 +55,9 @@ let periodTimer: number | undefined;
 let statePollTimer: number | undefined;
 let statePollFailures = 0;
 let statePolling = false;
+let wallModeDevice: string | null = null;
+let wallMode: WallModeOverride | null = null;
+let modeButton: HTMLButtonElement | null = null;
 
 function announcePreviewLayout() {
   if (!PREVIEW) return;
@@ -122,15 +131,70 @@ function pick(
   }
   const view = p.views.find((v) => v.id === viewId) ?? p.views[0];
   if (!view) throw new Error("No views to show");
-  const theme = p.themes[view.themeId ?? p.themeId] ?? p.themes[p.themeId] ?? Object.values(p.themes)[0];
-  if (!theme) throw new Error("No theme");
+  const theme = themeOf(p, view);
   // A fixed view still follows day and night from the schedule; an admin preview can force either.
   const modePeriod = period ?? currentPeriod(p.schedule, now, p.location.timeZone, sun);
-  const mode = previewMode || p.schedule[modePeriod].mode;
+  if (!PREVIEW && p.device && wallModeDevice !== p.device.id) {
+    wallModeDevice = p.device.id;
+    wallMode = readWallMode(p.device.id);
+  }
+  if (wallMode && !modeOverrideActive(wallMode, p.schedule, now, p.location.timeZone, sun)) {
+    wallMode = null;
+    if (wallModeDevice) saveWallMode(wallModeDevice, null);
+  }
+  const forcedMode = PREVIEW ? previewMode : wallMode?.mode;
+  const mode = forcedMode || p.schedule[modePeriod].mode;
   // Preview night uses the overnight period's dim so the palette and dimming match what evening/overnight look like.
-  const dimLevel = previewMode === "night" ? p.schedule.night.dim : previewMode === "day" ? 0 : p.schedule[modePeriod].dim;
+  const dimLevel = forcedMode === "night" ? p.schedule.night.dim : forcedMode === "day" ? 0 : p.schedule[modePeriod].dim;
   return { view, period, theme, palette: mode === "night" ? theme.night : theme.day, dimLevel };
 }
+
+function themeOf(p: DisplayPayload, view: View): Theme {
+  const theme = p.themes[view.themeId ?? p.themeId] ?? p.themes[p.themeId] ?? Object.values(p.themes)[0];
+  if (!theme) throw new Error("No theme");
+  return theme;
+}
+
+/** While the idle view is up it is what's on screen, so its colours are the screen's (the dashboard is hidden). */
+function idleTheme(p: DisplayPayload): Theme | null {
+  if (saver?.mode !== "view") return null;
+  const view = p.views.find((v) => v.id === p.screenSaver.viewId);
+  return view ? themeOf(p, view) : null;
+}
+
+/**
+ * The idle view (Melvin, 2026-11-26): an ordinary view drawn inside the screen saver, with the same widget code as the
+ * dashboard. Feeds are shared through subscribe(), so a widget on both views polls once. It takes no touches
+ * (`.idle-stage` has no pointer events), so a tap lands on the saver and only wakes the screen.
+ */
+const mountIdleView: MountIdleView = (into, viewId) => {
+  const p = payload;
+  const view = p?.views.find((v) => v.id === viewId);
+  if (!p || !view) return null;
+  const idle = h("div", { class: "stage idle-stage", style: stageGridStyle(view) });
+  into.append(idle);
+  const ctx = ctxFor(p);
+  const period = currentPeriod(p.schedule, new Date(), p.location.timeZone, sun);
+  const stops: Cleanup[] = [];
+  for (const placed of placeWidgets(view.widgets.filter((w) => widgetVisible(w, period)))) {
+    const w = placed.widget;
+    const cell = h("section", { class: cellClass(placed), style: cellStyle(w), "aria-label": w.title ?? w.type });
+    idle.append(cell);
+    try {
+      stops.push(mountWidget(cell, w, ctx));
+    } catch (e) {
+      cell.textContent = "This widget couldn't load.";
+      report(e instanceof Error ? e.message : String(e), e instanceof Error ? e.stack : undefined);
+    }
+  }
+  render();
+  return () => {
+    for (const stop of stops) stop();
+    idle.remove();
+    // The saver is already off here (saver.ts), so this puts the dashboard's own colours back.
+    render();
+  };
+};
 
 /** Keep today's sunrise/sunset when any period starts on them (shared weather feed, same as sunTimes widgets). */
 function watchSun(p: DisplayPayload) {
@@ -280,6 +344,8 @@ function scheduleLoop(p: DisplayPayload) {
   const ids = loopViewIds(p);
   if (ids.length < 2) return;
   loopTimer = window.setInterval(() => {
+    // The loop waits while the screen saver is up; the dashboard under it is hidden.
+    if (saver && saver.mode !== "off") return;
     loopIndex = (loopIndex + 1) % ids.length;
     render();
   }, sec * 1000);
@@ -291,7 +357,14 @@ function render(force = false) {
   const now = new Date();
   const { view, period, theme, palette, dimLevel } = pick(p, now);
   const mode = palette === theme.night ? "night" : "day";
-  applyTheme(theme, palette, mode);
+  if (modeButton) {
+    modeButton.disabled = false;
+    modeButton.textContent = mode === "night" ? "Night" : "Day";
+    modeButton.setAttribute("aria-label", mode === "night" ? "Show day mode" : "Show night mode");
+  }
+  const screen = idleTheme(p);
+  if (screen) applyTheme(screen, mode === "night" ? screen.night : screen.day, mode);
+  else applyTheme(theme, palette, mode);
   dim.style.opacity = String(dimLevel);
   const periodKey = period ?? "";
   if (force || shown.viewId !== view.id || shown.version !== p.version || shown.themeId !== theme.id || shown.period !== periodKey) {
@@ -355,9 +428,13 @@ async function loadState(): Promise<boolean> {
   }
   if (r.live && r.releaseVersion && r.releaseVersion !== document.body.dataset.v && reloadForRelease(r.releaseVersion)) return true;
   if (r.notModified) return true;
+  if (r.data) serverBrandMark = r.data.brandMark === true;
   // An embedded Views preview keeps showing the admin's draft until they clear it or leave.
   if (draftActive && payload) {
-    if (r.data) etag = r.etag ?? etag;
+    if (r.data) {
+      etag = r.etag ?? etag;
+      brandMark();
+    }
     return true;
   }
   if (!r.data) return false;
@@ -368,6 +445,8 @@ async function loadState(): Promise<boolean> {
   render();
   burnIn();
   alerts();
+  popups();
+  brandMark();
   doorbell();
   saver?.update();
   return true;
@@ -418,9 +497,14 @@ function waitUntilActive(): Promise<void> {
   });
 }
 
-/** Household walls hold config-watch until the version moves, then reload; Free keeps the poll only. */
+/**
+ * Household walls hold config-watch until the settings version moves (reload) or a family list's counter does (fetch
+ * just that list now), so a note from a phone shows in a second or two (Melvin, 2026-11-26). Free keeps the timers.
+ */
 async function watchLoop() {
   if (PREVIEW || !TOKEN) return;
+  // Counters as "messages:3,shopping:5"; empty until the first answer, which comes back at once.
+  let seen: Record<string, number> | null = null;
   for (;;) {
     await waitUntilActive();
     if (!payload?.instantRefresh) {
@@ -428,12 +512,23 @@ async function watchLoop() {
       continue;
     }
     const since = payload.version;
-    const r = await get<{ version: number }>("config-watch", { since: String(since) }, undefined, { background: true });
+    const params: Record<string, string> = { since: String(since) };
+    if (seen)
+      params.seen = Object.keys(seen)
+        .map((k) => `${k}:${seen?.[k] ?? 0}`)
+        .join(",");
+    else params.feeds = "1";
+    const r = await get<{ version: number; feeds?: Record<string, number> }>("config-watch", params, undefined, { background: true });
     // Full reload (not loadState): a version-only bump from "Refresh displays" would remount onto cached feeds
     // and look like nothing happened; reload also picks up a new display.js after a deploy.
     if (r.data && typeof r.data.version === "number" && r.data.version > since) {
       location.reload();
       return;
+    }
+    if (r.data?.feeds) {
+      const next = r.data.feeds;
+      if (seen) for (const k of new Set([...Object.keys(seen), ...Object.keys(next)])) if ((seen[k] ?? 0) !== (next[k] ?? 0)) refresh(k);
+      seen = { ...next };
     }
     if (!r.data) await new Promise((wait) => setTimeout(wait, 60_000));
     else await new Promise((wait) => setTimeout(wait, 200));
@@ -502,6 +597,42 @@ function alerts() {
     strip.stop();
     strip.el.remove();
     strip = null;
+  }
+}
+
+// ---- Message pop-ups: new message board notes in the bottom-right corner until someone dismisses them. ----
+
+let popupStack: { el: HTMLElement; stop: () => void } | null = null;
+function popups() {
+  // An admin's preview leaves them out, so the corner of the Views editor stays clear.
+  const on = payload?.messagePopups.enabled === true && !PREVIEW;
+  if (on && !popupStack) {
+    popupStack = messagePopups(() => saver?.wake());
+    app.append(popupStack.el);
+  } else if (!on && popupStack) {
+    popupStack.stop();
+    popupStack.el.remove();
+    popupStack = null;
+  }
+}
+
+// ---- Free walls: a faint Everydaypane mark and plan label. ----
+
+let mark: HTMLElement | null = null;
+let serverBrandMark: boolean | null = null;
+function brandMark() {
+  const on = !PREVIEW && (serverBrandMark ?? payload?.brandMark === true);
+  if (on && !mark) {
+    mark = h(
+      "div",
+      { class: "brand-mark", role: "img", "aria-label": "Everydaypane Free plan" },
+      h("img", { src: "/brand/mark.svg", alt: "", "aria-hidden": "true" }),
+      h("span", {}, "Free"),
+    );
+    app.append(mark);
+  } else if (!on && mark) {
+    mark.remove();
+    mark = null;
   }
 }
 
@@ -585,7 +716,10 @@ async function wakeLock() {
   }
 }
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) void wakeLock();
+  if (!document.hidden) {
+    void wakeLock();
+    render();
+  }
 });
 
 function nightlyReload() {
@@ -601,19 +735,26 @@ function nightlyReload() {
   );
 }
 
-/** Admin preview only (Melvin, 2026-11-22): a quiet control to flip day ↔ night without leaving the page. */
-function previewModeToggle(): HTMLButtonElement | null {
-  if (!PREVIEW) return null;
+/** A wall override lasts until the next scheduled mode change; previews keep their own mode. */
+function modeToggle(): HTMLButtonElement {
   const btn = h(
     "button",
-    { type: "button", class: "preview-mode", "aria-label": previewMode === "night" ? "Show day mode" : "Show night mode" },
+    { type: "button", class: PREVIEW ? "preview-mode" : "preview-mode wall-mode", "aria-label": "Show night mode" },
     previewMode === "night" ? "Night" : "Day",
   ) as HTMLButtonElement;
+  btn.disabled = true;
+  if (PREVIEW && window.parent !== window) btn.hidden = true;
   btn.addEventListener("click", () => {
-    const next = (previewMode || "day") === "night" ? "day" : "night";
-    setPreviewMode(next);
-    btn.textContent = next === "night" ? "Night" : "Day";
-    btn.setAttribute("aria-label", next === "night" ? "Show day mode" : "Show night mode");
+    const p = payload;
+    if (!p) return;
+    const next = shown.mode === "night" ? "day" : "night";
+    if (PREVIEW) setPreviewMode(next);
+    else if (p.device) {
+      const now = new Date();
+      const scheduled = p.schedule[currentPeriod(p.schedule, now, p.location.timeZone, sun)].mode;
+      wallMode = next === scheduled ? null : { mode: next, startedAt: now.getTime() };
+      saveWallMode(p.device.id, wallMode);
+    }
     render();
   });
   return btn;
@@ -697,14 +838,23 @@ async function start() {
   // Preview with no ?mode= still gets a starting mode from the schedule once settings load; default the button to day
   // until then so the control has a label.
   if (PREVIEW && !previewMode) setPreviewMode("day");
-  const modeBtn = previewModeToggle();
+  modeButton = modeToggle();
   const lockBtn = lockDisplayControl();
-  app.replaceChildren(stage, dim, offlineDot, activityIndicator, ...(modeBtn ? [modeBtn] : []), ...(lockBtn ? [lockBtn] : []));
-  saver = screenSaver(app, () => payload);
+  app.replaceChildren(stage, dim, offlineDot, activityIndicator, modeButton, ...(lockBtn ? [lockBtn] : []));
+  saver = screenSaver(app, () => payload, undefined, mountIdleView);
+  // Offline has to read from across the kitchen: an amber pill that says since when, and the widgets fed from the
+  // server dim, so saved data never passes for live (design review, 2026-11-26).
+  let offlineSince = 0;
   const updateConnectionIndicator = () => {
+    offlineSince = offline ? offlineSince || Date.now() : 0;
     offlineDot.classList.toggle("show", offline);
+    app.classList.toggle("is-offline", offline);
+    const at = offlineSince
+      ? clockParts(new Date(offlineSince), payload?.location.timeZone ?? "America/Vancouver", payload?.hour12 ?? true)
+      : null;
+    const since = at ? ` since ${at.hm}${at.ampm ? ` ${at.ampm}` : ""}` : "";
     offlineDot.textContent =
-      connectionStatus === "browser-offline" ? "Offline · showing saved data" : "Server unavailable · showing saved data";
+      connectionStatus === "browser-offline" ? `Offline${since} · showing saved data` : `Server unavailable${since} · showing saved data`;
   };
   onOfflineChange(updateConnectionIndicator);
   onActivityChange(() => activityIndicator.classList.toggle("show", isUpdating()));

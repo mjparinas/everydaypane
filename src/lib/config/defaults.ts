@@ -1,3 +1,4 @@
+import { RULES_DEFAULT } from "../alertRules";
 import { FREE_LIMITS, isFreeWidgetType } from "../plans";
 import { SCREEN_SAVER_OFF } from "../screenSaver";
 import type { DashboardConfig, View, Widget } from "./schema";
@@ -142,6 +143,8 @@ const emptyIntegrations = (): DashboardConfig["integrations"] => ({
   smartHome: {
     tempest: {},
     airthings: { alertRadon: false, alertCo2: false, co2Ppm: 1500 },
+    laundry: { country: "CA", alertDone: true, doneMinutes: 180 },
+    blueRiiot: { alerts: false },
     weatherUnderground: { stationId: "" },
     menus: { slug: "", schoolName: "" },
   },
@@ -153,8 +156,10 @@ const emptyIntegrations = (): DashboardConfig["integrations"] => ({
 const baseShell = (): Omit<DashboardConfig, "views" | "schedule" | "themeId"> => ({
   name: "Everydaypane",
   location: { name: "Langley, BC", latitude: 49.1044, longitude: -122.6604, timeZone: VAN },
+  region: "auto",
   units: "metric",
   hour12: true,
+  calendarTitleCase: true,
   weather: { provider: "openMeteo" },
   themes: structuredClone(BUILT_IN_THEMES),
   alerts: {
@@ -166,10 +171,21 @@ const baseShell = (): Omit<DashboardConfig, "views" | "schedule" | "themeId"> =>
     powerKm: 5,
     evacuationKm: 10,
     notifyEmail: false,
+    rules: { ...RULES_DEFAULT },
   },
-  school: { districtName: "Langley School District", statusUrl: "https://www.sd35.bc.ca/" },
+  school: {
+    districtName: "Langley School District",
+    statusUrl: "https://www.sd35.bc.ca/",
+    calendarName: "",
+    firstDay: "",
+    lastDay: "",
+    daysOff: [],
+    icalIds: [],
+    lunches: ["", "", "", "", ""],
+  },
   chores: { people: [], items: [], rewards: [], pinSet: false },
   burnIn: { shift: true, maxPixels: 6, minutes: 3 },
+  messagePopups: { enabled: false },
   screenSaver: { ...SCREEN_SAVER_OFF, photoSourceIds: [], motionEntityIds: [] },
   integrations: emptyIntegrations(),
 });
@@ -221,6 +237,7 @@ export function isFreeSafeConfig(config: DashboardConfig): boolean {
   if (config.schedule.enabled) return false;
   if (config.screenSaver.idle || config.screenSaver.night) return false;
   if (config.alerts.notifyEmail) return false;
+  if (config.messagePopups.enabled) return false;
   if (config.integrations.icals.some((c) => c.enabled)) return false;
   for (const view of config.views) {
     for (const widget of view.widgets) {

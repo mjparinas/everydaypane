@@ -1,81 +1,160 @@
-# Everydaypane companion (Capacitor)
+# Everydaypane app for iPhone, iPad and Android
 
-The kitchen **wall display is the household OS**. The phone app is a **Capacitor remote** with bidirectional sync: shopping, meals, messages, chores, family events, whiteboard, tasks, shared kitchen timers, GPS presence, and wall unlock.
+The app lives in `mobile/` (Capacitor 8). It opens the live site at `https://www.everydaypane.com/app/`, the app home: big
+quick actions and a bottom tab bar for notes to the wall, to-do lists, shopping, meals and chores, with the whiteboard,
+photos, the family calendar and this phone's settings under More, and Household one tap away for admins. So **web
+changes reach the app without a new store release**. A new release is only needed when something in `mobile/` changes.
 
-## Layout
+What the app adds on top of the website:
 
-| Path | Role |
-| --- | --- |
-| [`apps/mobile/`](../apps/mobile/) | Capacitor iOS + Android shells (`com.everydaypane.app`) |
-| [`/m/`](../src/app/m/) | First-party remote UI (Next.js), loaded by Cap `server.url` |
-| [`/api/family/*`](../src/app/api/family/) | Timers, presence, push, whiteboard, tasks (plus existing meals/shopping/messages) |
-| [`/api/display/timers/`](../src/app/api/display/timers/), [`presence/`](../src/app/api/display/presence/) | Wall sync feeds |
+| Feature | iPhone / iPad | Android |
+| --- | --- | --- |
+| Push notifications: new message board notes, new alerts, washer or dryer done | APNs (token key) | Firebase Cloud Messaging |
+| Share › Everydaypane: photos to the photo frame, text and links to shopping or dinner | Share extension | Share intent |
+| Home-screen widget: dinner tonight, shopping list, chores left | WidgetKit (small, medium, large) | App widget (resizable) |
+| Wall mode on `/display/`: screen stays on, status bar hidden (Android: navigation bar too) | Yes | Yes |
+| Share When I'm Home (opt-in home geofence, for a future phone-based "who's home") | Region monitoring | Play services geofence |
 
-Do **not** ship a Cap shell that only opens `/family/` with no native plugins — Apple 4.2. The binary uses geolocation, push, camera (QR), preferences (offline shopping), and optional biometrics.
+The phone's settings are the **This Phone** card on the Family page (only shown in the app). Plans are not sold in the
+app: inside it the upgrade dialog shows no price or checkout, and the marketing and pricing pages open `/app/`.
 
-## Auth
+## What you need to do
 
-- Same Clerk application as the web app.
-- Cap WebView loading `https://www.everydaypane.com/m/` uses normal Clerk cookies + same-origin posts.
-- Cross-origin Cap HTTP clients may send `Authorization: Bearer <Clerk session JWT>`. `requestSession` accepts Bearer; family mutations allow a verified session without `sameOrigin` ([`allowFamilyMutation`](../src/server/familyAuth.ts)).
-- `AUTH_TEST_MODE=1`: Bearer may carry the signed `ep_test_session` payload (same as the cookie).
+Everything below is a one-time setup. Steps marked **(you)** need your accounts; nothing else needs code.
 
-## Local run
+### 1. Developer accounts (you)
+
+1. **Apple Developer Program**: enrol at [developer.apple.com/programs](https://developer.apple.com/programs/) (US$99 a
+   year). Enrol as an individual, or as an organisation if you want the seller name to be a company (needs a D-U-N-S
+   number, takes a few days).
+2. **Google Play Console**: sign up at [play.google.com/console](https://play.google.com/console/) (US$25 once).
+   New personal accounts must run a **closed test with at least 12 testers for 14 days** before production access is
+   granted, so start the internal/closed test early.
+
+### 2. Apple identifiers (you, at developer.apple.com › Certificates, Identifiers & Profiles)
+
+1. **App Groups** › add `group.com.everydaypane.app`.
+2. **Identifiers** › App IDs, add three with these bundle IDs:
+   - `com.everydaypane.app` with capabilities **Push Notifications** and **App Groups** (pick the group above).
+   - `com.everydaypane.app.share` with **App Groups**.
+   - `com.everydaypane.app.widget` with **App Groups**.
+3. **Keys** › add a key with **Apple Push Notifications service (APNs)** enabled. Download the `.p8` file (you can only
+   download it once) and note the **Key ID** and your **Team ID** (top right of the page).
+4. In **Vercel** › everydaypane › Settings › Environment Variables (Production), add:
+   - `APNS_KEY_ID` = the Key ID
+   - `APNS_TEAM_ID` = your Team ID
+   - `APNS_PRIVATE_KEY` = the whole contents of the `.p8` file, including the BEGIN and END lines
+   - `APNS_BUNDLE_ID` = `com.everydaypane.app` (optional; this is the default)
+
+   Then redeploy. Admin › System shows "Apple Push (APNs)" as Set.
+
+### 3. Firebase for Android notifications (you)
+
+1. At [console.firebase.google.com](https://console.firebase.google.com/) create a project named Everydaypane (Google
+   Analytics can stay off).
+2. **Add app › Android**, package name `com.everydaypane.app`. Download `google-services.json` and put it at
+   `mobile/android/app/google-services.json`. It isn't a secret (it's built into every APK), so it can be committed;
+   send it to me and I'll add it, or commit it yourself.
+3. **Project settings › Service accounts › Generate new private key**. In Vercel add `FCM_SERVICE_ACCOUNT` = the whole
+   JSON file (or it base64 encoded). This one **is** a secret: Vercel only, never the repo.
+4. iOS doesn't use Firebase; it goes straight to Apple.
+
+### 4. Build and run on your Mac (you)
+
+Needs a Mac with Xcode 26 (App Store) and Android Studio, plus Node 22.
 
 ```bash
-# Terminal 1 — Next
-npm run dev
-
-# Terminal 2 — Cap (points at localhost:3000/m/ by default)
-cd apps/mobile
-npm install
-npx cap sync
-npx cap open ios    # or android
+cd mobile
+npm ci
+npx cap sync            # copies config into both native projects
+npx cap open ios        # opens Xcode
+npx cap open android    # opens Android Studio
 ```
 
-Production / TestFlight:
+In **Xcode**, for each of the three targets (App, ShareExtension, EverydaypaneWidget): Signing & Capabilities › tick
+**Automatically manage signing** and pick your team. Check that App has Push Notifications and App Groups, and the two
+extensions have App Groups (the entitlements files are already in the project). Run on your iPhone or iPad.
 
-```bash
-cd apps/mobile
-npm run cap:sync:prod
-```
+In **Android Studio**, wait for Gradle sync and press Run with your phone plugged in (USB debugging on).
 
-## CI
+Push notifications only arrive on a real device. Development builds from Xcode use Apple's sandbox, release builds
+the production APNs server; the app reports which, so the server picks the right one.
 
-`.github/workflows/ci.yml` runs on every non-markdown PR / `main` push:
+### 5. Store listings (you)
 
-| Job | What it does |
-| --- | --- |
-| **Capacitor Android** | `npm ci` in `apps/mobile`, `cap:sync:prod`, `./gradlew assembleDebug`, uploads the debug APK artifact (7 days) |
-| **Capacitor iOS** | Same sync on `macos-15`, then unsigned `xcodebuild` for the iOS Simulator |
+**App Store Connect** › My Apps › New App: name Everydaypane, bundle ID `com.everydaypane.app`, SKU `everydaypane`.
+Then in Xcode: Product › Archive › Distribute App › App Store Connect, and submit from TestFlight.
 
-Both gate **CI passed**. Store signing and Play/App Store upload stay manual (TestFlight / Play Console).
+**Play Console** › Create app. In Android Studio: Build › Generate Signed App Bundle, create an upload keystore (keep
+it and its passwords safe, outside the repo; Play App Signing holds the real key), upload the `.aab` to a closed test.
 
-## Native plugins
+Both stores need:
 
-Installed in `apps/mobile`: App, Geolocation, Push Notifications, Local Notifications, Preferences, Camera.
+- Privacy policy URL: `https://www.everydaypane.com/privacy/`
+- Support URL: `https://www.everydaypane.com/contact/`
+- Screenshots: iPhone 6.9", iPad 13" and Android phone and tablet. The app on the Family page, the Share page and an iPad
+  on `/display/` make good ones.
+- A **demo account** for review: an email on a test household that App Review can sign in with (Clerk email codes need
+  an inbox they can read, so set up a password-capable test user in Clerk or give them a code route in the notes).
+- Data safety / App Privacy answers: email address (account), photos the user chooses to share, approximate location
+  only if "Share When I'm Home" is on (home or away only, not coordinates), device push token. No tracking, no ads.
+- Google Play's **background location declaration**: explain "Share When I'm Home" tells the family's wall when you
+  arrive or leave home, is off until switched on, and record the short video Play asks for (switching it on in This
+  Phone). If that review is a hassle, it's fine to ship the first version with the toggle and declaration and expect a
+  back-and-forth.
 
-Purpose strings / permissions are in:
+### 6. Notes for App Review (paste into App Store Connect › App Review Information)
 
-- iOS: `apps/mobile/ios/App/App/Info.plist`
-- Android: `apps/mobile/android/app/src/main/AndroidManifest.xml`
+> Everydaypane is the companion app for a family's kitchen wall display. Native features: push notifications for
+> family messages and local emergency alerts, a Share extension that sends photos to the family photo frame and text
+> to the shopping list, a home-screen widget with tonight's dinner, the shopping list and chores, and a wall mode that
+> keeps an iPad awake as the family display. Plans are not sold or advertised in the app (guideline 3.1.3(b),
+> multiplatform service). Location is optional and used only to tell the household when this phone arrives or leaves
+> home.
 
-## Push
+Two Apple rules to keep in mind:
 
-Phones register tokens at `POST /api/family/push/`. When `PUSH_DISPATCH_URL` is set, the server POSTs title/body/token there (optional `PUSH_DISPATCH_SECRET` Bearer). Without it, notify calls still succeed for tests but nothing leaves the server.
+- **Account deletion (5.1.1(v))**: done. **Delete Account** is at the bottom of Settings › Home and of the Family
+  page, in the app and on the website. It shows what will go, then needs DELETE typed: a household whose only admin
+  deletes their account is deleted with everything in it (its Household plan cancelled at Stripe first), other
+  households just lose that person, and their Clerk sign-in is deleted. People on `ADMIN_EMAILS` / `FAMILY_EMAILS`
+  and the grandfather household can't be deleted there. Mention it in the App Review notes if they ask.
+- **Minimum functionality (4.2)**: the native features above are what make this more than a website in a frame; keep
+  them on in the build you submit.
 
-## Presence
+## Wall displays on a tablet
 
-Opt-in on `/m/presence/`. Home place is seeded from the dashboard location. Named places (school, work) are admin-managed. Outside known places, TomTom reverse geocode (same `TOMTOM_API_KEY` as commute) labels the nearest street; coordinates never reach the wall feed.
+Open the app on the iPad or Android tablet, go to Family › This Phone › **Use This Screen as a Wall Display**, and
+unlock it with the phone QR as usual. The app keeps it awake and full screen. For a locked kiosk:
 
-## Store checklist
+- **iPad**: Settings › Accessibility › **Guided Access** on, open Everydaypane, triple-click the top button, Start. Keep it
+  plugged in; the app stops it sleeping, so Auto-Lock can stay as it is.
+- **Android**: Settings › Security › **App pinning** on, then pin Everydaypane from the recent apps screen.
 
-1. Apple Developer + Google Play accounts (days to approve — start early).
-2. Clerk: allow the Cap bundle / deep links if using native OAuth later; email OTP works in the WebView today.
-3. Privacy Policy: location + push (see `/privacy/`).
-4. App Review notes: “Remote for the Everydaypane wall — shopping, meals, timers, presence. Not a website wrapper; uses GPS, push, camera QR.”
-5. Screenshots of `/m/` shopping, timers, presence, unlock.
+## How it fits together
 
-## Out of scope (v1)
+- `mobile/capacitor.config.json`: app id `com.everydaypane.app`, `server.url` (the live site), the hosts the app may
+  navigate to (anything else opens in the browser), and the user agent suffix `EverydaypaneApp/1 (iOS|Android)` the
+  site uses to know it's inside the app.
+- Web side: `src/lib/nativeApp.ts` talks to the native bridge with no Capacitor package in our bundle;
+  `src/components/NativeApp.tsx` registers the phone and draws This Phone; `src/components/ShareInbox.tsx` is the Share
+  page. The wall display bundle is untouched: wall mode is applied natively when the URL is `/display/`.
+- Server: `src/server/mobile.ts` (devices and app tokens, `mobile_devices`), `src/server/push.ts` (APNs and FCM),
+  `src/server/mobileWidget.ts` and routes under `src/app/api/mobile/`.
+- iOS native: `mobile/ios/App/App/` (AppViewController, EverydaypanePlugin), `ShareExtension/`,
+  `EverydaypaneWidget/`, `Shared/` (App Group). `mobile/scripts/ios-targets.rb` adds the extension targets to the Xcode
+  project and is safe to re-run after `npx cap add ios`.
+- Android native: `mobile/android/app/src/main/java/com/everydaypane/app/`.
+- CI: `.github/workflows/mobile.yml` builds both (unsigned) on every change to `mobile/`.
 
-Views drag-and-drop editor (use Household on the web), Expo/React Native, granting `family` role full `/api/display/*`, replacing Home Assistant presence.
+Changing the site address (`NEXT_PUBLIC_SITE_URL`) means changing `server.url` and `allowNavigation` in
+`capacitor.config.json` and shipping a new app version.
+
+
+## Phone remote extras (timers and GPS presence)
+
+On top of `/app/` and the native shell, the wall can sync **shared kitchen timers** (`/api/family/timers/`,
+`/api/display/timers/`) and **named-place GPS presence** for Who's home (`/api/family/presence/`,
+`/api/display/presence/`). Optional remote screens live under `/m/`. Category push tokens for timers use
+`src/server/familyPush.ts` (optional `PUSH_DISPATCH_URL`); message and alert pushes stay on `src/server/push.ts`
+(APNs / FCM via `mobile_devices`). Clerk Bearer auth is documented in `docs/clerk.md`.

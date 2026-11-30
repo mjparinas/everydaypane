@@ -10,6 +10,7 @@ import { query, run } from "./db";
 export type SecretKey =
   | "google.refreshToken"
   | "google.scopes"
+  | "google.name"
   | "amazon.cookie"
   | "amazon.tld"
   | "homeAssistant.token"
@@ -22,13 +23,25 @@ export type SecretKey =
   | "smartthings.refreshToken"
   // A Govee developer API key (from the Govee Home app), src/server/govee.ts.
   | "govee.apiKey"
+  // Philips Hue: the OAuth refresh token, and the bridge's application key made through the cloud (src/server/hue.ts).
+  | "hue.refreshToken"
+  | "hue.appKey"
+  // A LIFX personal access token (cloud.lifx.com › Settings), src/server/lifx.ts.
+  | "lifx.token"
   | "tempest.token"
   | "wu.apiKey"
+  | "lg.token"
   | "airthings.clientId"
   | "airthings.clientSecret"
   | "ecoflow.accessKey"
   | "ecoflow.secretKey"
   | "unifi.apiKey"
+  | "rachio.apiKey"
+  // A 17TRACK API key (17track.net › API › Settings) for the Packages widget, src/server/packages.ts.
+  | "packages.17track"
+  // Blue Riiot has no developer API: the app's own email and password (src/server/blueRiiot.ts).
+  | "blueRiiot.email"
+  | "blueRiiot.password"
   | "microsoft.refreshToken"
   | "microsoft.scopes"
   | "todoist.refreshToken"
@@ -73,6 +86,7 @@ export async function secretsSet(accountId: string): Promise<Record<SecretKey, b
   return {
     "google.refreshToken": set.has("google.refreshToken"),
     "google.scopes": set.has("google.scopes"),
+    "google.name": set.has("google.name"),
     "amazon.cookie": set.has("amazon.cookie"),
     "amazon.tld": set.has("amazon.tld"),
     "homeAssistant.token": set.has("homeAssistant.token"),
@@ -84,13 +98,21 @@ export async function secretsSet(accountId: string): Promise<Record<SecretKey, b
     "ecobee.refreshToken": set.has("ecobee.refreshToken"),
     "smartthings.refreshToken": set.has("smartthings.refreshToken"),
     "govee.apiKey": set.has("govee.apiKey"),
+    "hue.refreshToken": set.has("hue.refreshToken"),
+    "hue.appKey": set.has("hue.appKey"),
+    "lifx.token": set.has("lifx.token"),
     "tempest.token": set.has("tempest.token"),
     "wu.apiKey": set.has("wu.apiKey"),
+    "lg.token": set.has("lg.token"),
     "airthings.clientId": set.has("airthings.clientId"),
     "airthings.clientSecret": set.has("airthings.clientSecret"),
     "ecoflow.accessKey": set.has("ecoflow.accessKey"),
     "ecoflow.secretKey": set.has("ecoflow.secretKey"),
     "unifi.apiKey": set.has("unifi.apiKey"),
+    "rachio.apiKey": set.has("rachio.apiKey"),
+    "packages.17track": set.has("packages.17track"),
+    "blueRiiot.email": set.has("blueRiiot.email"),
+    "blueRiiot.password": set.has("blueRiiot.password"),
     "microsoft.refreshToken": set.has("microsoft.refreshToken"),
     "microsoft.scopes": set.has("microsoft.scopes"),
     "todoist.refreshToken": set.has("todoist.refreshToken"),

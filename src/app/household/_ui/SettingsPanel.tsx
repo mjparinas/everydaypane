@@ -2,7 +2,14 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 
+import { DeleteAccount } from "@/components/DeleteAccount";
+import { InstallPrompt } from "@/components/InstallPrompt";
+import type { DashboardConfig } from "@/lib/config/schema";
+import { WIDGETS } from "@/lib/config/widgets";
+import { featureFlag } from "@/lib/featureFlags";
 import { isHouseholdSettingsGroup } from "@/lib/plans";
+import { alertSourceLabels, REGION_IDS, regionAt, regionOf, REGIONS, type RegionId } from "@/lib/regions";
+import { TRANSIT_AGENCIES } from "@/lib/transitAgencies";
 
 import { BackupPanel } from "./BackupPanel";
 import { CalendarLinksPanel } from "./CalendarLinksPanel";
@@ -11,15 +18,18 @@ import { CommutePanel, PlaceFinder } from "./CommutePanel";
 import { ContentPanel } from "./ContentPanel";
 import { EcoFlowPanel } from "./EcoFlowPanel";
 import { NumberInput, Range, Section, Select, Stepper, Text, Toggle } from "./fields";
+import { Flagged, FlaggedSettings } from "./flags";
 import { GarbagePanel } from "./GarbagePanel";
 import { GooglePanel } from "./GooglePanel";
 import { HomeAssistantPanel } from "./HomeAssistantPanel";
 import { MicrosoftPanel } from "./MicrosoftPanel";
 import { MusicPanel } from "./MusicPanel";
+import { PackagesSection } from "./packages";
 import { PhotosPanel } from "./PhotosPanel";
 import { HouseholdBadge, HouseholdSoftLock, PlanSettingsCard, usePlan } from "./plan";
 import { ReportProblem } from "./ReportProblem";
-import { ScreenSaverPanel } from "./ScreenSaverPanel";
+import { SchoolDaysPanel } from "./SchoolDaysPanel";
+import { ScreenSaverPanel, ScreenSaverSummary } from "./ScreenSaverPanel";
 import { SmartHomePanel } from "./SmartHomePanel";
 import { SportsPanel } from "./SportsPanel";
 import { useAdmin } from "./store";
@@ -36,29 +46,35 @@ const GROUPS = [
   { id: "home", label: "Home", tier: "Home", sections: ["dashboard", "location", "plan"] },
   {
     id: "calendars",
-    label: "Calendars & tasks",
+    label: "Calendars & Tasks",
     tier: "Everyday",
     sections: ["google", "microsoft", "icals", "tasks"],
   },
-  { id: "family", label: "Family tools", tier: "Everyday", sections: ["garbage", "commute", "chores", "sports", "school"] },
-  { id: "photos-music", label: "Photos & music", tier: "Everyday", sections: ["photos", "music"] },
+  {
+    id: "family",
+    label: "Family Tools",
+    tier: "Everyday",
+    sections: ["garbage", "commute", "chores", "sports", "packages", "school", "school-days"],
+  },
+  { id: "photos-music", label: "Photos & Music", tier: "Everyday", sections: ["photos", "music"] },
   {
     id: "screen",
-    label: "Screen & alerts",
+    // Screen saver leads this group and its chip (Melvin, 2026-11-26: "needs to be more prominent in the settings").
+    label: "Screen Saver & Alerts",
     tier: "Everyday",
-    sections: ["screen-care", "screen-saver", "alerts", "backup"],
+    sections: ["screen-saver", "message-popups", "screen-care", "alerts", "backup"],
   },
   {
     id: "content",
-    label: "Content & finance",
+    label: "Content & Finance",
     tier: "Advanced",
     sections: ["content", "ynab", "fitbit", "oura", "gmail-unread", "slack", "trello"],
   },
   {
     id: "ha",
-    label: "Home & devices",
+    label: "Home & Devices",
     tier: "Advanced",
-    sections: ["ha", "smart-home", "unifi", "ecoflow", "weather-stations", "indoor-air", "menus"],
+    sections: ["ha", "smart-home", "unifi", "ecoflow", "weather-stations", "indoor-air", "sprinklers", "pool", "laundry", "menus"],
   },
 ] as const;
 
@@ -108,6 +124,7 @@ export function SettingsPanel() {
   const edit = useAdmin((s) => s.edit);
   const { isPaid, openUpgrade } = usePlan();
   const { location, burnIn, alerts } = config;
+  const rules = alerts.rules;
   const section = useSyncExternalStore(subscribeHash, settingsSectionFromHash, () => null);
   // Which group is open comes from the hash (deep links from widgets), not from effect-synced state.
   const openGroup = groupForSection(section);
@@ -164,6 +181,8 @@ export function SettingsPanel() {
       {showGroup("home") && (
         <div className="grid gap-4 lg:grid-cols-2">
           <PlanSettingsCard />
+          <InstallPrompt />
+          <ScreenSaverSummary onOpen={() => goSettingsSection("screen-saver")} />
           <Section id="settings-dashboard" title="Dashboard">
             <Text label="Name" value={config.name} maxLength={60} onChange={(v) => edit((c) => void (c.name = v))} />
             <Select
@@ -171,17 +190,17 @@ export function SettingsPanel() {
               value={config.units}
               options={[
                 { value: "metric", label: "Metric (°C, km/h)" },
-                { value: "imperial", label: "Imperial (°F, mph)" },
+                { value: "imperial", label: "Imperial (°F, Mph)" },
               ]}
               onChange={(v) => edit((c) => void (c.units = v))}
             />
-            <Toggle label="12-hour clock" checked={config.hour12} onChange={(v) => edit((c) => void (c.hour12 = v))} />
+            <Toggle label="12-Hour Clock" checked={config.hour12} onChange={(v) => edit((c) => void (c.hour12 = v))} />
           </Section>
 
           <Section id="settings-location" title="Location">
             <p className="text-xs text-soft">Weather, air quality and sunrise come from here. A neighbourhood-level spot is plenty.</p>
             <PlaceFinder
-              label="Find a place"
+              label="Find a Place"
               button="Find"
               placeholder="Town or neighbourhood, like Langley"
               nothing="Nothing matched. Try a town or neighbourhood name."
@@ -194,12 +213,12 @@ export function SettingsPanel() {
                 })
               }
             />
-            <Text label="Place name" value={location.name} maxLength={60} onChange={(v) => edit((c) => void (c.location.name = v))} />
+            <Text label="Place Name" value={location.name} maxLength={60} onChange={(v) => edit((c) => void (c.location.name = v))} />
             <Select
-              label="Weather forecast"
+              label="Weather Forecast"
               value={config.weather?.provider ?? "openMeteo"}
               options={[
-                { value: "openMeteo", label: "Open-Meteo (default)" },
+                { value: "openMeteo", label: "Open-Meteo (Default)" },
                 { value: "environmentCanada", label: "Environment Canada" },
               ]}
               onChange={(v) => edit((c) => void (c.weather.provider = v))}
@@ -209,7 +228,7 @@ export function SettingsPanel() {
               quality. Outside Canada, Everydaypane falls back to Open-Meteo.
             </p>
             <Select
-              label="Time zone"
+              label="Time Zone"
               value={location.timeZone}
               options={
                 TIME_ZONES.some((z) => z.value === location.timeZone)
@@ -224,7 +243,7 @@ export function SettingsPanel() {
               aria-expanded={coordsOpen}
               onClick={() => setCoordsOpen((o) => !o)}
             >
-              {coordsOpen ? "Hide coordinates" : "Edit coordinates"}
+              {coordsOpen ? "Hide Coordinates" : "Edit Coordinates"}
             </button>
             {coordsOpen && (
               <div className="grid grid-cols-2 gap-3">
@@ -246,7 +265,11 @@ export function SettingsPanel() {
                 />
               </div>
             )}
+            <Flagged name={featureFlag("regionalPacks")}>
+              <RegionPicker config={config} onChange={(v) => edit((c) => void (c.region = v))} />
+            </Flagged>
           </Section>
+          <DeleteAccount />
         </div>
       )}
 
@@ -260,7 +283,7 @@ export function SettingsPanel() {
                 className="font-semibold text-brand underline-offset-2 hover:underline"
                 onClick={() => openUpgrade("calendar")}
               >
-                Need more?
+                Need More?
               </button>
             </p>
           )}
@@ -270,46 +293,69 @@ export function SettingsPanel() {
           <div id="settings-microsoft">
             <MicrosoftPanel />
           </div>
+          <div className="lg:col-span-2">
+            <Section id="settings-calendar-titles" title="Event Titles">
+              <Toggle
+                label="Title Case"
+                hint="Shows “dentist with sam” as “Dentist with Sam” on the wall. Acronyms like BC and PRO-D stay as typed, and your calendars aren't changed."
+                checked={config.calendarTitleCase}
+                onChange={(v) => edit((c) => void (c.calendarTitleCase = v))}
+              />
+            </Section>
+          </div>
           <div id="settings-icals" className="lg:col-span-2">
             <HouseholdSoftLock reason="icals" label="iCal links need Household">
               <CalendarLinksPanel />
             </HouseholdSoftLock>
           </div>
-          <div id="settings-tasks" className="lg:col-span-2">
-            <HouseholdSoftLock reason="tasks" label="Tasks need Household">
-              <AllTasksPanels />
-            </HouseholdSoftLock>
-          </div>
+          <FlaggedSettings section="tasks">
+            <div id="settings-tasks" className="lg:col-span-2">
+              <HouseholdSoftLock reason="tasks" label="Tasks Need Household">
+                <AllTasksPanels />
+              </HouseholdSoftLock>
+            </div>
+          </FlaggedSettings>
         </div>
       )}
 
       {showGroup("family") && (
-        <HouseholdSoftLock reason="family" label="Family tools need Household">
+        <HouseholdSoftLock reason="family" label="Family Tools Need Household">
           <div className="grid gap-4 lg:grid-cols-2">
-            <div id="settings-garbage">
-              <GarbagePanel />
-            </div>
-            <div id="settings-commute">
-              <CommutePanel />
-            </div>
-            <div id="settings-chores" className="lg:col-span-2">
-              <ChoresPanel />
-            </div>
-            <div id="settings-sports">
-              <SportsPanel />
-            </div>
-            <Section id="settings-school" title="School status">
+            <FlaggedSettings section="garbage">
+              <div id="settings-garbage">
+                <GarbagePanel />
+              </div>
+            </FlaggedSettings>
+            <FlaggedSettings section="commute">
+              <div id="settings-commute">
+                <CommutePanel />
+              </div>
+            </FlaggedSettings>
+            <FlaggedSettings section="chores">
+              <div id="settings-chores" className="lg:col-span-2">
+                <ChoresPanel />
+              </div>
+            </FlaggedSettings>
+            <FlaggedSettings section="sports">
+              <div id="settings-sports">
+                <SportsPanel />
+              </div>
+            </FlaggedSettings>
+            <FlaggedSettings section="packages">
+              <PackagesSection />
+            </FlaggedSettings>
+            <Section id="settings-school" title="School Status">
               <p className="text-xs text-soft">
                 The school widget reads this page for a closure, delay or late start. With nothing like that on the page, it says open.
               </p>
               <Text
-                label="District name"
+                label="District Name"
                 value={config.school.districtName}
                 maxLength={80}
                 onChange={(v) => edit((c) => void (c.school.districtName = v))}
               />
               <Text
-                label="Status page"
+                label="Status Page"
                 type="url"
                 value={config.school.statusUrl}
                 maxLength={300}
@@ -317,6 +363,7 @@ export function SettingsPanel() {
                 onChange={(v) => edit((c) => void (c.school.statusUrl = v))}
               />
             </Section>
+            <SchoolDaysPanel />
           </div>
         </HouseholdSoftLock>
       )}
@@ -326,28 +373,32 @@ export function SettingsPanel() {
           <div id="settings-photos" className="lg:col-span-2">
             <PhotosPanel />
           </div>
-          <div id="settings-music" className="lg:col-span-2">
-            <HouseholdSoftLock reason="music" label="Music needs Household">
-              <MusicPanel />
-            </HouseholdSoftLock>
-          </div>
+          <FlaggedSettings section="music">
+            <div id="settings-music" className="lg:col-span-2">
+              <HouseholdSoftLock reason="music" label="Music Needs Household">
+                <MusicPanel />
+              </HouseholdSoftLock>
+            </div>
+          </FlaggedSettings>
         </div>
       )}
 
       {showGroup("content") && (
         <div id="settings-content">
-          <HouseholdSoftLock reason="content" label="Content & finance need Household">
+          <HouseholdSoftLock reason="content" label="Content & Finance Need Household">
             <ContentPanel />
           </HouseholdSoftLock>
         </div>
       )}
 
       {showGroup("ha") && (
-        <HouseholdSoftLock reason="ha" label="Smart home needs Household">
+        <HouseholdSoftLock reason="ha" label="Smart Home Needs Household">
           <div className="grid gap-4">
-            <div id="settings-ha">
-              <HomeAssistantPanel />
-            </div>
+            <FlaggedSettings section="ha">
+              <div id="settings-ha">
+                <HomeAssistantPanel />
+              </div>
+            </FlaggedSettings>
             <SmartHomePanel />
             <EcoFlowPanel />
             <UnifiPanel />
@@ -357,9 +408,26 @@ export function SettingsPanel() {
 
       {showGroup("screen") && (
         <div className="grid gap-4 lg:grid-cols-2">
-          <Section id="settings-screen-care" title="Screen care">
+          <div id="settings-screen-saver">
+            <HouseholdSoftLock reason="screenSaver" label="Screen Saver Needs Household">
+              <ScreenSaverPanel />
+            </HouseholdSoftLock>
+          </div>
+          <FlaggedSettings section="message-popups">
+            <HouseholdSoftLock reason="messagePopups" label="Message Pop-Ups Need Household">
+              <Section id="settings-message-popups" title="Message Pop-Ups">
+                <Toggle
+                  label="Pop Up New Notes on the Wall"
+                  checked={config.messagePopups.enabled}
+                  hint="A note posted to the message board shows in the bottom-right corner of every display, in the colour its sender picked, until someone taps Dismiss. Each screen keeps its own. The note stays on the board."
+                  onChange={(v) => edit((c) => void (c.messagePopups.enabled = v))}
+                />
+              </Section>
+            </HouseholdSoftLock>
+          </FlaggedSettings>
+          <Section id="settings-screen-care" title="Screen Care">
             <Toggle
-              label="Burn-in protection"
+              label="Burn-In Protection"
               checked={burnIn.shift}
               hint="Moves the whole layout a few pixels now and then, so nothing sits on the same pixels for hours."
               onChange={(v) => edit((c) => void (c.burnIn.shift = v))}
@@ -367,7 +435,7 @@ export function SettingsPanel() {
             {burnIn.shift && (
               <>
                 <Range
-                  label="Up to"
+                  label="Up To"
                   value={burnIn.maxPixels}
                   min={1}
                   max={24}
@@ -388,67 +456,137 @@ export function SettingsPanel() {
             )}
             <p className="text-xs text-soft">Night dimming is set for each part of the day under Schedule.</p>
           </Section>
-          <div id="settings-screen-saver">
-            <HouseholdSoftLock reason="screenSaver" label="Screen saver needs Household">
-              <ScreenSaverPanel />
-            </HouseholdSoftLock>
-          </div>
           <div className="lg:col-span-2">
-            <Section id="settings-alerts" title="Emergency alerts">
-              <Toggle label="Show alerts" checked={alerts.enabled} onChange={(v) => edit((c) => void (c.alerts.enabled = v))} />
+            <Section id="settings-alerts" title="Emergency Alerts">
+              <Toggle label="Show Alerts" checked={alerts.enabled} onChange={(v) => edit((c) => void (c.alerts.enabled = v))} />
               {alerts.enabled && (
                 <>
                   <Select
-                    label="Red strip across the top for"
+                    label="Red Strip Across the Top For"
                     value={alerts.banner}
                     options={[
-                      { value: "extreme", label: "Extreme alerts only" },
-                      { value: "severe", label: "Severe and up" },
-                      { value: "moderate", label: "Moderate and up" },
-                      { value: "minor", label: "Every alert" },
-                      { value: "never", label: "Never (alerts widget only)" },
+                      { value: "extreme", label: "Extreme Alerts Only" },
+                      { value: "severe", label: "Severe and Up" },
+                      { value: "moderate", label: "Moderate and Up" },
+                      { value: "minor", label: "Every Alert" },
+                      { value: "never", label: "Never (Alerts Widget Only)" },
                     ]}
                     hint="Anyone can tap the strip to dismiss it."
                     onChange={(v) => edit((c) => void (c.alerts.banner = v))}
                   />
                   <details className="rounded-xl border border-line bg-bg px-3 py-2">
-                    <summary className="cursor-pointer text-sm font-semibold text-ink">Alert sources</summary>
+                    <summary className="cursor-pointer text-sm font-semibold text-ink">Alert Sources</summary>
                     <div className="mt-3 grid gap-3">
-                      <Toggle
-                        label="Alert Ready (public emergencies)"
-                        checked={alerts.sources.alertReady}
-                        onChange={(v) => edit((c) => void (c.alerts.sources.alertReady = v))}
-                      />
-                      <Toggle
-                        label="Environment Canada weather warnings"
-                        checked={alerts.sources.weather}
-                        onChange={(v) => edit((c) => void (c.alerts.sources.weather = v))}
-                      />
-                      <Toggle
-                        label="DriveBC road events"
-                        checked={alerts.sources.roads}
-                        onChange={(v) => edit((c) => void (c.alerts.sources.roads = v))}
-                      />
-                      <Toggle
-                        label="Earthquakes"
-                        checked={alerts.sources.earthquakes}
-                        onChange={(v) => edit((c) => void (c.alerts.sources.earthquakes = v))}
-                      />
-                      <Toggle
-                        label="BC Hydro power outages"
-                        checked={alerts.sources.power}
-                        onChange={(v) => edit((c) => void (c.alerts.sources.power = v))}
-                      />
-                      <Toggle
-                        label="Evacuation orders and alerts (EmergencyInfoBC)"
-                        checked={alerts.sources.evacuations}
-                        onChange={(v) => edit((c) => void (c.alerts.sources.evacuations = v))}
-                      />
+                      {/* Regional packs (2026-11-26): only the sources that cover this household's region, named for it. */}
+                      {(Object.entries(alertSourceLabels(regionOf(config))) as [keyof typeof alerts.sources, string | null][]).map(
+                        ([key, label]) =>
+                          label && (
+                            <Toggle
+                              key={key}
+                              label={label}
+                              checked={alerts.sources[key]}
+                              onChange={(v) => edit((c) => void (c.alerts.sources[key] = v))}
+                            />
+                          ),
+                      )}
+                      <p className="text-xs text-soft">
+                        Sources for {regionOf(config).name}. Change the region under{" "}
+                        <a className="underline" href="#settings/location">
+                          Location
+                        </a>
+                        .
+                      </p>
                     </div>
                   </details>
+                  <Flagged name={featureFlag("smartNotices")}>
+                    <details className="rounded-xl border border-line bg-bg px-3 py-2" id="settings-smart-notices">
+                      <summary className="cursor-pointer text-sm font-semibold text-ink">Smart Notices</summary>
+                      <div className="mt-3 grid gap-3">
+                        <p className="text-xs text-soft">
+                          Blue notes on the strip that put two things together, like the sprinklers and the forecast. Each needs the
+                          integrations it names; they are never emailed.
+                        </p>
+                        <Toggle
+                          label="Sprinklers Due in Frost"
+                          checked={rules.sprinklerFrost}
+                          onChange={(v) => edit((c) => void (c.alerts.rules.sprinklerFrost = v))}
+                          hint="Rachio + the forecast: a watering in the next day when it will be near freezing."
+                        />
+                        <Toggle
+                          label="Sprinklers Due When Rain Is Likely"
+                          checked={rules.sprinklerRain}
+                          onChange={(v) => edit((c) => void (c.alerts.rules.sprinklerRain = v))}
+                          hint="Rachio + the forecast: 70% chance of rain or more within three hours of a watering."
+                        />
+                        <Toggle
+                          label="Backup Battery During a Power Outage"
+                          checked={rules.outageBattery}
+                          onChange={(v) => edit((c) => void (c.alerts.rules.outageBattery = v))}
+                          hint="BC Hydro + EcoFlow: when an outage covers your home, how much each power station has left."
+                        />
+                        <Toggle
+                          label="Poor Air Outside"
+                          checked={rules.smokyAir}
+                          onChange={(v) => edit((c) => void (c.alerts.rules.smokyAir = v))}
+                          hint="Air quality, plus indoor PM2.5 from Airthings when you have it: keep the windows shut."
+                        />
+                        {rules.smokyAir && (
+                          <Range
+                            label="From AQHI"
+                            value={rules.smokyAqhi}
+                            min={4}
+                            max={10}
+                            step={1}
+                            format={(n) => String(n)}
+                            onChange={(v) => edit((c) => void (c.alerts.rules.smokyAqhi = v))}
+                          />
+                        )}
+                        <Toggle
+                          label="Pool Freeze Warning"
+                          checked={rules.poolFreeze}
+                          onChange={(v) => edit((c) => void (c.alerts.rules.poolFreeze = v))}
+                          hint="Blue Riiot + the forecast: a hard freeze in the next day while the pool is still reporting."
+                        />
+                        <Toggle
+                          label="Laundry Left in the Machine"
+                          checked={rules.laundryWaiting}
+                          onChange={(v) => edit((c) => void (c.alerts.rules.laundryWaiting = v))}
+                          hint="Laundry: a reminder once a finished load has sat a while, even after the done note is dismissed."
+                        />
+                        {rules.laundryWaiting && (
+                          <Range
+                            label="After"
+                            value={rules.laundryWaitMinutes}
+                            min={15}
+                            max={240}
+                            step={15}
+                            format={(n) => `${n} min`}
+                            onChange={(v) => edit((c) => void (c.alerts.rules.laundryWaitMinutes = v))}
+                          />
+                        )}
+                        <Toggle
+                          label="Bins Out the Night Before"
+                          checked={rules.garbageEve}
+                          onChange={(v) => edit((c) => void (c.alerts.rules.garbageEve = v))}
+                          hint="Garbage day: which carts go out, the evening before pickup."
+                        />
+                        {rules.garbageEve && (
+                          <Range
+                            label="From"
+                            value={rules.garbageHour}
+                            min={12}
+                            max={22}
+                            step={1}
+                            format={(n) => `${n % 12 || 12} ${n < 12 ? "AM" : "PM"}`}
+                            onChange={(v) => edit((c) => void (c.alerts.rules.garbageHour = v))}
+                          />
+                        )}
+                      </div>
+                    </details>
+                  </Flagged>
                   {isPaid ? (
                     <Toggle
-                      label="Email admins and family for new red-strip alerts"
+                      label="Email Admins and Family for New Red-Strip Alerts"
                       checked={alerts.notifyEmail}
                       onChange={(v) => edit((c) => void (c.alerts.notifyEmail = v))}
                       hint="Each alert is emailed once to household admins and family addresses."
@@ -473,7 +611,7 @@ export function SettingsPanel() {
                     onChange={(v) => edit((c) => void (c.alerts.radiusKm = v))}
                   />
                   <Range
-                    label="Earthquakes from magnitude"
+                    label="Earthquakes from Magnitude"
                     value={alerts.minMagnitude}
                     min={2}
                     max={9}
@@ -482,7 +620,7 @@ export function SettingsPanel() {
                     onChange={(v) => edit((c) => void (c.alerts.minMagnitude = v))}
                   />
                   <Range
-                    label="Power outages within"
+                    label="Power Outages Within"
                     value={alerts.powerKm}
                     min={0}
                     max={50}
@@ -491,7 +629,7 @@ export function SettingsPanel() {
                     onChange={(v) => edit((c) => void (c.alerts.powerKm = v))}
                   />
                   <Range
-                    label="Evacuation orders within"
+                    label="Evacuation Orders Within"
                     value={alerts.evacuationKm}
                     min={0}
                     max={100}
@@ -510,7 +648,7 @@ export function SettingsPanel() {
             </Section>
           </div>
           <div id="settings-backup">
-            <HouseholdSoftLock reason="backup" label="Backup needs Household">
+            <HouseholdSoftLock reason="backup" label="Backup Needs Household">
               <BackupPanel />
             </HouseholdSoftLock>
           </div>
@@ -525,3 +663,42 @@ export function SettingsPanel() {
 
 // Re-export so callers that only need steppers from this file keep a single import path unused; silence lint if unused.
 void Stepper;
+
+/**
+ * Regional packs (Melvin, 2026-11-26): which local sources this household's location gets, worked out from the
+ * coordinates (src/lib/regions.ts), with a by-hand choice for a home right on a border.
+ */
+function RegionPicker({ config, onChange }: { config: DashboardConfig; onChange: (v: RegionId | "auto") => void }) {
+  const auto = REGIONS[regionAt(config.location.latitude, config.location.longitude)];
+  const region = regionOf(config);
+  const labels = alertSourceLabels(region);
+  const alerts = [labels.alertReady, labels.weather, labels.earthquakes].filter(Boolean).join(", ");
+  const local = [
+    labels.power,
+    labels.roads,
+    labels.evacuations,
+    ...region.transit.map((a) => `${TRANSIT_AGENCIES[a].name} departures`),
+    ...region.localWidgets.map((t) => WIDGETS[t as keyof typeof WIDGETS]?.label).filter(Boolean),
+  ].filter(Boolean);
+  return (
+    <div className="grid gap-2 rounded-xl border border-line bg-bg px-3 py-3">
+      <Select
+        label="Region"
+        value={config.region ?? "auto"}
+        options={[
+          { value: "auto", label: `From the location (${auto.name})` },
+          ...REGION_IDS.map((id) => ({ value: id, label: REGIONS[id].name })),
+        ]}
+        hint="Picks the local alerts, power outages and transit that apply. Pick one by hand if you live right on a border."
+        onChange={onChange}
+      />
+      <p className="text-xs text-soft">
+        <span className="font-semibold text-ink">Alerts:</span> {alerts || "none for this region yet"}.
+      </p>
+      <p className="text-xs text-soft">
+        <span className="font-semibold text-ink">Local to {region.name}:</span>{" "}
+        {local.length ? local.join(", ") : "nothing extra yet. Weather, radar, calendars and everything else still work."}
+      </p>
+    </div>
+  );
+}

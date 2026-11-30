@@ -4,12 +4,12 @@ import { Wordmark } from "@/components/Wordmark";
 import { latestPosts } from "@/content/posts";
 import { BRAND } from "@/lib/brand";
 import { faqJsonLd, HOME_FAQS } from "@/lib/faqs";
-import { MARKETING_PLAN_TABLE, MARKETING_PLANS, usd } from "@/lib/marketingPlans";
+import { MARKETING_PLAN_TABLE, MARKETING_PLANS, usd, yearlySavings } from "@/lib/marketingPlans";
 import { pageMeta } from "@/lib/pageMeta";
 import { DISPLAY_PATH, SIGNUP_PATH, SITE_URL } from "@/lib/site";
 
-import { HouseholdCheckoutButton } from "./CheckoutButtons";
-import { PaneMock } from "./PaneMock";
+import { TrialCta } from "./CheckoutButtons";
+import { IdleFrameMock, PaneMock } from "./PaneMock";
 import { SiteBeacon } from "./SiteBeacon";
 import { Check, CtaBanner, Eyebrow, JsonLd, organizationJsonLd, SiteFooter, SiteHeader } from "./SiteChrome";
 
@@ -23,42 +23,51 @@ export const homeMetadata = pageMeta({
 
 const FEATURES = [
   {
-    title: "The week, on one wall",
+    title: "The Week, on One Wall",
     body: "Google Calendar, iCal links and family events share a today schedule and a month grid. Tap Google Tasks to tick them off — synced back with a four-second undo.",
     shot: "morning" as const,
   },
   {
-    title: "Chores, meals and the list",
+    title: "Chores, Meals and the List",
     body: "Kids earn stars on the chore chart. Breakfast, lunch and dinner plan from a phone. The shopping list ticks off with a tap when you allow it.",
     shot: "family" as const,
   },
   {
-    title: "Leaving the house, sorted",
+    title: "Leaving the House, Sorted",
     body: "Next buses from your TransLink stops, drive times with live traffic, rain radar over the Lower Mainland and BC Ferries sailings with how full they are.",
     shot: "commute" as const,
   },
+];
+
+// The screen saver gets its own homepage section (Melvin, 2026-11-26), so photos are told there rather than as a
+// fourth "On the wall" row with the same screenshot.
+const IDLE_POINTS = [
   {
-    title: "Photos as the backdrop",
-    body: "Amazon albums, Google Photos picks and your own library fill the wall. Other widgets sit on top with a readable panel, and a screen saver keeps the kitchen calm at night.",
-    shot: "photos" as const,
+    t: "Any view can be the frame",
+    d: "Start from the Photo frame layout, or build your own with photos, a clock, the weather or a countdown.",
   },
+  {
+    t: "A tap brings it all back",
+    d: "The first touch only wakes the wall. It never presses a button on the frame, and goes back to whatever should be up now.",
+  },
+  { t: "Calm at night", d: "Pick a dark window for overnight. Motion sensors, the doorbell, a timer or an emergency alert still wake it." },
 ];
 
 const VALUE = [
   {
-    title: 'Fewer "what time is…?" questions',
+    title: 'Fewer "What Time Is…?" Questions',
     body: "Clocks for Vancouver and Toronto, the date, sunrise and sunset, and today's calendar sit where everyone walks past.",
   },
   {
-    title: "Kids can see their jobs",
+    title: "Kids Can See Their Jobs",
     body: "Chores rotate fairly, stars add up to a weekly goal, and a second tap takes a tick back — no nagging app on a phone they ignore.",
   },
   {
-    title: "The house talks back",
+    title: "The House Talks Back",
     body: "Home Assistant lights, climate and locks (lock only), UniFi doorbell full-screen, Spotify or Sonos now-playing, and who's home.",
   },
   {
-    title: "Built for here",
+    title: "Built for Here",
     body: "Langley garbage zones, SD35 school status, Alert Ready, Environment Canada warnings, DriveBC, earthquakes and BC Hydro outages on a dismissible red strip.",
   },
 ];
@@ -134,8 +143,11 @@ export function HomeView() {
             <div className="site-rise">
               <Wordmark height={40} className="mb-5" />
               <Eyebrow>Family wall dashboard</Eyebrow>
+              <p className="mt-3 inline-flex items-center gap-2 rounded-full border border-brand/25 bg-brand/10 px-3 py-1 text-sm font-semibold text-brand">
+                <span aria-hidden="true">✦</span> 14 days of Household free · No card needed
+              </p>
               <h1 className="mt-4 font-display text-[2.55rem] leading-[1.05] font-extrabold tracking-tight text-balance sm:text-6xl">
-                Your home, <span className="bg-gradient-to-r from-brand to-sky bg-clip-text text-transparent">at a glance.</span>
+                Your Home, <span className="bg-gradient-to-r from-brand to-sky bg-clip-text text-transparent">at a glance.</span>
               </h1>
               <p className="mt-5 max-w-xl text-lg text-soft sm:text-xl">{BRAND.lede}</p>
               <div className="mt-7 flex flex-wrap gap-3">
@@ -144,24 +156,27 @@ export function HomeView() {
                   data-cta="hero"
                   className="inline-flex min-h-14 items-center justify-center rounded-2xl bg-brand px-7 text-lg font-semibold text-brand-ink shadow-[0_12px_40px_-12px_rgb(59_91_219/0.7)]"
                 >
-                  Start free
+                  Start Your Free Trial
                 </Link>
                 <a
                   href="#screens"
                   data-cta="hero-screens"
                   className="inline-flex min-h-14 items-center justify-center rounded-2xl border border-line bg-panel px-6 text-lg font-semibold"
                 >
-                  See the screens
+                  See the Screens
                 </a>
               </div>
               <p className="mt-4 text-base text-soft">
+                Every widget for 14 days, then keep Household for {usd(paid.priceYearly)} a year or stay on Free forever.
+              </p>
+              <p className="mt-2 text-base text-soft">
                 Setting up a wall screen?{" "}
                 <Link
                   href={DISPLAY_PATH}
                   data-cta="hero-connect-display"
                   className="font-semibold text-brand underline-offset-4 hover:underline"
                 >
-                  Connect a display →
+                  Connect a Display →
                 </Link>
               </p>
               <ul className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-sm text-soft">
@@ -198,7 +213,7 @@ export function HomeView() {
 
         <section className="mx-auto max-w-6xl px-4 py-16">
           <Eyebrow>Three steps</Eyebrow>
-          <h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">From sign-in to a living wall</h2>
+          <h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">From Sign-In to a Living Wall</h2>
           <ol className="mt-8 grid gap-4 md:grid-cols-3">
             {[
               {
@@ -230,7 +245,7 @@ export function HomeView() {
           <div className="mx-auto max-w-6xl px-4">
             <Eyebrow>On the wall</Eyebrow>
             <h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
-              Colourful screens the whole family reads
+              Colourful Screens the Whole Family Reads
             </h2>
             <p className="mt-3 max-w-2xl text-soft">
               Real starter layouts from the Views tab — the same screenshots families pick when they set up a wall.
@@ -252,9 +267,41 @@ export function HomeView() {
           </div>
         </section>
 
+        <section id="photo-frame" className="mx-auto max-w-6xl px-4 py-16">
+          <div className="grid items-center gap-10 lg:grid-cols-[1fr_1.15fr]">
+            <div>
+              <Eyebrow>Screen saver</Eyebrow>
+              <h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight text-balance sm:text-4xl">
+                When Nobody&rsquo;s Looking, It&rsquo;s a Photo Frame
+              </h2>
+              <p className="mt-3 text-soft">
+                A few quiet minutes after the last touch (you pick how many), the wall trades the schedule for your Amazon albums, Google
+                Photos picks or own library, with the time in the corner. Walk up, tap once, and the dashboard is back.
+              </p>
+              <ul className="mt-6 grid gap-4">
+                {IDLE_POINTS.map((p) => (
+                  <li key={p.t} className="flex gap-3">
+                    <Check />
+                    <span>
+                      <span className="font-semibold">{p.t}.</span> <span className="text-soft">{p.d}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2">
+                <Link href="/blog/photo-frame-screen-saver/" className="font-semibold text-brand hover:underline">
+                  How the Photo Frame Works →
+                </Link>
+                <span className="text-sm text-soft">On Household</span>
+              </p>
+            </div>
+            <IdleFrameMock />
+          </div>
+        </section>
+
         <section className="mx-auto max-w-6xl px-4 py-16">
           <Eyebrow>Why families keep it up</Eyebrow>
-          <h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Value you feel before breakfast</h2>
+          <h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Value You Feel Before Breakfast</h2>
           <div className="mt-8 grid gap-4 sm:grid-cols-2">
             {VALUE.map((v) => (
               <article key={v.title} className="card">
@@ -268,7 +315,7 @@ export function HomeView() {
         <section className="border-y border-line bg-gradient-to-b from-panel/80 to-bg py-16">
           <div className="mx-auto max-w-6xl px-4">
             <Eyebrow>Everything on the pane</Eyebrow>
-            <h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Widgets, listed</h2>
+            <h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Widgets, Listed</h2>
             <p className="mt-3 max-w-2xl text-soft">
               Thirty-plus widget types, each with its own settings. Free covers the essentials; Household unlocks the rest.
             </p>
@@ -281,7 +328,7 @@ export function HomeView() {
             </ul>
             <p className="mt-6">
               <Link href="/features/" className="font-semibold text-brand hover:underline">
-                Full feature list →
+                Full Feature List →
               </Link>
             </p>
           </div>
@@ -289,9 +336,10 @@ export function HomeView() {
 
         <section id="pricing" className="mx-auto max-w-6xl px-4 py-16">
           <Eyebrow>Pricing</Eyebrow>
-          <h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Start free. Household is the best value.</h2>
+          <h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Try Household Free for 14 Days.</h2>
           <p className="mt-3 max-w-2xl text-soft">
-            No ads on either plan. Household is about {usd(paid.priceYearly / 12)} a month when you pay yearly.
+            Every new household starts with Household, no card needed. Keep it for about {usd(paid.priceYearly / 12)} a month paid yearly,
+            or carry on with Free. No ads on either plan.
           </p>
           <div className="mt-8 grid gap-5 lg:grid-cols-2">
             {[free, paid].map((p) => (
@@ -318,7 +366,8 @@ export function HomeView() {
                 </p>
                 {p.priceMonthly > 0 ? (
                   <p className="text-sm text-soft">
-                    or {usd(p.priceMonthly)} / month · save {usd(p.priceMonthly * 12 - p.priceYearly)} yearly
+                    Billed yearly · save {usd(yearlySavings(p).dollars)}, over {yearlySavings(p).months} months free · or{" "}
+                    {usd(p.priceMonthly)} monthly
                   </p>
                 ) : (
                   <p className="text-sm text-soft">Forever free · 2 displays · 1 view</p>
@@ -332,7 +381,7 @@ export function HomeView() {
                   ))}
                 </ul>
                 {p.id === "paid" ? (
-                  <HouseholdCheckoutButton className="mt-6" label={p.cta} />
+                  <TrialCta plan={p} />
                 ) : (
                   <Link
                     href={SIGNUP_PATH}
@@ -342,18 +391,19 @@ export function HomeView() {
                     {p.cta}
                   </Link>
                 )}
+                {p.ctaNote && p.id !== "paid" ? <p className="mt-2 text-sm text-soft">{p.ctaNote}</p> : null}
               </article>
             ))}
           </div>
 
           <div className="mt-12 overflow-x-auto rounded-2xl border border-line bg-panel">
             <table className="w-full min-w-[32rem] text-left text-sm">
-              <caption className="sr-only">Feature comparison between Free and Household</caption>
+              <caption className="sr-only">Feature Comparison Between Free and Household</caption>
               <thead className="border-b border-line bg-bg/80 text-xs tracking-wide uppercase">
                 <tr>
                   <th className="px-4 py-3 font-semibold">Feature</th>
                   <th className="px-4 py-3 font-semibold">Free</th>
-                  <th className="px-4 py-3 font-semibold text-brand">Household · best value</th>
+                  <th className="px-4 py-3 font-semibold text-brand">Household · Best Value</th>
                 </tr>
               </thead>
               <tbody>
@@ -383,14 +433,14 @@ export function HomeView() {
         <section className="border-y border-line bg-panel/50 py-16">
           <div className="mx-auto max-w-6xl px-4">
             <Eyebrow>Blog</Eyebrow>
-            <h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Updates, guides and comparisons</h2>
+            <h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Updates, Guides and Comparisons</h2>
             <p className="mt-3 max-w-2xl text-soft">
               Release notes, setup guides and deep comparisons — written so families can find Everydaypane when they search.
             </p>
             <LatestPosts />
             <p className="mt-6">
               <Link href="/blog/" className="font-semibold text-brand hover:underline">
-                All posts →
+                All Posts →
               </Link>
             </p>
           </div>
@@ -398,7 +448,7 @@ export function HomeView() {
 
         <section className="mx-auto max-w-3xl px-4 py-16">
           <Eyebrow>Good to know</Eyebrow>
-          <h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight">Questions families ask</h2>
+          <h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight">Questions Families Ask</h2>
           <div className="mt-8 divide-y divide-line rounded-2xl border border-line bg-panel">
             {HOME_FAQS.map((f) => (
               <details key={f.q} className="group px-5 py-4">
@@ -417,8 +467,8 @@ export function HomeView() {
         <section className="mx-auto max-w-6xl px-4 pb-20">
           <CtaBanner
             cta="home-end"
-            title="Hang your family's week on the wall"
-            body="Start on Free in a few minutes. Upgrade to Household when you want every widget — still no ads."
+            title="Hang Your Family's Week on the Wall"
+            body="Up in a few minutes, with every Household widget free for 14 days. Then Free forever, or keep Household — still no ads."
           />
         </section>
       </main>

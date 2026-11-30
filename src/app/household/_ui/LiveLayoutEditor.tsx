@@ -52,8 +52,23 @@ export function LiveLayoutEditor({
   const frame = useRef<HTMLIFrameElement>(null);
   const [scale, setScale] = useState(0.5);
   const [listening, setListening] = useState(false);
-  const [drag, setDrag] = useState<Drag | null>(null);
+  const [previewMode, setPreviewMode] = useState<"day" | "night">("day");
+  const [drag, setDragState] = useState<Drag | null>(null);
+  // Pointer handlers read the drag from this ref, not from the render: pointermove updates render at continuous
+  // priority, so a fast pointerup could run with a closure from before the moves and drop the resize (seen in CI,
+  // 2026-11-25: "the top-left corner didn't resize").
+  const dragRef = useRef<Drag | null>(null);
+  const setDrag = (d: Drag | null) => {
+    dragRef.current = d;
+    setDragState(d);
+  };
   const [stageRect, setStageRect] = useState({ left: 0, top: 0, width: DESIGN_W, height: DESIGN_H });
+  // Until the preview reports where its stage really sits, the overlay is drawn over the whole frame and may move a
+  // few pixels when the report lands (browser tests wait for this before dragging a handle).
+  const [stageKnown, setStageKnown] = useState(false);
+  // Which view the frame has finished drawing; until it matches, widget-shaped skeletons sit over the black frame
+  // (Melvin, 2026-11-27: skeletons while a page loads).
+  const [drawnView, setDrawnView] = useState<string | null>(null);
   const draftTimer = useRef<number | undefined>(undefined);
   const latest = useRef({ config, version, viewId });
 
@@ -117,11 +132,13 @@ export function LiveLayoutEditor({
       const layout = parsePreviewLayout(event.data);
       if (layout && event.source === iframe?.contentWindow) {
         setStageRect(layout.rect);
+        setStageKnown(true);
         return;
       }
       if (!parsePreviewReady(event.data)) return;
       if (event.source === iframe?.contentWindow) {
         setListening(true);
+        setDrawnView(viewId);
         if (event.source && "postMessage" in event.source) sendDraft(event.source as Window);
         return;
       }
@@ -188,6 +205,7 @@ export function LiveLayoutEditor({
   }
 
   function move(e: React.PointerEvent, w: Widget) {
+    const drag = dragRef.current;
     if (!drag || drag.pointer !== e.pointerId || drag.id !== w.id) return;
     const c = cellFromEvent(e);
     let resizeCell = c;
@@ -216,6 +234,7 @@ export function LiveLayoutEditor({
   }
 
   function end(e: React.PointerEvent, w: Widget) {
+    const drag = dragRef.current;
     if (!drag || drag.pointer !== e.pointerId) return;
     if (!drag.moved) onSelect(w.id);
     else if (fits({ ...drag.rect, type: w.type }, grid, others(w.id))) onChange(w.id, drag.rect);
@@ -253,7 +272,7 @@ export function LiveLayoutEditor({
           data-testid="open-full-preview"
           onClick={openFullPreview}
         >
-          Open full preview ↗
+          Open Full Preview ↗
         </a>
       </div>
       <div
@@ -265,7 +284,7 @@ export function LiveLayoutEditor({
         <iframe
           key={viewId}
           ref={frame}
-          title="Preview of this view"
+          title="Preview of This View"
           src={src}
           className="absolute top-0 left-0 border-0"
           style={{
@@ -276,7 +295,32 @@ export function LiveLayoutEditor({
             pointerEvents: "none",
           }}
           sandbox="allow-scripts allow-same-origin allow-forms"
+          onLoad={() => setDrawnView(viewId)}
         />
+        {drawnView !== viewId ? (
+          <div
+            className="pointer-events-none absolute inset-0 grid"
+            role="status"
+            aria-busy="true"
+            data-testid="preview-skeleton"
+            style={{
+              gridTemplateColumns: `repeat(${view.cols}, minmax(0, 1fr))`,
+              gridTemplateRows: `repeat(${view.rows}, minmax(0, 1fr))`,
+              gap: `${view.gap * scale}px`,
+              padding: `${view.padding * scale}px`,
+            }}
+          >
+            <span className="sr-only">Loading the preview…</span>
+            {view.widgets.map((w) => (
+              <span
+                key={w.id}
+                aria-hidden="true"
+                className={`rounded-lg motion-safe:animate-pulse ${isBackdrop(w) ? "bg-white/10" : "bg-white/20"}`}
+                style={{ gridColumn: `${w.x + 1} / span ${w.w}`, gridRow: `${w.y + 1} / span ${w.h}` }}
+              />
+            ))}
+          </div>
+        ) : null}
         {/* Transparent hit layer: same padding/gap/cols as the display stage so handles sit on the live widgets. */}
         <div
           ref={overlay}
@@ -293,6 +337,7 @@ export function LiveLayoutEditor({
             containerType: "inline-size",
           }}
           onPointerDown={() => onSelect(null)}
+          data-stage={stageKnown ? "ready" : "pending"}
           data-testid="grid-editor"
         >
           {view.widgets.map((w) => {
@@ -326,7 +371,7 @@ export function LiveLayoutEditor({
                         : "border-transparent hover:border-brand/50"
                 } ${dragging && ok ? "bg-brand/15 shadow-lg" : ""}`}
                 style={{ gridColumn: `${r.x + 1} / span ${r.w}`, gridRow: `${r.y + 1} / span ${r.h}` }}
-                onPointerDown={(e) => start(e, w, "move")}
+                onPointerDown={(e) => start(e, w, cornerUnder(e) ?? "move")}
                 onPointerMove={(e) => move(e, w)}
                 onPointerUp={(e) => end(e, w)}
                 onPointerCancel={() => setDrag(null)}
@@ -338,7 +383,13 @@ export function LiveLayoutEditor({
                     aria-hidden="true"
                     data-corner={corner}
                     className={`absolute h-5 w-5 touch-none bg-brand/80 after:absolute after:h-2 after:w-2 after:border-white ${HANDLE[corner]} ${
-                      corner === "se" || selected || dragging ? "" : "hidden group-hover:block group-focus:block"
+                      selected || dragging
+                        ? ""
+                        : corner === "se"
+                          ? // Touch screens have no hover, so an always-on handle on every tile buried a phone-sized
+                            // preview (Melvin, 2026-11-26); there a tap selects the tile and shows its four handles.
+                            "[@media(hover:none)]:hidden"
+                          : "hidden group-hover:block group-focus:block"
                     }`}
                     onPointerDown={(e) => start(e, w, corner)}
                     onPointerMove={(e) => move(e, w)}
@@ -349,9 +400,47 @@ export function LiveLayoutEditor({
             );
           })}
         </div>
+        <button
+          type="button"
+          className="absolute right-2 bottom-2 z-20 rounded-full border border-white/30 bg-black/70 px-3 py-1 text-xs font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-50"
+          aria-label={previewMode === "night" ? "Show day mode" : "Show night mode"}
+          disabled={!listening}
+          onClick={() => {
+            const doc = frame.current?.contentDocument;
+            const control = doc?.querySelector<HTMLButtonElement>(".preview-mode");
+            if (!doc || !control) return;
+            control.click();
+            setPreviewMode(doc.body.dataset.previewMode === "night" ? "night" : "day");
+          }}
+        >
+          {previewMode === "night" ? "Night" : "Day"}
+        </button>
       </div>
     </div>
   );
+}
+
+/** The handles are 20 px squares (`h-5 w-5`). */
+const HANDLE_PX = 20;
+
+/**
+ * A mouse press in a corner's handle square resizes from that corner even when the handle isn't drawn at that
+ * moment. Handles show on hover or focus, and a press that lands just as the widget loses focus (or before the
+ * browser has applied hover) used to hit the tile and move it instead (seen in CI, 2026-11-26). Touch keeps
+ * moving the tile, since a phone shows no handles until a tap selects it.
+ */
+function cornerUnder(e: React.PointerEvent<HTMLElement>): Corner | null {
+  if (e.pointerType === "touch") return null;
+  const r = e.currentTarget.getBoundingClientRect();
+  const left = e.clientX - r.left < HANDLE_PX;
+  const right = r.right - e.clientX < HANDLE_PX;
+  const top = e.clientY - r.top < HANDLE_PX;
+  const bottom = r.bottom - e.clientY < HANDLE_PX;
+  if (top && left) return "nw";
+  if (top && right) return "ne";
+  if (bottom && left) return "sw";
+  if (bottom && right) return "se";
+  return null;
 }
 
 const HANDLE: Record<Corner, string> = {

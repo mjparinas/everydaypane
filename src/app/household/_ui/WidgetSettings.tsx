@@ -2,24 +2,44 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 
+import { SelectSkeleton } from "@/components/Skeleton";
 import { AIRTHINGS_KINDS, AIRTHINGS_LABELS } from "@/lib/airthings";
+import { POOL_KINDS, POOL_LABELS } from "@/lib/blueRiiot";
+import { BORDER_CROSSINGS, BORDER_DIRECTION_LABELS, BORDER_DIRECTIONS, BORDER_INFO } from "@/lib/border";
+import { BRIEF_SOURCE_LABELS, BRIEF_SOURCES } from "@/lib/briefSources";
 import { PERIOD_LABELS, PERIODS } from "@/lib/config/periods";
 import type { CountdownEvent, DashboardConfig, TimerPreset, Widget } from "@/lib/config/schema";
 import { WIDGETS } from "@/lib/config/widgets";
+import { DRIVEBC_LICENCE, DRIVEBC_MAX_CAMERAS, DRIVEBC_REFRESH } from "@/lib/drivebc";
 import { EARTH_OVERLAY_LABELS, EARTH_OVERLAYS, EARTH_ZOOM_LABELS, EARTH_ZOOMS } from "@/lib/earth";
+import { musicFlag, smartHomeFlag, tasksFlag } from "@/lib/featureFlags";
 import { FERRY_ROUTES, ferryRouteName } from "@/lib/ferries";
+import { GAS_FUEL_LABELS, GAS_FUELS, GAS_RADIUS_MAX, GAS_RADIUS_MIN, GAS_SORT_LABELS, GAS_SORTS } from "@/lib/gas";
 import { MEAL_LABELS, MEAL_SLOTS } from "@/lib/meals";
+import { regionOf } from "@/lib/regions";
+import { RIVER_PRESETS, RIVER_STATION_RE } from "@/lib/rivers";
+import { LIGHT_PROVIDERS, type DirectSmartProvider } from "@/lib/smartHome";
+import { MOUNTAINS } from "@/lib/snow";
+import { agencyOf, TRANSIT_AGENCIES, TRANSIT_AGENCY_IDS, type TransitAgencyId } from "@/lib/transitAgencies";
 import { WINDY_OVERLAY_LABELS, WINDY_OVERLAYS, windyPressureAllowed } from "@/lib/windy";
 
 import { useAirthings } from "./airthings";
+import { usePools } from "./blueRiiot";
 import { PlaceFinder } from "./CommutePanel";
 import { useEcoFlow } from "./EcoFlowPanel";
 import { Range, Segmented, Select, Stepper, Text, TextArea, Toggle } from "./fields";
+import { useFlags } from "./flags";
 import { HaEntityList, useHa } from "./haEntities";
+import { useLaundry } from "./laundry";
+import { shrink } from "./LibraryAlbum";
 import { useMusic } from "./music";
+import { usePackages } from "./packages";
+import { useRachio } from "./rachio";
 import { loadSmartProvider, type SmartProviderDetail } from "./smartHome";
 import { newId } from "./store";
 import { UnifiSitePicker } from "./UnifiPanel";
+
+const PROVIDER_NAMES: Partial<Record<string, string>> = { govee: "Govee", hue: "Philips Hue", lifx: "LIFX" };
 
 // Every widget's own settings (Melvin, 2026-11-17: "settings for every feature"). One form per widget type; each
 // change is applied at once to the working copy and saved with the Save button. Bounded numbers use Range/Stepper
@@ -34,10 +54,10 @@ function SettingsLink({ href, children }: { href: string; children: ReactNode })
 }
 
 const PHOTO_INTERVALS = [
-  { value: "10", label: "10 s" },
-  { value: "30", label: "30 s" },
-  { value: "60", label: "1 min" },
-  { value: "300", label: "5 min" },
+  { value: "10", label: "10 Sec" },
+  { value: "30", label: "30 Sec" },
+  { value: "60", label: "1 Min" },
+  { value: "300", label: "5 Min" },
   { value: "custom", label: "Custom" },
 ] as const;
 
@@ -61,11 +81,14 @@ export const TIME_ZONES = [
   { value: "UTC", label: "UTC" },
 ] as const;
 
-// The month calendar shows the whole month, or 1 to 6 weeks starting with this one (Melvin, 2026-11-21).
-type WeeksChoice = "month" | "1" | "2" | "3" | "4" | "5" | "6";
+// The month calendar shows the whole month, or 1 to 8 weeks starting with this one (Melvin, 2026-11-21; 8 weeks 2026-11-28).
+type WeeksChoice = "month" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8";
 const WEEKS_OPTIONS: { value: WeeksChoice; label: string }[] = [
-  { value: "month", label: "The whole month" },
-  ...(["1", "2", "3", "4", "5", "6"] as const).map((n) => ({ value: n, label: n === "1" ? "This week" : `${n} weeks from this one` })),
+  { value: "month", label: "The Whole Month" },
+  ...(["1", "2", "3", "4", "5", "6", "7", "8"] as const).map((n) => ({
+    value: n,
+    label: n === "1" ? "This Week" : `${n} weeks from this one`,
+  })),
 ];
 
 function zoneOptions(current: string) {
@@ -105,7 +128,7 @@ export function WidgetSettings({
       )}
       <TypeSettings widget={widget} config={config} onChange={onChange} />
       <details className="grid gap-4 border-t border-line pt-4">
-        <summary className="cursor-pointer text-xs font-semibold tracking-wide text-soft uppercase">Looks &amp; schedule</summary>
+        <summary className="cursor-pointer text-xs font-semibold tracking-wide text-soft uppercase">Looks &amp; Schedule</summary>
         <PanelBackground widget={widget} config={config} onChange={onChange} />
         {info.supportsFontScale !== false && <FontScale widget={widget} onChange={onChange} />}
         <VisiblePeriods widget={widget} onChange={onChange} />
@@ -118,7 +141,7 @@ function VisiblePeriods({ widget, onChange }: { widget: Widget; onChange: (chang
   const picked = widget.visiblePeriods ?? [];
   return (
     <fieldset className="grid gap-1">
-      <legend className="mb-1 text-sm font-medium">Show during</legend>
+      <legend className="mb-1 text-sm font-medium">Show During</legend>
       <p className="text-xs text-soft">
         Leave every period off to show all day. Picking one or more hides it outside those parts of the day.
       </p>
@@ -169,7 +192,7 @@ function PanelBackground({
       />
       {widget.showBackground ? (
         <Range
-          label="Background opacity"
+          label="Background Opacity"
           value={widget.backgroundOpacity ?? themeOpacity}
           min={0}
           max={1}
@@ -180,7 +203,7 @@ function PanelBackground({
         />
       ) : null}
       <Range
-        label="Outer padding"
+        label="Outer Padding"
         value={widget.outerPadding ?? 0}
         min={0}
         max={48}
@@ -202,7 +225,7 @@ function PanelBackground({
 function FontScale({ widget, onChange }: { widget: Widget; onChange: (change: (w: Widget) => void) => void }) {
   return (
     <Range
-      label="Font size"
+      label="Font Size"
       value={widget.fontScale ?? 1}
       min={0.7}
       max={1.5}
@@ -223,6 +246,14 @@ function FontScale({ widget, onChange }: { widget: Widget; onChange: (change: (w
 type Edit<T extends Widget["type"]> = (change: (w: Extract<Widget, { type: T }>) => void) => void;
 
 /** Recognition-first smart device setup (critique P1, 2026-11-24): pick a named entity, Control under Advanced. */
+/**
+ * Provider choices offered in a widget's settings: those switched off by staff or missing Everydaypane's own key are
+ * left out (Melvin, 2026-11-26), except the one the widget already uses, so its settings still read right.
+ */
+function offered<V extends string>(options: readonly { value: V; label: string }[], current: V, ok: (v: V) => boolean) {
+  return options.filter((o) => o.value === current || ok(o.value));
+}
+
 function HaEntitySettings({
   widget: w,
   provider,
@@ -232,6 +263,7 @@ function HaEntitySettings({
   provider: NonNullable<Extract<Widget, { type: "haEntity" }>["provider"]> | "homeAssistant";
   onEdit: Edit<"haEntity">;
 }) {
+  const { on } = useFlags();
   const ha = useHa();
   const entities = ha?.entities ?? [];
   const picked = entities.some((ent) => ent.id === w.entityId);
@@ -252,21 +284,27 @@ function HaEntitySettings({
       <Select
         label="Provider"
         value={provider}
-        options={[
-          { value: "homeAssistant", label: "Home Assistant" },
-          { value: "nest", label: "Nest" },
-          { value: "ecobee", label: "ecobee" },
-          { value: "smartthings", label: "SmartThings" },
-          { value: "govee", label: "Govee lights" },
-        ]}
-        onChange={(v) => e((x) => void ((x.provider = v), v === "govee" && (x.control = "light")))}
+        options={offered(
+          [
+            { value: "homeAssistant", label: "Home Assistant" },
+            { value: "nest", label: "Nest" },
+            { value: "ecobee", label: "ecobee" },
+            { value: "smartthings", label: "SmartThings" },
+            { value: "govee", label: "Govee Lights" },
+            { value: "hue", label: "Philips Hue Lights" },
+            { value: "lifx", label: "LIFX Lights" },
+          ] as const,
+          provider,
+          (p) => on(smartHomeFlag(p)),
+        )}
+        onChange={(v) => e((x) => void ((x.provider = v), LIGHT_PROVIDERS.includes(v as DirectSmartProvider) && (x.control = "light")))}
       />
       {provider !== "homeAssistant" && devices.length > 0 ? (
         <Select
           label="Device"
           value={devices.some((d) => d.id === w.entityId) ? w.entityId : ""}
           options={[
-            { value: "", label: "Choose a device…" },
+            { value: "", label: "Choose a Device…" },
             ...devices.map((d) => ({ value: d.id, label: d.sku ? `${d.name} (${d.sku})` : d.name })),
           ]}
           onChange={(v) => e((x) => void (x.entityId = v))}
@@ -277,7 +315,7 @@ function HaEntitySettings({
           label="Device"
           value={picked ? w.entityId : ""}
           options={[
-            { value: "", label: "Choose a device…" },
+            { value: "", label: "Choose a Device…" },
             ...entities.map((ent) => ({ value: ent.id, label: ent.name && ent.name !== ent.id ? `${ent.name} (${ent.id})` : ent.id })),
           ]}
           onChange={(v) => e((x) => void (x.entityId = v))}
@@ -285,7 +323,7 @@ function HaEntitySettings({
         />
       ) : null}
       <Text
-        label={(provider === "homeAssistant" ? entities.length : devices.length) > 0 ? "Or paste entity id" : "Entity"}
+        label={(provider === "homeAssistant" ? entities.length : devices.length) > 0 ? "Or Paste Entity Id" : "Entity"}
         value={w.entityId}
         maxLength={255}
         placeholder={provider === "homeAssistant" ? "light.kitchen" : `${provider}.device_id`}
@@ -297,26 +335,27 @@ function HaEntitySettings({
       ) : (
         <p className="text-sm text-soft">
           {devices.length > 0 ? "Devices from your account. " : null}
-          Connect {provider === "govee" ? "Govee" : provider} under{" "}
-          <SettingsLink href="#settings/smart-home">Settings › Smart home</SettingsLink>
+          Connect {PROVIDER_NAMES[provider] ?? provider} under{" "}
+          <SettingsLink href="#settings/smart-home">Settings › Smart Home</SettingsLink>
           {devices.length > 0 ? " to change the account." : ", then pick a device here."}
           {provider === "govee" ? " Colour and scenes show while the light is on." : null}
+          {provider === "hue" || provider === "lifx" ? " Colour shows for colour lights while they are on." : null}
         </p>
       )}
       <details className="grid gap-3 rounded-xl border border-line bg-bg px-3 py-2" open={w.control !== "auto"}>
-        <summary className="cursor-pointer text-sm font-semibold text-ink">Advanced control type</summary>
+        <summary className="cursor-pointer text-sm font-semibold text-ink">Advanced Control Type</summary>
         <Select
           label="Control"
           value={w.control}
           options={[
-            { value: "auto", label: "Pick from the entity" },
-            { value: "toggle", label: "On/off switch" },
-            { value: "light", label: "Light with brightness" },
+            { value: "auto", label: "Pick from the Entity" },
+            { value: "toggle", label: "On/off Switch" },
+            { value: "light", label: "Light with Brightness" },
             { value: "sensor", label: "Reading" },
             { value: "climate", label: "Thermostat" },
-            { value: "cover", label: "Blinds or garage door" },
+            { value: "cover", label: "Blinds or Garage Door" },
             { value: "lock", label: "Lock" },
-            { value: "button", label: "Button or scene" },
+            { value: "button", label: "Button or Scene" },
           ]}
           onChange={(v) => e((x) => void (x.control = v))}
           hint="Leave on Auto unless the wall shows the wrong kind of control."
@@ -336,6 +375,7 @@ function TypeSettings({
   onChange: (change: (w: Widget) => void) => void;
 }) {
   // Each case narrows `w` by its type, so the edit function can be typed for that widget.
+  const { on } = useFlags();
   const edit =
     <T extends Widget["type"]>(): Edit<T> =>
     (change) =>
@@ -374,7 +414,7 @@ function TypeSettings({
             ]}
             onChange={(v) => e((x) => void (x.style = v))}
           />
-          <Toggle label="Show seconds" checked={w.showSeconds} onChange={(v) => e((x) => void (x.showSeconds = v))} />
+          <Toggle label="Show Seconds" checked={w.showSeconds} onChange={(v) => e((x) => void (x.showSeconds = v))} />
         </>
       );
     }
@@ -383,12 +423,12 @@ function TypeSettings({
       return (
         <>
           <Select
-            label="Time zone"
+            label="Time Zone"
             value={w.timeZone}
             options={zoneOptions(w.timeZone)}
             onChange={(v) => e((x) => void (x.timeZone = v))}
           />
-          <Toggle label="Show the year" checked={w.showYear} onChange={(v) => e((x) => void (x.showYear = v))} />
+          <Toggle label="Show the Year" checked={w.showYear} onChange={(v) => e((x) => void (x.showYear = v))} />
         </>
       );
     }
@@ -397,16 +437,22 @@ function TypeSettings({
       return (
         <>
           <Toggle
-            label="Show emoji"
+            label="Show Emoji"
             checked={w.showEmoji}
             hint="The sunrise and sunset icons, and the sun on the daylight line."
             onChange={(v) => e((x) => void (x.showEmoji = v))}
           />
           <Toggle
-            label="Show hours of daylight"
+            label="Show Hours of Daylight"
             checked={w.showDaylight}
             hint="The line under the times, like “8 hr 51 min of daylight”."
             onChange={(v) => e((x) => void (x.showDaylight = v))}
+          />
+          <Toggle
+            label="Show the Moon"
+            checked={w.showMoon}
+            hint="Tonight's phase and how much of it is lit, like “Waxing gibbous · 82% lit”."
+            onChange={(v) => e((x) => void (x.showMoon = v))}
           />
           <p className="text-xs text-soft">Times are for {config.location.name || "the dashboard's location"} (Settings).</p>
         </>
@@ -416,10 +462,10 @@ function TypeSettings({
       const e = edit<"weather">();
       return (
         <>
-          <Toggle label="Show current conditions" checked={w.showCurrent} onChange={(v) => e((x) => void (x.showCurrent = v))} />
-          <Toggle label="Show the next hours" checked={w.showHourly} onChange={(v) => e((x) => void (x.showHourly = v))} />
+          <Toggle label="Show Current Conditions" checked={w.showCurrent} onChange={(v) => e((x) => void (x.showCurrent = v))} />
+          <Toggle label="Show the Next Hours" checked={w.showHourly} onChange={(v) => e((x) => void (x.showHourly = v))} />
           <Range
-            label="Forecast icon size"
+            label="Forecast Icon Size"
             value={w.iconScale ?? 1}
             min={0.5}
             max={1.5}
@@ -433,14 +479,14 @@ function TypeSettings({
               })
             }
           />
-          <Toggle label="Show the UV index" checked={w.showUv} onChange={(v) => e((x) => void (x.showUv = v))} />
+          <Toggle label="Show the UV Index" checked={w.showUv} onChange={(v) => e((x) => void (x.showUv = v))} />
           <Toggle
-            label="Show pollen"
+            label="Show Pollen"
             checked={w.showPollen}
             hint="The highest count Open-Meteo reports. Often missing in North America."
             onChange={(v) => e((x) => void (x.showPollen = v))}
           />
-          <Stepper label="Days ahead" value={w.days} min={0} max={7} onChange={(v) => e((x) => void (x.days = v))} />
+          <Stepper label="Days Ahead" value={w.days} min={0} max={7} onChange={(v) => e((x) => void (x.days = v))} />
           <p className="text-xs text-soft">
             Forecast from {(config.weather?.provider ?? "openMeteo") === "environmentCanada" ? "Environment Canada" : "Open-Meteo"} for{" "}
             {config.location.name || "the dashboard's location"} (<SettingsLink href="#settings/location">Settings › Location</SettingsLink>
@@ -467,14 +513,14 @@ function TypeSettings({
       const e = edit<"wifiQr">();
       return (
         <>
-          <Text label="Network name" value={w.ssid} maxLength={32} onChange={(v) => e((x) => void (x.ssid = v))} />
+          <Text label="Network Name" value={w.ssid} maxLength={32} onChange={(v) => e((x) => void (x.ssid = v))} />
           <Select
             label="Security"
             value={w.encryption}
             options={[
               { value: "WPA", label: "WPA / WPA2 / WPA3" },
               { value: "WEP", label: "WEP" },
-              { value: "nopass", label: "None (open network)" },
+              { value: "nopass", label: "None (Open Network)" },
             ]}
             onChange={(v) => e((x) => void (x.encryption = v))}
           />
@@ -488,8 +534,8 @@ function TypeSettings({
               onChange={(v) => e((x) => void (x.password = v))}
             />
           )}
-          <Toggle label="Hidden network" checked={w.hidden} onChange={(v) => e((x) => void (x.hidden = v))} />
-          <Toggle label="Show the password as text too" checked={w.showPassword} onChange={(v) => e((x) => void (x.showPassword = v))} />
+          <Toggle label="Hidden Network" checked={w.hidden} onChange={(v) => e((x) => void (x.hidden = v))} />
+          <Toggle label="Show the Password as Text Too" checked={w.showPassword} onChange={(v) => e((x) => void (x.showPassword = v))} />
         </>
       );
     }
@@ -502,14 +548,14 @@ function TypeSettings({
       );
     case "countdown": {
       const e = edit<"countdown">();
-      return <CountdownEvents events={w.events} count={w.count} onChange={e} />;
+      return <CountdownEvents w={w} onChange={e} />;
     }
     case "calendarWeek": {
       const e = edit<"calendarWeek">();
       return (
         <>
           <Select
-            label="Week starts on"
+            label="Week Starts On"
             value={String(w.weekStartsOn)}
             options={[
               { value: "0", label: "Sunday" },
@@ -517,13 +563,13 @@ function TypeSettings({
             ]}
             onChange={(v) => e((x) => void (x.weekStartsOn = Number(v) as 0 | 1))}
           />
-          <Toggle label="Show weekends" checked={w.showWeekends} onChange={(v) => e((x) => void (x.showWeekends = v))} />
+          <Toggle label="Show Weekends" checked={w.showWeekends} onChange={(v) => e((x) => void (x.showWeekends = v))} />
         </>
       );
     }
     case "calendarUpNext": {
       const e = edit<"calendarUpNext">();
-      return <Stepper label="Also show next" value={w.count} min={1} max={10} onChange={(v) => e((x) => void (x.count = v))} />;
+      return <Stepper label="Also Show Next" value={w.count} min={1} max={10} onChange={(v) => e((x) => void (x.count = v))} />;
     }
     case "agenda": {
       const e = edit<"agenda">();
@@ -533,15 +579,15 @@ function TypeSettings({
             label="Show"
             value={w.range}
             options={[
-              { value: "today", label: "Today only" },
-              { value: "upcoming", label: "The next few days" },
+              { value: "today", label: "Today Only" },
+              { value: "upcoming", label: "The Next Few Days" },
             ]}
             onChange={(v) => e((x) => void (x.range = v))}
           />
           {w.range === "upcoming" && <Stepper label="Days" value={w.days} min={1} max={14} onChange={(v) => e((x) => void (x.days = v))} />}
           <p className="text-xs text-soft">
             Connect calendars under <SettingsLink href="#settings/google">Settings › Google Calendar</SettingsLink> or{" "}
-            <SettingsLink href="#settings/icals">Calendar links</SettingsLink>. Family events come from{" "}
+            <SettingsLink href="#settings/icals">Calendar Links</SettingsLink>. Family events come from{" "}
             <span className="font-mono">/family/</span>.
           </p>
         </>
@@ -552,7 +598,7 @@ function TypeSettings({
       return (
         <>
           <Select
-            label="Weeks start on"
+            label="Weeks Start On"
             value={String(w.weekStartsOn) as "0" | "1"}
             options={[
               { value: "0", label: "Sunday" },
@@ -571,27 +617,27 @@ function TypeSettings({
               })
             }
           />
-          <Toggle label="Show weekends" checked={w.showWeekends} onChange={(v) => e((x) => void (x.showWeekends = v))} />
-          <Toggle label="Show the month title" checked={w.showTitle} onChange={(v) => e((x) => void (x.showTitle = v))} />
+          <Toggle label="Show Weekends" checked={w.showWeekends} onChange={(v) => e((x) => void (x.showWeekends = v))} />
+          <Toggle label="Show the Month Title" checked={w.showTitle} onChange={(v) => e((x) => void (x.showTitle = v))} />
           <Toggle
-            label="Open day details when tapped"
+            label="Open Day Details When Tapped"
             checked={w.showDayDetails}
             onChange={(v) => e((x) => void (x.showDayDetails = v))}
             hint="See every event for that day, including events hidden behind “+N more”."
           />
           <details className="grid gap-3 rounded-xl border border-line bg-bg px-3 py-2">
-            <summary className="cursor-pointer text-sm font-semibold text-ink">Advanced layout</summary>
+            <summary className="cursor-pointer text-sm font-semibold text-ink">Advanced Layout</summary>
             <Toggle
-              label="Fit event titles"
+              label="Fit Event Titles"
               checked={w.fitTitles}
               onChange={(v) => e((x) => void (x.fitTitles = v))}
               hint="Wrap titles (and shrink if needed) so they are not cut off with an ellipsis. Busy days still show “+N more”."
             />
             <Stepper
-              label="Scroll after"
+              label="Scroll After"
               value={w.scrollWeeks}
               min={1}
-              max={6}
+              max={8}
               format={(n) => `${n} week${n === 1 ? "" : "s"}`}
               onChange={(v) => e((x) => void (x.scrollWeeks = v))}
               hint="When the calendar shows more weeks than this, each week keeps that height and you can scroll the rest."
@@ -602,15 +648,15 @@ function TypeSettings({
     }
     case "garbage": {
       const e = edit<"garbage">();
-      return <Stepper label="Weeks ahead" value={w.weeks} min={1} max={8} onChange={(v) => e((x) => void (x.weeks = v))} />;
+      return <Stepper label="Weeks Ahead" value={w.weeks} min={1} max={8} onChange={(v) => e((x) => void (x.weeks = v))} />;
     }
     case "commute": {
       const e = edit<"commute">();
       const places = config.integrations.commute.destinations;
       return (
         <>
-          <Toggle label="Show arrival time" checked={w.showArrival} onChange={(v) => e((x) => void (x.showArrival = v))} />
-          <Toggle label="Show distance" checked={w.showDistance} onChange={(v) => e((x) => void (x.showDistance = v))} />
+          <Toggle label="Show Arrival Time" checked={w.showArrival} onChange={(v) => e((x) => void (x.showArrival = v))} />
+          <Toggle label="Show Distance" checked={w.showDistance} onChange={(v) => e((x) => void (x.showDistance = v))} />
           {places.length === 0 ? (
             <p className="text-xs text-soft">
               Add home and the places to drive to under <SettingsLink href="#settings/commute">Settings › Commute</SettingsLink>.
@@ -652,26 +698,26 @@ function TypeSettings({
             onChange={(v) => e((x) => void (x.precip = v))}
           />
           <Select
-            label="Map area"
+            label="Map Area"
             value={String(w.zoom)}
             options={[
               { value: "6", label: "Southern B.C." },
-              { value: "7", label: "South coast" },
+              { value: "7", label: "South Coast" },
               { value: "8", label: "Lower Mainland" },
               { value: "9", label: "Fraser Valley" },
-              { value: "10", label: "Close to home" },
+              { value: "10", label: "Close to Home" },
             ]}
             onChange={(v) => e((x) => void (x.zoom = Number(v)))}
             hint="The map is centred on the dashboard's location (Settings)."
           />
           <Select
-            label="Radar from the past"
+            label="Radar from the Past"
             value={String(w.pastMinutes)}
             options={minutes([30, 60, 90, 120, 180])}
             onChange={(v) => e((x) => void (x.pastMinutes = Number(v)))}
           />
           <Select
-            label="Forecast ahead"
+            label="Forecast Ahead"
             value={String(w.forecastMinutes)}
             options={minutes([0, 30, 60, 120, 180], "No forecast")}
             onChange={(v) => e((x) => void (x.forecastMinutes = Number(v)))}
@@ -686,35 +732,35 @@ function TypeSettings({
       return (
         <>
           <Select
-            label="Map area"
+            label="Map Area"
             value={String(w.zoom)}
             options={[
               { value: "6", label: "Southern B.C." },
-              { value: "7", label: "South coast" },
+              { value: "7", label: "South Coast" },
               { value: "8", label: "Lower Mainland" },
               { value: "9", label: "Fraser Valley" },
-              { value: "10", label: "Close to home" },
+              { value: "10", label: "Close to Home" },
             ]}
             onChange={(v) => e((x) => void (x.zoom = Number(v)))}
             hint="The map is centred on the dashboard's location (Settings), on the same map as the rain radar."
           />
-          <Toggle label="Burned areas" checked={w.showPerimeters} onChange={(v) => e((x) => void (x.showPerimeters = v))} />
+          <Toggle label="Burned Areas" checked={w.showPerimeters} onChange={(v) => e((x) => void (x.showPerimeters = v))} />
           <Toggle
-            label="Evacuation orders and alerts"
+            label="Evacuation Orders and Alerts"
             checked={w.showEvacuations}
             onChange={(v) => e((x) => void (x.showEvacuations = v))}
             hint="Orders in red and alerts in amber, for any hazard. Settings › Emergency alerts can also put nearby ones on the red strip."
           />
           <Toggle
-            label="Fires under control"
+            label="Fires Under Control"
             checked={w.showControlled}
             onChange={(v) => e((x) => void (x.showControlled = v))}
             hint="Off shows only new, out-of-control and held fires."
           />
           <Select
-            label="Nearest fires listed"
+            label="Nearest Fires Listed"
             value={String(w.listCount)}
-            options={[0, 1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: n === 0 ? "None (map only)" : String(n) }))}
+            options={[0, 1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: n === 0 ? "None (Map Only)" : String(n) }))}
             onChange={(v) => e((x) => void (x.listCount = Number(v)))}
           />
           <p className="text-xs text-soft">
@@ -746,12 +792,12 @@ function TypeSettings({
                   })
                 }
               >
-                Use the dashboard&rsquo;s location{home.name ? ` (${home.name})` : ""}
+                Use the Dashboard&rsquo;s Location{home.name ? ` (${home.name})` : ""}
               </button>
             )}
           </div>
           <PlaceFinder
-            label="Another place"
+            label="Another Place"
             button="Find"
             placeholder="Town or city, anywhere"
             nothing="Nothing matched. Try a town or city name, like \u201cManila\u201d."
@@ -765,7 +811,7 @@ function TypeSettings({
             }
           />
           <Select
-            label="How far out"
+            label="How Far Out"
             value={w.zoom}
             options={EARTH_ZOOMS.map((z) => ({ value: z, label: EARTH_ZOOM_LABELS[z] }))}
             onChange={(v) => e((x) => void (x.zoom = v))}
@@ -777,7 +823,7 @@ function TypeSettings({
             return (
               <>
                 <Select
-                  label="Colours show"
+                  label="Colours Show"
                   value={isPrimary ? w.overlay : w.overlay}
                   options={[
                     ...primary.map((o) => ({ value: o, label: EARTH_OVERLAY_LABELS[o] })),
@@ -786,7 +832,7 @@ function TypeSettings({
                   onChange={(v) => e((x) => void (x.overlay = v))}
                 />
                 <details className="rounded-xl border border-line bg-bg px-3 py-2" open={!isPrimary}>
-                  <summary className="cursor-pointer text-sm font-semibold text-ink">More colour layers</summary>
+                  <summary className="cursor-pointer text-sm font-semibold text-ink">More Colour Layers</summary>
                   <div className="mt-3">
                     <Select
                       label="Layer"
@@ -803,13 +849,13 @@ function TypeSettings({
             );
           })()}
           <Toggle
-            label="Mark the place"
+            label="Mark the Place"
             checked={w.showPlace}
             hint="A ring on the map, with a small card of its wind and the reading for the colours."
             onChange={(v) => e((x) => void (x.showPlace = v))}
           />
           <Toggle
-            label="Animate the wind"
+            label="Animate the Wind"
             checked={w.animate}
             hint="The moving lines are the heaviest thing on the screen. Off draws a still map."
             onChange={(v) => e((x) => void (x.animate = v))}
@@ -845,12 +891,12 @@ function TypeSettings({
                   })
                 }
               >
-                Use the dashboard&rsquo;s location{home.name ? ` (${home.name})` : ""}
+                Use the Dashboard&rsquo;s Location{home.name ? ` (${home.name})` : ""}
               </button>
             )}
           </div>
           <PlaceFinder
-            label="Another place"
+            label="Another Place"
             button="Find"
             placeholder="Town or city, anywhere"
             nothing="Nothing matched. Try a town or city name, like \u201cManila\u201d."
@@ -870,27 +916,27 @@ function TypeSettings({
             onChange={(v) => e((x) => void (x.overlay = v))}
           />
           <Select
-            label="Map area"
+            label="Map Area"
             value={String(w.zoom)}
             options={[
               { value: "3", label: "North America" },
               { value: "4", label: "Western Canada and the U.S." },
               { value: "5", label: "B.C. and Washington" },
               { value: "6", label: "Southern B.C." },
-              { value: "7", label: "South coast" },
+              { value: "7", label: "South Coast" },
               { value: "8", label: "Lower Mainland" },
               { value: "9", label: "Fraser Valley" },
-              { value: "10", label: "Close to home" },
-              { value: "11", label: "The neighbourhood" },
+              { value: "10", label: "Close to Home" },
+              { value: "11", label: "The Neighbourhood" },
             ]}
             onChange={(v) => e((x) => void (x.zoom = Number(v)))}
           />
-          <Toggle label="Mark the place" checked={w.marker} onChange={(v) => e((x) => void (x.marker = v))} />
+          <Toggle label="Mark the Place" checked={w.marker} onChange={(v) => e((x) => void (x.marker = v))} />
           {windyPressureAllowed(w.overlay) && (
-            <Toggle label="Pressure lines" checked={w.pressure} onChange={(v) => e((x) => void (x.pressure = v))} />
+            <Toggle label="Pressure Lines" checked={w.pressure} onChange={(v) => e((x) => void (x.pressure = v))} />
           )}
           <Toggle
-            label="Let people move the map"
+            label="Let People Move the Map"
             checked={w.interactive}
             onChange={(v) => e((x) => void (x.interactive = v))}
             hint="Off, a tap can't pan or zoom it away from the place. On, touches on the map don't count as using the screen for the screen saver."
@@ -907,8 +953,8 @@ function TypeSettings({
       const e = edit<"ferries">();
       return (
         <>
-          <Stepper label="Sailings per route" value={w.count} min={1} max={8} onChange={(v) => e((x) => void (x.count = v))} />
-          <Toggle label="Show the ship's name" checked={w.showVessel} onChange={(v) => e((x) => void (x.showVessel = v))} />
+          <Stepper label="Sailings per Route" value={w.count} min={1} max={8} onChange={(v) => e((x) => void (x.count = v))} />
+          <Toggle label="Show the Ship's Name" checked={w.showVessel} onChange={(v) => e((x) => void (x.showVessel = v))} />
           <p className="text-xs text-soft">Pick up to four routes. These are the ones BC Ferries says how full they are for.</p>
           {FERRY_ROUTES.map((code) => (
             <Toggle
@@ -927,13 +973,85 @@ function TypeSettings({
         </>
       );
     }
+    case "borderWait": {
+      const e = edit<"borderWait">();
+      return (
+        <>
+          <Select
+            label="Directions"
+            value={w.directions}
+            options={BORDER_DIRECTIONS.map((d) => ({ value: d, label: BORDER_DIRECTION_LABELS[d] }))}
+            onChange={(v) => e((x) => void (x.directions = v))}
+          />
+          <Toggle
+            label="NEXUS Lane Waits"
+            checked={w.showNexus}
+            hint="Under the regular wait, where the agency reports one."
+            onChange={(v) => e((x) => void (x.showNexus = v))}
+          />
+          <p className="text-xs text-soft">
+            Car waits from CBSA (into Canada) and U.S. CBP (into the U.S.), which update about hourly. Pick at least one crossing.
+          </p>
+          {BORDER_CROSSINGS.map((id) => (
+            <Toggle
+              key={id}
+              label={BORDER_INFO[id].name}
+              hint={BORDER_INFO[id].detail}
+              checked={w.crossings.includes(id)}
+              onChange={(on) =>
+                e((x) => {
+                  // Kept in the list's own order (west to east), and never empty.
+                  const next = BORDER_CROSSINGS.filter((c) => (c === id ? on : x.crossings.includes(c)));
+                  if (next.length) x.crossings = next;
+                })
+              }
+            />
+          ))}
+        </>
+      );
+    }
+    case "gasPrices": {
+      const e = edit<"gasPrices">();
+      return (
+        <>
+          <Segmented
+            label="Fuel"
+            value={w.fuel}
+            options={GAS_FUELS.map((f) => ({ value: f, label: GAS_FUEL_LABELS[f] }))}
+            onChange={(v) => e((x) => void (x.fuel = v))}
+          />
+          <Range
+            label="How Far from Home"
+            value={w.radiusKm}
+            min={GAS_RADIUS_MIN}
+            max={GAS_RADIUS_MAX}
+            step={1}
+            format={(v) => `${v} km`}
+            onChange={(v) => e((x) => void (x.radiusKm = v))}
+          />
+          <Stepper label="Stations Shown" value={w.count} min={1} max={8} onChange={(v) => e((x) => void (x.count = v))} />
+          <Select
+            label="Order"
+            value={w.sort}
+            options={GAS_SORTS.map((o) => ({ value: o, label: GAS_SORT_LABELS[o] }))}
+            onChange={(v) => e((x) => void (x.sort = v))}
+          />
+          <Toggle label="Show Addresses" checked={w.showAddress} onChange={(v) => e((x) => void (x.showAddress = v))} />
+          <p className="text-xs text-soft">
+            Prices from Google Maps, around the home address under{" "}
+            <SettingsLink href="#settings/location">Settings › Location</SettingsLink>. They refresh every two hours, and a price older than
+            three days is left out. Google has prices for most, but not all, stations.
+          </p>
+        </>
+      );
+    }
     case "sports": {
       const e = edit<"sports">();
       const teams = config.integrations.sports.teams;
       return (
         <>
           <Toggle
-            label="Show the last result"
+            label="Show the Last Result"
             checked={w.showLast}
             hint="Next to the next game, when no game is on."
             onChange={(v) => e((x) => void (x.showLast = v))}
@@ -968,12 +1086,21 @@ function TypeSettings({
             label="Fit"
             value={w.fit}
             options={[
-              { value: "cover", label: "Fill the space (crops edges)" },
-              { value: "contain", label: "Show the whole photo" },
+              { value: "auto", label: "Smart: Fill Unless It Would Crop a Lot" },
+              { value: "cover", label: "Fill the Space (Crops Edges)" },
+              { value: "contain", label: "Show the Whole Photo" },
             ]}
             onChange={(v) => e((x) => void (x.fit = v))}
           />
-          <Toggle label="Show captions" checked={w.showCaption} onChange={(v) => e((x) => void (x.showCaption = v))} />
+          <Toggle
+            label="Pair Portrait Photos Side by Side"
+            checked={w.pairPortraits}
+            onChange={(v) => e((x) => void (x.pairPortraits = v))}
+          />
+          <Toggle label="Slow Zoom Across Each Photo" checked={w.drift} onChange={(v) => e((x) => void (x.drift = v))} />
+          <Toggle label="Show “On This Day” Photos First" checked={w.memories} onChange={(v) => e((x) => void (x.memories = v))} />
+          <Toggle label="Show When Each Photo Was Taken" checked={w.showCaption} onChange={(v) => e((x) => void (x.showCaption = v))} />
+          <p className="text-xs text-soft">Photos added since the screen last looked always come up next.</p>
           {sources.length === 0 ? (
             <p className="text-xs text-soft">
               Add photo albums under <SettingsLink href="#settings/photos">Settings › Photos</SettingsLink>.
@@ -1022,9 +1149,9 @@ function TypeSettings({
       const e = edit<"messages">();
       return (
         <>
-          <Stepper label="Notes shown" value={w.count} min={1} max={20} onChange={(v) => e((x) => void (x.count = v))} />
+          <Stepper label="Notes Shown" value={w.count} min={1} max={20} onChange={(v) => e((x) => void (x.count = v))} />
           <Toggle
-            label="Post from the wall"
+            label="Post from the Wall"
             hint="Anyone at the screen can leave a note. Keep this off if the display is easy to reach by guests."
             checked={w.allowAdd}
             onChange={(v) => e((x) => void (x.allowAdd = v))}
@@ -1044,7 +1171,7 @@ function TypeSettings({
             value={String(w.days)}
             options={[1, 2, 3, 4, 5, 6, 7].map((n) => ({
               value: String(n),
-              label: n === 1 ? "Today (tomorrow from 8 PM)" : n === 7 ? "The week" : `The next ${n} days`,
+              label: n === 1 ? "Today (Tomorrow from 8 PM)" : n === 7 ? "The Week" : `The next ${n} days`,
             }))}
             onChange={(v) => e((x) => void (x.days = Number(v)))}
           />
@@ -1075,7 +1202,7 @@ function TypeSettings({
       return (
         <>
           <Text
-            label="School slug"
+            label="School Slug"
             value={w.school || defaultSchool}
             maxLength={80}
             hint="From the district's Nutrislice URL. District slug lives under Settings › Menus."
@@ -1104,15 +1231,23 @@ function TypeSettings({
         <>
           <Toggle label="Wind" checked={w.showWind} onChange={(v) => e((x) => void (x.showWind = v))} />
           <Toggle label="Humidity" checked={w.showHumidity} onChange={(v) => e((x) => void (x.showHumidity = v))} />
-          <Toggle label="Rain today" checked={w.showRain} onChange={(v) => e((x) => void (x.showRain = v))} />
+          <Toggle label="Rain Today" checked={w.showRain} onChange={(v) => e((x) => void (x.showRain = v))} />
           <p className="text-sm text-soft">
-            Set station id and token under <SettingsLink href="#settings/weather-stations">Settings › Weather stations</SettingsLink>.
+            Set station id and token under <SettingsLink href="#settings/weather-stations">Settings › Weather Stations</SettingsLink>.
           </p>
         </>
       );
     }
     case "airthings":
       return <AirthingsSettings w={w} onChange={edit<"airthings">()} />;
+    case "laundry":
+      return <LaundrySettings w={w} onChange={edit<"laundry">()} />;
+    case "rivers":
+      return <RiversSettings w={w} onChange={edit<"rivers">()} />;
+    case "rachio":
+      return <RachioSettings w={w} onChange={edit<"rachio">()} />;
+    case "blueRiiot":
+      return <PoolSettings w={w} onChange={edit<"blueRiiot">()} />;
     case "ecoflow":
       return <EcoFlowSettings w={w} e={edit<"ecoflow">()} />;
     case "unifi": {
@@ -1121,7 +1256,7 @@ function TypeSettings({
         <>
           <UnifiSitePicker value={w.siteId} onChange={(v) => e((x) => void (x.siteId = v))} />
           <Stepper
-            label="Slow from"
+            label="Slow From"
             value={w.slowMs}
             min={20}
             max={1000}
@@ -1130,16 +1265,16 @@ function TypeSettings({
             hint="Latency at or above this shows the internet as slow."
             onChange={(v) => e((x) => void (x.slowMs = v))}
           />
-          <Toggle label="Latency chart (24 h)" checked={w.showChart} onChange={(v) => e((x) => void (x.showChart = v))} />
-          <Toggle label="Devices and clients" checked={w.showCounts} onChange={(v) => e((x) => void (x.showCounts = v))} />
+          <Toggle label="Latency Chart (24 H)" checked={w.showChart} onChange={(v) => e((x) => void (x.showChart = v))} />
+          <Toggle label="Devices and Clients" checked={w.showCounts} onChange={(v) => e((x) => void (x.showCounts = v))} />
           <Toggle
-            label="Current usage"
+            label="Current Usage"
             checked={w.showUsage}
             hint="What the home downloaded and uploaded in the last five minutes; not a speed test."
             onChange={(v) => e((x) => void (x.showUsage = v))}
           />
           <p className="text-sm text-soft">
-            Save the Site Manager API key under <SettingsLink href="#settings/unifi">Settings › UniFi network</SettingsLink>.
+            Save the Site Manager API key under <SettingsLink href="#settings/unifi">Settings › UniFi Network</SettingsLink>.
           </p>
         </>
       );
@@ -1152,7 +1287,7 @@ function TypeSettings({
           <Toggle label="Humidity" checked={w.showHumidity} onChange={(v) => e((x) => void (x.showHumidity = v))} />
           <Toggle label="Rain" checked={w.showRain} onChange={(v) => e((x) => void (x.showRain = v))} />
           <p className="text-sm text-soft">
-            Set station id under <SettingsLink href="#settings/weather-stations">Settings › Weather stations</SettingsLink>.
+            Set station id under <SettingsLink href="#settings/weather-stations">Settings › Weather Stations</SettingsLink>.
           </p>
         </>
       );
@@ -1161,16 +1296,22 @@ function TypeSettings({
       const e = edit<"shopping">();
       return (
         <>
-          <Stepper label="Items shown" value={w.count} min={1} max={40} onChange={(v) => e((x) => void (x.count = v))} />
-          <Toggle label="Show bought items" checked={w.showDone} onChange={(v) => e((x) => void (x.showDone = v))} />
+          <Stepper label="Items Shown" value={w.count} min={1} max={40} onChange={(v) => e((x) => void (x.count = v))} />
           <Toggle
-            label="Tap to tick off"
+            label="Group by Aisle"
+            hint="Produce, dairy, pantry and so on, in store order. Phones can move an item to another aisle."
+            checked={w.groupByCategory}
+            onChange={(v) => e((x) => void (x.groupByCategory = v))}
+          />
+          <Toggle label="Show Bought Items" checked={w.showDone} onChange={(v) => e((x) => void (x.showDone = v))} />
+          <Toggle
+            label="Tap to Tick Off"
             hint="Anyone at the screen can mark an item bought. Tapping it again puts it back."
             checked={w.allowCheck}
             onChange={(v) => e((x) => void (x.allowCheck = v))}
           />
           <Toggle
-            label="Add from the wall"
+            label="Add from the Wall"
             hint="Anyone at the screen can type a new item. Keep this off if guests can reach the display."
             checked={w.allowAdd}
             onChange={(v) => e((x) => void (x.allowAdd = v))}
@@ -1195,17 +1336,21 @@ function TypeSettings({
           <Select
             label="Provider"
             value={w.provider}
-            options={[
-              { value: "google", label: "Google Tasks" },
-              { value: "microsoft", label: "Microsoft To Do" },
-              { value: "todoist", label: "Todoist" },
-            ]}
+            options={offered(
+              [
+                { value: "google", label: "Google Tasks" },
+                { value: "microsoft", label: "Microsoft To Do" },
+                { value: "todoist", label: "Todoist" },
+              ] as const,
+              w.provider,
+              (p) => on(tasksFlag(p)),
+            )}
             onChange={(v) => e((x) => void ((x.provider = v), (x.listIds = [])))}
           />
-          <Stepper label="Tasks shown" value={w.count} min={1} max={30} onChange={(v) => e((x) => void (x.count = v))} />
-          <Toggle label="Show due dates" checked={w.showDue} onChange={(v) => e((x) => void (x.showDue = v))} />
+          <Stepper label="Tasks Shown" value={w.count} min={1} max={30} onChange={(v) => e((x) => void (x.count = v))} />
+          <Toggle label="Show Due Dates" checked={w.showDue} onChange={(v) => e((x) => void (x.showDue = v))} />
           <Toggle
-            label="Tap to tick off"
+            label="Tap to Tick Off"
             hint="Anyone at the screen can mark a task done. A second tap within a few seconds undoes it."
             checked={w.allowCheck}
             onChange={(v) => e((x) => void (x.allowCheck = v))}
@@ -1240,15 +1385,15 @@ function TypeSettings({
             label="Layout"
             value={w.layout}
             options={[
-              { value: "columns", label: "Columns (list)" },
-              { value: "byPeriod", label: "By time of day" },
-              { value: "progress", label: "Progress rings" },
+              { value: "columns", label: "Columns (List)" },
+              { value: "byPeriod", label: "By Time of Day" },
+              { value: "progress", label: "Progress Rings" },
             ]}
             onChange={(v) => e((x) => void (x.layout = v))}
           />
-          <Toggle label="Show stars" checked={w.showStars} onChange={(v) => e((x) => void (x.showStars = v))} />
+          <Toggle label="Show Stars" checked={w.showStars} onChange={(v) => e((x) => void (x.showStars = v))} />
           <Toggle
-            label="Tap to tick off"
+            label="Tap to Tick Off"
             hint="Anyone at the screen can mark a chore done. Tapping it again takes it back."
             checked={w.allowCheck}
             onChange={(v) => e((x) => void (x.allowCheck = v))}
@@ -1276,7 +1421,7 @@ function TypeSettings({
     case "alerts": {
       const e = edit<"alerts">();
       return (
-        <Toggle label="Say “No alerts” when all is clear" checked={w.showAllClear} onChange={(v) => e((x) => void (x.showAllClear = v))} />
+        <Toggle label="Say “No Alerts” When All Is Clear" checked={w.showAllClear} onChange={(v) => e((x) => void (x.showAllClear = v))} />
       );
     }
     case "camera": {
@@ -1284,7 +1429,7 @@ function TypeSettings({
       return (
         <>
           <Text
-            label="Camera entity"
+            label="Camera Entity"
             value={w.entityId}
             maxLength={255}
             placeholder="camera.front_door"
@@ -1293,7 +1438,7 @@ function TypeSettings({
           />
           <HaEntityList id="ha-cameras" only="camera." />
           <Range
-            label="Refresh every"
+            label="Refresh Every"
             value={w.refreshSeconds}
             min={2}
             max={600}
@@ -1304,19 +1449,84 @@ function TypeSettings({
         </>
       );
     }
-    case "transit": {
-      const e = edit<"transit">();
+    case "drivebc": {
+      const e = edit<"drivebc">();
       return (
         <>
+          <DriveBcCameras
+            cameras={w.cameras}
+            onAdd={(c) => e((x) => void (x.cameras = [...x.cameras, c]))}
+            onRemove={(id) => e((x) => void (x.cameras = x.cameras.filter((c) => c.id !== id)))}
+          />
+          <Range
+            label="New Picture Every"
+            value={w.refreshSeconds}
+            min={DRIVEBC_REFRESH.min}
+            max={DRIVEBC_REFRESH.max}
+            step={30}
+            format={(n) => (n < 120 ? `${n} s` : `${Math.round(n / 60)} min`)}
+            hint="Lower Mainland cameras take a new picture every two to 15 minutes, so faster only shows the same one again."
+            onChange={(v) => e((x) => void (x.refreshSeconds = v))}
+          />
+          <Select
+            label="Layout"
+            value={w.layout}
+            options={[
+              { value: "grid", label: "All Cameras Side by Side" },
+              { value: "cycle", label: "One Camera at a Time" },
+            ]}
+            onChange={(v) => e((x) => void (x.layout = v))}
+          />
+          {w.layout === "cycle" && (
+            <Range
+              label="Next Camera After"
+              value={w.cycleSeconds}
+              min={5}
+              max={120}
+              step={5}
+              format={(n) => `${n} s`}
+              onChange={(v) => e((x) => void (x.cycleSeconds = v))}
+            />
+          )}
+          <Toggle label="Show Camera Names" checked={w.showName} onChange={(v) => e((x) => void (x.showName = v))} />
+        </>
+      );
+    }
+    case "transit": {
+      const e = edit<"transit">();
+      // The dashboard's region's agencies come first, marked, so a Toronto household sees the TTC on top.
+      const local = regionOf(config).transit;
+      const agencies = [...local, ...TRANSIT_AGENCY_IDS.filter((a) => !local.includes(a))];
+      return (
+        <>
+          <Select
+            label="Agency"
+            value={w.agency}
+            options={agencies.map((a) => ({
+              value: a,
+              label: `${TRANSIT_AGENCIES[a].name} (${TRANSIT_AGENCIES[a].area})${local.includes(a) ? " · your region" : ""}`,
+            }))}
+            hint="Stops belong to one agency, so changing it clears the stops."
+            onChange={(v) =>
+              e((x) => {
+                if (x.agency === v) return;
+                x.agency = v;
+                x.stops = [];
+                x.routes = [];
+              })
+            }
+          />
           <TransitStops
+            key={w.agency}
+            agency={w.agency}
             stops={w.stops}
             onAdd={(s) => e((x) => void (x.stops = [...x.stops, s]))}
             onRemove={(id) => e((x) => void (x.stops = x.stops.filter((s) => s.id !== id)))}
           />
           <RoutesField routes={w.routes} onChange={(routes) => e((x) => void (x.routes = routes))} />
-          <Stepper label="Departures per stop" value={w.count} min={1} max={12} onChange={(v) => e((x) => void (x.count = v))} />
+          <Stepper label="Departures per Stop" value={w.count} min={1} max={12} onChange={(v) => e((x) => void (x.count = v))} />
           <Range
-            label="Walk to the stop"
+            label="Walk to the Stop"
             value={w.walkMinutes}
             min={0}
             max={60}
@@ -1333,13 +1543,17 @@ function TypeSettings({
       return (
         <>
           <Select
-            label="Player from"
+            label="Player From"
             value={w.provider}
-            options={[
-              { value: "homeAssistant", label: "Home Assistant" },
-              { value: "spotify", label: "Spotify (signed in directly)" },
-              { value: "sonos", label: "Sonos (signed in directly)" },
-            ]}
+            options={offered(
+              [
+                { value: "homeAssistant", label: "Home Assistant" },
+                { value: "spotify", label: "Spotify (Signed in Directly)" },
+                { value: "sonos", label: "Sonos (Signed in Directly)" },
+              ] as const,
+              w.provider,
+              (p) => p === "homeAssistant" || on(musicFlag(p)),
+            )}
             hint={
               <>
                 Connect Spotify or Sonos under <SettingsLink href="#settings/music">Settings › Music</SettingsLink> to use them without Home
@@ -1368,10 +1582,10 @@ function TypeSettings({
             <p className="text-xs text-soft">Follows whatever the connected Spotify account is playing, on any speaker.</p>
           )}
           {w.provider === "sonos" && <SonosSpeaker value={w.playerId} onChange={(v) => e((x) => void (x.playerId = v))} />}
-          <Toggle label="Album art" checked={w.showArt} onChange={(v) => e((x) => void (x.showArt = v))} />
+          <Toggle label="Album Art" checked={w.showArt} onChange={(v) => e((x) => void (x.showArt = v))} />
           <Toggle label="Volume" checked={w.showVolume} onChange={(v) => e((x) => void (x.showVolume = v))} />
           <Toggle
-            label="Sources to play"
+            label="Sources to Play"
             checked={w.showSources}
             hint="Sonos favourites, or for Spotify the speakers to play on."
             onChange={(v) => e((x) => void (x.showSources = v))}
@@ -1411,7 +1625,7 @@ function TypeSettings({
             onChange={(v) => e((x) => void (x.shortBreakMinutes = v))}
           />
           <Range
-            label="Long break"
+            label="Long Break"
             value={w.longBreakMinutes}
             min={1}
             max={90}
@@ -1420,14 +1634,14 @@ function TypeSettings({
             onChange={(v) => e((x) => void (x.longBreakMinutes = v))}
           />
           <Stepper
-            label="Focus rounds before the long break"
+            label="Focus Rounds Before the Long Break"
             value={w.rounds}
             min={1}
             max={12}
             onChange={(v) => e((x) => void (x.rounds = v))}
           />
           <Toggle
-            label="Start the next phase by itself"
+            label="Start the Next Phase by Itself"
             checked={w.autoStart}
             hint="Off: it waits for a tap on Start after each focus round and break."
             onChange={(v) => e((x) => void (x.autoStart = v))}
@@ -1478,7 +1692,7 @@ function TypeSettings({
               disabled={blank}
               onClick={() => e((x) => void x.entities.push({ entityId: "", label: "" }))}
             >
-              Add a person
+              Add a Person
             </button>
           )}
         </>
@@ -1490,7 +1704,20 @@ function TypeSettings({
         <>
           <SchoolNames schools={w.schools} onChange={(schools) => e((x) => void (x.schools = schools))} />
           <p className="text-xs text-soft">
-            The district page is set under <SettingsLink href="#settings/school">Settings › School status</SettingsLink>.
+            The district page is set under <SettingsLink href="#settings/school">Settings › School Status</SettingsLink>.
+          </p>
+        </>
+      );
+    }
+    case "schoolDays": {
+      const e = edit<"schoolDays">();
+      return (
+        <>
+          <Stepper label="Days Off Listed" value={w.count} min={0} max={6} onChange={(v) => e((x) => void (x.count = v))} />
+          <Toggle label="Show Hot Lunch" checked={w.showLunch} onChange={(v) => e((x) => void (x.showLunch = v))} />
+          <p className="text-xs text-soft">
+            The school year, days off and lunches are set under{" "}
+            <SettingsLink href="#settings/school-days">Settings › School Days</SettingsLink>.
           </p>
         </>
       );
@@ -1499,24 +1726,31 @@ function TypeSettings({
       const e = edit<"packages">();
       return (
         <>
-          <Stepper label="Packages shown" value={w.count} min={1} max={12} onChange={(v) => e((x) => void (x.count = v))} />
-          <Toggle label="Show delivered" checked={w.showDelivered} onChange={(v) => e((x) => void (x.showDelivered = v))} />
+          <Stepper label="Packages Shown" value={w.count} min={1} max={12} onChange={(v) => e((x) => void (x.count = v))} />
+          <Toggle label="Only Today's Deliveries" checked={w.todayOnly} onChange={(v) => e((x) => void (x.todayOnly = v))} />
+          <Toggle
+            label="Show Packages Delivered Before Today"
+            checked={w.showDelivered}
+            onChange={(v) => e((x) => void (x.showDelivered = v))}
+          />
           {w.packages.map((p, i) => (
             <div key={p.id} className="grid gap-2 rounded-xl border border-line p-3">
               <Select
                 label="Carrier"
                 value={p.carrier}
                 options={[
+                  { value: "other", label: "Work It Out from the Number" },
+                  { value: "canadaPost", label: "Canada Post" },
+                  { value: "purolator", label: "Purolator" },
                   { value: "ups", label: "UPS" },
                   { value: "fedex", label: "FedEx" },
-                  { value: "canadaPost", label: "Canada Post" },
+                  { value: "dhl", label: "DHL" },
                   { value: "usps", label: "USPS" },
-                  { value: "other", label: "Other" },
                 ]}
                 onChange={(v) => e((x) => void (x.packages[i]!.carrier = v))}
               />
               <Text
-                label="Tracking number"
+                label="Tracking Number"
                 value={p.trackingNumber}
                 maxLength={64}
                 onChange={(v) => e((x) => void (x.packages[i]!.trackingNumber = v))}
@@ -1541,13 +1775,48 @@ function TypeSettings({
             <button
               type="button"
               className="btn-ghost justify-self-start"
-              onClick={() => e((x) => void x.packages.push({ id: newId("pkg"), carrier: "ups", trackingNumber: "", label: "" }))}
+              onClick={() => e((x) => void x.packages.push({ id: newId("pkg"), carrier: "other", trackingNumber: "", label: "" }))}
             >
-              Add a package
+              Add a Package
             </button>
           )}
+          <PackagesHint />
+        </>
+      );
+    }
+    case "snow": {
+      const e = edit<"snow">();
+      return (
+        <>
+          <p className="text-xs text-soft">Mountains to show, in this order. Keep at least one.</p>
+          {MOUNTAINS.map((m) => (
+            <Toggle
+              key={m.id}
+              label={m.name}
+              checked={w.mountains.includes(m.id)}
+              onChange={(on) =>
+                e((x) => {
+                  const next = on
+                    ? MOUNTAINS.map((r) => r.id).filter((id) => id === m.id || x.mountains.includes(id))
+                    : x.mountains.filter((id) => id !== m.id);
+                  if (next.length) x.mountains = next;
+                })
+              }
+            />
+          ))}
+          <Toggle label="Snow Depth" checked={w.showDepth} onChange={(v) => e((x) => void (x.showDepth = v))} />
+          <Toggle
+            label="Snowfall Today and the Next Two Days"
+            checked={w.showForecast}
+            onChange={(v) => e((x) => void (x.showForecast = v))}
+          />
+          <Toggle
+            label="Temperature on the Mountain"
+            checked={w.showTemperature}
+            onChange={(v) => e((x) => void (x.showTemperature = v))}
+          />
           <p className="text-xs text-soft">
-            Set <span className="font-mono">PACKAGE_TRACK_API_KEY</span> on the server for live status (optional).
+            From Open-Meteo&apos;s weather model at each mountain&apos;s mid-mountain height, not the resorts&apos; own snow reports.
           </p>
         </>
       );
@@ -1556,16 +1825,32 @@ function TypeSettings({
       const e = edit<"tides">();
       return (
         <>
-          <Text label="Station name" value={w.stationName} maxLength={80} onChange={(v) => e((x) => void (x.stationName = v))} />
-          <Text
-            label="Station id"
-            value={w.stationId}
-            maxLength={40}
-            hint="NOAA: digits only. Canada: iwls:8320 for Point Atkinson."
-            onChange={(v) => e((x) => void (x.stationId = v))}
+          <p className="text-sm">
+            Station: <strong>{w.stationName || "none picked"}</strong>
+            {w.stationId ? <span className="text-soft"> ({w.stationId})</span> : null}
+          </p>
+          <PlaceFinder
+            label="Find a Station"
+            button="Find"
+            placeholder="White Rock, Crescent Beach, Seattle…"
+            nothing="No tide station by that name. Try a nearby harbour or beach."
+            url={(q) => `/api/household/tide-stations/?${new URLSearchParams({ q })}`}
+            onPick={(p) =>
+              e((x) => {
+                if (!p.id) return;
+                x.stationId = p.id;
+                x.stationName = p.label.replace(/\s*\([^)]*\)$/, "").slice(0, 80);
+              })
+            }
           />
-          <Stepper label="Highs and lows shown" value={w.count} min={1} max={8} onChange={(v) => e((x) => void (x.count = v))} />
-          <Toggle label="Show height" checked={w.showHeight} onChange={(v) => e((x) => void (x.showHeight = v))} />
+          <Stepper label="Highs and Lows Shown" value={w.count} min={1} max={8} onChange={(v) => e((x) => void (x.count = v))} />
+          <Toggle label="Show Height" checked={w.showHeight} onChange={(v) => e((x) => void (x.showHeight = v))} />
+          <Toggle
+            label="Show the Day's Curve"
+            checked={w.showCurve}
+            hint="The predicted water level from two hours ago to tomorrow, with a line at now."
+            onChange={(v) => e((x) => void (x.showCurve = v))}
+          />
           <p className="text-xs text-soft">
             See{" "}
             <a className="text-brand underline-offset-2 hover:underline" href="/docs/tides.md">
@@ -1581,7 +1866,7 @@ function TypeSettings({
       return (
         <>
           <Text
-            label="Symbols (comma-separated)"
+            label="Symbols (Comma-Separated)"
             value={w.symbols.join(", ")}
             maxLength={120}
             onChange={(v) =>
@@ -1595,7 +1880,7 @@ function TypeSettings({
             }
           />
           <Stepper label="Rows" value={w.count} min={1} max={12} onChange={(v) => e((x) => void (x.count = v))} />
-          <Toggle label="Show daily change %" checked={w.showChange} onChange={(v) => e((x) => void (x.showChange = v))} />
+          <Toggle label="Show Daily Change %" checked={w.showChange} onChange={(v) => e((x) => void (x.showChange = v))} />
         </>
       );
     }
@@ -1604,7 +1889,7 @@ function TypeSettings({
       return (
         <>
           <Text
-            label="CoinGecko ids"
+            label="CoinGecko Ids"
             value={w.coins.join(", ")}
             maxLength={200}
             onChange={(v) =>
@@ -1617,7 +1902,7 @@ function TypeSettings({
               )
             }
           />
-          <Text label="Quote currency" value={w.vs} maxLength={3} onChange={(v) => e((x) => void (x.vs = v.toLowerCase().slice(0, 3)))} />
+          <Text label="Quote Currency" value={w.vs} maxLength={3} onChange={(v) => e((x) => void (x.vs = v.toLowerCase().slice(0, 3)))} />
         </>
       );
     }
@@ -1629,7 +1914,7 @@ function TypeSettings({
       const e = edit<"maps">();
       return (
         <>
-          <Text label="Place or query" value={w.query} maxLength={200} onChange={(v) => e((x) => void (x.query = v))} />
+          <Text label="Place or Query" value={w.query} maxLength={200} onChange={(v) => e((x) => void (x.query = v))} />
           <Stepper label="Zoom" value={w.zoom} min={1} max={20} onChange={(v) => e((x) => void (x.zoom = v))} />
         </>
       );
@@ -1637,7 +1922,7 @@ function TypeSettings({
     case "youtube":
     case "vimeo": {
       const e = edit<"youtube" | "vimeo">();
-      return <Text label="Video or playlist id" value={w.videoId} maxLength={64} onChange={(v) => e((x) => void (x.videoId = v))} />;
+      return <Text label="Video or Playlist Id" value={w.videoId} maxLength={64} onChange={(v) => e((x) => void (x.videoId = v))} />;
     }
     case "instagram": {
       const e = edit<"instagram">();
@@ -1664,7 +1949,7 @@ function TypeSettings({
             onChange={(v) => e((x) => void (x.category = v))}
           />
           <TextArea
-            label="Extra lines (one per row)"
+            label="Extra Lines (One per Row)"
             value={w.custom.join("\n")}
             maxLength={2000}
             onChange={(v) =>
@@ -1712,16 +1997,112 @@ function TypeSettings({
       const e = edit<"oura">();
       return (
         <>
-          <Toggle label="Sleep score" checked={w.showSleep} onChange={(v) => e((x) => void (x.showSleep = v))} />
-          <Toggle label="Readiness score" checked={w.showReadiness} onChange={(v) => e((x) => void (x.showReadiness = v))} />
-          <Toggle label="Activity score and steps" checked={w.showActivity} onChange={(v) => e((x) => void (x.showActivity = v))} />
+          <Toggle label="Sleep Score" checked={w.showSleep} onChange={(v) => e((x) => void (x.showSleep = v))} />
+          <Toggle label="Readiness Score" checked={w.showReadiness} onChange={(v) => e((x) => void (x.showReadiness = v))} />
+          <Toggle label="Activity Score and Steps" checked={w.showActivity} onChange={(v) => e((x) => void (x.showActivity = v))} />
           <Toggle
-            label="Show last night's details"
+            label="Show Last Night's Details"
             checked={w.showDetails}
             hint="Hours asleep, bedtime, HRV and lowest heart rate. Anyone in the kitchen can read the wall, so this is off unless you turn it on."
             onChange={(v) => e((x) => void (x.showDetails = v))}
           />
           <p className="text-xs text-soft">Connect the ring&apos;s Oura account in Settings › Content &amp; finance.</p>
+        </>
+      );
+    }
+    case "moon": {
+      const e = edit<"moon">();
+      return (
+        <>
+          <Toggle label="Show the Next Full and New Moon" checked={w.showNext} onChange={(v) => e((x) => void (x.showNext = v))} />
+          <Toggle
+            label="Name the Full Moon"
+            checked={w.showName}
+            hint="The traditional names, like Cold Moon in December and the Harvest Moon nearest the fall equinox."
+            onChange={(v) => e((x) => void (x.showName = v))}
+          />
+          <p className="text-xs text-soft">Worked out on the screen itself, so it needs no connection.</p>
+        </>
+      );
+    }
+    case "aurora": {
+      const e = edit<"aurora">();
+      return (
+        <>
+          <Toggle
+            label="Show the Next 24 Hours"
+            checked={w.showBlocks}
+            hint="A bar for each three-hour block of NOAA's Kp forecast; bars high enough to see it from home are coloured."
+            onChange={(v) => e((x) => void (x.showBlocks = v))}
+          />
+          <p className="text-xs text-soft">
+            The chance is worked out for {config.location.name || "the dashboard's location"} from NOAA&apos;s Kp forecast. It still needs a
+            clear, dark sky to the north.
+          </p>
+        </>
+      );
+    }
+    case "brief": {
+      const e = edit<"brief">();
+      return (
+        <>
+          <Segmented
+            label="Show It As"
+            value={w.layout}
+            options={[
+              { value: "sentence", label: "A Sentence" },
+              { value: "list", label: "A List" },
+            ]}
+            onChange={(v) => e((x) => void (x.layout = v))}
+          />
+          <p className="text-xs text-soft">
+            What to mention. Each one only speaks up when there&apos;s something to say, and only from what the dashboard already reads:
+            ferries from a Ferries widget, school closures from a School status widget, garbage day once your zone is set.
+          </p>
+          {BRIEF_SOURCES.map((k) => (
+            <Toggle
+              key={k}
+              label={BRIEF_SOURCE_LABELS[k]}
+              checked={w.sources.includes(k)}
+              onChange={(on) =>
+                e((x) => {
+                  const next = on ? BRIEF_SOURCES.filter((r) => r === k || x.sources.includes(r)) : x.sources.filter((r) => r !== k);
+                  if (next.length) x.sources = next;
+                })
+              }
+            />
+          ))}
+          <Toggle
+            label="Read Tomorrow in the Evening"
+            checked={w.eveningTomorrow}
+            hint="From 7 PM it reads tomorrow's weather, plans and bins instead of what's left of today."
+            onChange={(v) => e((x) => void (x.eveningTomorrow = v))}
+          />
+          <p className="text-xs text-soft">Changes to what it mentions show on the wall after you publish.</p>
+        </>
+      );
+    }
+    case "onThisDay": {
+      const e = edit<"onThisDay">();
+      return (
+        <>
+          <Segmented
+            label="Show"
+            value={w.kind}
+            options={[
+              { value: "events", label: "Events" },
+              { value: "births", label: "Birthdays" },
+            ]}
+            onChange={(v) => e((x) => void (x.kind = v))}
+          />
+          <Stepper label="How Many" value={w.count} min={1} max={5} onChange={(v) => e((x) => void (x.count = v))} />
+          <Toggle
+            label="Family Friendly"
+            checked={w.familyFriendly}
+            hint="Leaves out wars, disasters and crimes, which is much of history. It errs on leaving things out."
+            onChange={(v) => e((x) => void (x.familyFriendly = v))}
+          />
+          <p className="text-xs text-soft">From Wikipedia&apos;s &ldquo;On this day&rdquo;; the same picks show all day on every screen.</p>
         </>
       );
     }
@@ -1757,18 +2138,18 @@ function TypeSettings({
             screen is. Each screen with this widget measures for itself.
           </p>
           <Select
-            label="Check the ping every"
+            label="Check the Ping Every"
             value={String(w.pingSeconds)}
             options={[
-              { value: "10", label: "10 seconds" },
-              { value: "30", label: "30 seconds" },
+              { value: "10", label: "10 Seconds" },
+              { value: "30", label: "30 Seconds" },
               { value: "60", label: "Minute" },
-              { value: "300", label: "5 minutes" },
+              { value: "300", label: "5 Minutes" },
             ]}
             onChange={(v) => e((x) => void (x.pingSeconds = Number(v)))}
           />
           <Stepper
-            label="Slow above"
+            label="Slow Above"
             value={w.slowMs}
             min={20}
             max={2000}
@@ -1778,26 +2159,26 @@ function TypeSettings({
             onChange={(v) => e((x) => void (x.slowMs = v))}
           />
           <Select
-            label="Speed test"
+            label="Speed Test"
             value={String(w.speedHours)}
             options={[
-              { value: "0", label: "Only when someone taps the widget" },
-              { value: "1", label: "Every hour" },
-              { value: "3", label: "Every 3 hours" },
-              { value: "6", label: "Every 6 hours" },
-              { value: "12", label: "Every 12 hours" },
-              { value: "24", label: "Once a day" },
+              { value: "0", label: "Only When Someone Taps the Widget" },
+              { value: "1", label: "Every Hour" },
+              { value: "3", label: "Every 3 Hours" },
+              { value: "6", label: "Every 6 Hours" },
+              { value: "12", label: "Every 12 Hours" },
+              { value: "24", label: "Once a Day" },
             ]}
             hint="A test downloads about 11 MB on a slow line and up to about 60 MB on a fast one. A tap on the widget runs one now."
             onChange={(v) => e((x) => void (x.speedHours = Number(v)))}
           />
           <Toggle
-            label="Upload speed too"
+            label="Upload Speed Too"
             checked={w.upload}
             hint="Sends up to about 12 MB more."
             onChange={(v) => e((x) => void (x.upload = v))}
           />
-          <Toggle label="Ping graph" checked={w.showGraph} onChange={(v) => e((x) => void (x.showGraph = v))} />
+          <Toggle label="Ping Graph" checked={w.showGraph} onChange={(v) => e((x) => void (x.showGraph = v))} />
         </>
       );
     }
@@ -1811,7 +2192,7 @@ function SchoolNames({ schools, onChange }: { schools: string[]; onChange: (scho
   const [text, setText] = useState(schools.join(", "));
   return (
     <Text
-      label="Only these schools"
+      label="Only These Schools"
       value={text}
       maxLength={1000}
       placeholder="Any district notice"
@@ -1843,13 +2224,13 @@ function AlertSettings<T extends Alerting>({ w, onChange }: { w: T; onChange: (c
     <>
       <Toggle label="Sound" checked={w.sound} onChange={(v) => onChange((x) => void (x.sound = v))} />
       <Toggle
-        label="Full-screen alert"
+        label="Full-Screen Alert"
         checked={w.fullScreen}
         hint="Flashes the whole screen with what's done, until someone taps."
         onChange={(v) => onChange((x) => void (x.fullScreen = v))}
       />
       <Range
-        label="Stop alerting after"
+        label="Stop Alerting After"
         value={w.ringSeconds}
         min={5}
         max={600}
@@ -1862,10 +2243,10 @@ function AlertSettings<T extends Alerting>({ w, onChange }: { w: T; onChange: (c
 }
 
 const QUICK_TIMERS = [
-  { label: "1 min", seconds: 60 },
-  { label: "3 min", seconds: 180 },
-  { label: "5 min", seconds: 300 },
-  { label: "10 min", seconds: 600 },
+  { label: "1 Min", seconds: 60 },
+  { label: "3 Min", seconds: 180 },
+  { label: "5 Min", seconds: 300 },
+  { label: "10 Min", seconds: 600 },
 ] as const;
 
 function TimerPresets({ presets, onChange }: { presets: TimerPreset[]; onChange: Edit<"timer"> }) {
@@ -1936,21 +2317,23 @@ function TimerPresets({ presets, onChange }: { presets: TimerPreset[]; onChange:
           className="btn-ghost justify-self-start"
           onClick={() => onChange((x) => void x.presets.push({ id: newId("tm"), label: "", emoji: "", seconds: 300 }))}
         >
-          Add a timer button
+          Add a Timer Button
         </button>
       )}
     </div>
   );
 }
 
-function PhotoInterval({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+/** Time between photos, shared by the photos widget and Settings › Screen saver. */
+export function PhotoInterval({ value, hint, onChange }: { value: number; hint?: string; onChange: (v: number) => void }) {
   const known = PHOTO_INTERVALS.some((o) => o.value !== "custom" && Number(o.value) === value);
   const [forceCustom, setForceCustom] = useState(!known);
   const segment = forceCustom || !known ? "custom" : (String(value) as (typeof PHOTO_INTERVALS)[number]["value"]);
   return (
     <div className="grid gap-3">
       <Segmented
-        label="Seconds per photo"
+        label="Time Between Photos"
+        hint={hint}
         value={segment}
         options={PHOTO_INTERVALS}
         onChange={(v) => {
@@ -1962,7 +2345,7 @@ function PhotoInterval({ value, onChange }: { value: number; onChange: (v: numbe
         }}
       />
       {(forceCustom || !known) && (
-        <Range label="Custom interval" value={value} min={5} max={3600} step={5} format={(n) => `${n} s`} onChange={onChange} />
+        <Range label="Custom Interval" value={value} min={5} max={3600} step={5} format={(n) => `${n} s`} onChange={onChange} />
       )}
     </div>
   );
@@ -1971,7 +2354,7 @@ function PhotoInterval({ value, onChange }: { value: number; onChange: (v: numbe
 function SonosSpeaker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const status = useMusic();
   const players = status?.sonos.players ?? [];
-  if (!status) return <p className="text-xs text-soft">Loading the Sonos speakers…</p>;
+  if (!status) return <SelectSkeleton label="Loading the Sonos speakers…" />;
   if (!status.sonos.connected)
     return (
       <p className="text-xs text-soft">
@@ -1980,7 +2363,7 @@ function SonosSpeaker({ value, onChange }: { value: string; onChange: (v: string
     );
   // A saved speaker Sonos no longer lists stays selectable, so it can be seen and changed.
   const options = [
-    { value: "", label: "Pick a speaker" },
+    { value: "", label: "Pick a Speaker" },
     ...players.map((p) => ({ value: p.id, label: p.name })),
     ...(value && !players.some((p) => p.id === value) ? [{ value, label: `${value} (not found)` }] : []),
   ];
@@ -1995,10 +2378,76 @@ function SonosSpeaker({ value, onChange }: { value: string; onChange: (v: string
   );
 }
 
-function CountdownEvents({ events, count, onChange }: { events: CountdownEvent[]; count: number; onChange: Edit<"countdown"> }) {
+// Square-ish photos for a date's round picture (Melvin, 2026-11-26); 800 px is plenty for the day's large circle.
+const COUNTDOWN_PHOTO_SIDE = 800;
+
+function CountdownPhoto({ photo, onChange }: { photo: string | undefined; onChange: (id: string | undefined) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function upload(file: File | undefined) {
+    if (!file) return;
+    setError("");
+    setBusy(true);
+    try {
+      const { blob, w, h } = await shrink(file, COUNTDOWN_PHOTO_SIDE);
+      const r = await fetch("/api/household/countdown-photo/", {
+        method: "POST",
+        headers: { "Content-Type": "image/jpeg", "x-photo-width": String(w), "x-photo-height": String(h) },
+        body: blob,
+      });
+      const body = (await r.json().catch(() => ({}))) as { id?: string; error?: string };
+      if (!r.ok || !body.id) throw new Error(body.error ?? "Couldn't upload that photo.");
+      onChange(body.id);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't upload that photo.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="flex items-center gap-3">
+      {photo ? (
+        // eslint-disable-next-line @next/next/no-img-element -- a private photo through our own route, not a static asset
+        <img
+          src={`/api/display/countdown-photo/?i=${encodeURIComponent(photo)}`}
+          alt=""
+          className="size-12 flex-none rounded-full border border-line object-cover"
+        />
+      ) : (
+        <span className="grid size-12 flex-none place-items-center rounded-full border border-dashed border-line text-xs text-soft">
+          Photo
+        </span>
+      )}
+      <label className="btn-ghost cursor-pointer">
+        {busy ? "Uploading…" : photo ? "Change Photo" : "Add a Photo"}
+        <input type="file" accept="image/*" className="sr-only" disabled={busy} onChange={(e) => void upload(e.target.files?.[0])} />
+      </label>
+      {photo && !busy && (
+        <button type="button" className="btn-ghost text-bad" onClick={() => onChange(undefined)}>
+          Remove Photo
+        </button>
+      )}
+      {error && <p className="text-xs text-bad">{error}</p>}
+    </div>
+  );
+}
+
+const COUNTDOWN_HINTS: Partial<Record<CountdownEvent["kind"], string>> = {
+  birthday: "Use the date of birth to show the age they turn.",
+  anniversary: "Use the wedding (or first) date to show how many years it will be.",
+};
+
+function CountdownEvents({ w, onChange }: { w: Extract<Widget, { type: "countdown" }>; onChange: Edit<"countdown"> }) {
+  const { events, count } = w;
   return (
     <>
-      <Stepper label="Events shown" value={count} min={1} max={12} onChange={(v) => onChange((x) => void (x.count = v))} />
+      <Stepper label="Events Shown" value={count} min={1} max={12} onChange={(v) => onChange((x) => void (x.count = v))} />
+      <Toggle
+        label="Celebrate on the Day"
+        checked={w.celebrate !== false}
+        hint="On a birthday or anniversary, it leads the tile with its photo large: “Happy birthday, Sam!”"
+        onChange={(v) => onChange((x) => void (x.celebrate = v))}
+      />
       <div className="grid gap-3">
         {events.map((ev, i) => (
           <div key={ev.id} className="grid gap-2 rounded-xl border border-line p-3">
@@ -2013,17 +2462,34 @@ function CountdownEvents({ events, count, onChange }: { events: CountdownEvent[]
                 value={ev.kind}
                 options={[
                   { value: "birthday", label: "Birthday" },
+                  { value: "anniversary", label: "Anniversary" },
                   { value: "holiday", label: "Holiday" },
                   { value: "event", label: "Event" },
                 ]}
-                onChange={(v) => onChange((x) => void (x.events[i]!.kind = v))}
+                onChange={(v) =>
+                  onChange((x) => {
+                    const e = x.events[i]!;
+                    e.kind = v;
+                    if (v === "birthday" || v === "anniversary") e.yearly = true;
+                  })
+                }
               />
             </div>
             <Toggle
-              label="Every year"
+              label="Every Year"
               checked={ev.yearly}
-              hint={ev.kind === "birthday" ? "For a birthday, use the date of birth to show the age they turn." : undefined}
+              hint={COUNTDOWN_HINTS[ev.kind]}
               onChange={(v) => onChange((x) => void (x.events[i]!.yearly = v))}
+            />
+            <CountdownPhoto
+              photo={ev.photo}
+              onChange={(id) =>
+                onChange((x) => {
+                  const e = x.events[i]!;
+                  if (id) e.photo = id;
+                  else delete e.photo;
+                })
+              }
             />
             <button
               type="button"
@@ -2035,26 +2501,127 @@ function CountdownEvents({ events, count, onChange }: { events: CountdownEvent[]
           </div>
         ))}
       </div>
-      <button
-        type="button"
-        className="btn-ghost"
-        disabled={events.length >= 50}
-        onClick={() =>
-          onChange((x) => {
-            x.events.push({
-              id: newId("ev"),
-              name: "Birthday",
-              date: new Date().toISOString().slice(0, 10),
-              emoji: "🎂",
-              kind: "birthday",
-              yearly: true,
-            });
-          })
-        }
-      >
-        Add a date
-      </button>
+      <div className="flex flex-wrap gap-2">
+        {(
+          [
+            { kind: "birthday", name: "Birthday", emoji: "🎂" },
+            { kind: "anniversary", name: "Anniversary", emoji: "💍" },
+            { kind: "holiday", name: "Holiday", emoji: "🎉" },
+          ] as const
+        ).map((t) => (
+          <button
+            key={t.kind}
+            type="button"
+            className="btn-ghost"
+            disabled={events.length >= 50}
+            onClick={() =>
+              onChange((x) => {
+                x.events.push({
+                  id: newId("ev"),
+                  name: t.name,
+                  date: new Date().toISOString().slice(0, 10),
+                  emoji: t.emoji,
+                  kind: t.kind,
+                  yearly: true,
+                });
+              })
+            }
+          >
+            Add {t.kind === "holiday" ? "a holiday" : `a ${t.name.toLowerCase()}`}
+          </button>
+        ))}
+      </div>
     </>
+  );
+}
+
+interface DriveBcMatch {
+  id: string;
+  name: string;
+  caption: string;
+  highway: string;
+  km: number | null;
+}
+
+/** Picked DriveBC cameras, and a search of DriveBC's camera list by name, place or highway (nearest first). */
+function DriveBcCameras({
+  cameras,
+  onAdd,
+  onRemove,
+}: {
+  cameras: { id: string; name: string }[];
+  onAdd: (c: { id: string; name: string }) => void;
+  onRemove: (id: string) => void;
+}) {
+  const [q, setQ] = useState("");
+  const [matches, setMatches] = useState<DriveBcMatch[] | null>(null);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const full = cameras.length >= DRIVEBC_MAX_CAMERAS;
+
+  async function search(e?: React.FormEvent) {
+    e?.preventDefault();
+    setBusy(true);
+    setNote("");
+    const r = await fetch(`/api/household/drivebc/?${new URLSearchParams({ q: q.trim() })}`).catch(() => null);
+    const body = (await r?.json().catch(() => ({}))) as { cameras?: DriveBcMatch[]; error?: string } | undefined;
+    setBusy(false);
+    setMatches(body?.cameras ?? []);
+    if (!r?.ok) setNote(body?.error ?? "Couldn't search DriveBC's cameras.");
+  }
+
+  return (
+    <div className="grid gap-2">
+      <p className="text-sm font-medium">Cameras</p>
+      {cameras.length === 0 && <p className="text-xs text-soft">No cameras yet. Find one below.</p>}
+      {cameras.map((c) => (
+        <div key={c.id} className="flex items-center justify-between gap-2 text-sm">
+          <span className="min-w-0 truncate">{c.name}</span>
+          <button type="button" className="btn-ghost" onClick={() => onRemove(c.id)}>
+            Remove
+          </button>
+        </div>
+      ))}
+      {!full && (
+        <form className="flex items-end gap-2" onSubmit={(e) => void search(e)}>
+          <div className="min-w-0 flex-1">
+            <Text
+              label="Find a Camera"
+              value={q}
+              maxLength={60}
+              placeholder="Port Mann, Hwy 1, Coquihalla; empty for the nearest"
+              onChange={setQ}
+            />
+          </div>
+          <button className="btn-primary" disabled={busy}>
+            {busy ? "Finding…" : "Find"}
+          </button>
+        </form>
+      )}
+      {note && <p className="text-xs text-soft">{note}</p>}
+      {matches && !full && (
+        <div className="grid gap-1">
+          {matches.length === 0 && !note && <p className="text-xs text-soft">No cameras matched.</p>}
+          {matches
+            .filter((m) => !cameras.some((c) => c.id === m.id))
+            .map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                className="btn-ghost justify-start text-left"
+                title={m.caption}
+                onClick={() => onAdd({ id: m.id, name: m.name })}
+              >
+                {m.name} {m.highway && <span className="text-soft">· Hwy {m.highway}</span>}
+                {m.km !== null && <span className="text-soft"> · {m.km} km</span>}
+              </button>
+            ))}
+        </div>
+      )}
+      <p className="text-xs text-soft">
+        Up to {DRIVEBC_MAX_CAMERAS} cameras. {DRIVEBC_LICENCE}
+      </p>
+    </div>
   );
 }
 
@@ -2066,12 +2633,14 @@ interface StopMatch {
 }
 type TransitStop = { id: string; code: string; name: string };
 
-/** Finds TransLink stops by the number on the stop's sign or by name; with nothing typed, the ones nearest home. */
+/** Finds an agency's stops by the number on the stop's sign or by name; with nothing typed, the ones nearest home. */
 function TransitStops({
+  agency,
   stops,
   onAdd,
   onRemove,
 }: {
+  agency: TransitAgencyId;
   stops: TransitStop[];
   onAdd: (s: TransitStop) => void;
   onRemove: (id: string) => void;
@@ -2085,11 +2654,11 @@ function TransitStops({
     e?.preventDefault();
     setBusy(true);
     setNote("");
-    const r = await fetch(`/api/household/transit/?${new URLSearchParams({ q: q.trim() })}`).catch(() => null);
+    const r = await fetch(`/api/household/transit/?${new URLSearchParams({ q: q.trim(), agency })}`).catch(() => null);
     const body = (await r?.json().catch(() => ({}))) as { stops?: StopMatch[]; keySet?: boolean; error?: string } | undefined;
     setBusy(false);
     setMatches(body?.stops ?? []);
-    if (!r?.ok) setNote(body?.error ?? "Couldn't search TransLink's stops.");
+    if (!r?.ok) setNote(body?.error ?? `Couldn't search ${agencyOf(agency).name}'s stops.`);
     else if (body?.keySet === false) setNote("Departures show once TRANSLINK_API_KEY is set in Vercel (docs/translink.md).");
   }
 
@@ -2110,7 +2679,7 @@ function TransitStops({
       {stops.length < 6 && (
         <form className="flex items-end gap-2" onSubmit={(e) => void search(e)}>
           <div className="min-w-0 flex-1">
-            <Text label="Find a stop" value={q} maxLength={60} placeholder="Stop number or name; empty for the nearest" onChange={setQ} />
+            <Text label="Find a Stop" value={q} maxLength={60} placeholder="Stop number or name; empty for the nearest" onChange={setQ} />
           </div>
           <button className="btn-primary" disabled={busy}>
             {busy ? "Finding…" : "Find"}
@@ -2135,10 +2704,7 @@ function TransitStops({
             ))}
         </div>
       )}
-      <p className="text-xs text-soft">
-        Route and arrival data used in this product or service is provided by permission of TransLink. TransLink assumes no responsibility
-        for the accuracy or currency of the Data used in this product or service.
-      </p>
+      {agencyOf(agency).notice && <p className="text-xs text-soft">{agencyOf(agency).notice}</p>}
     </div>
   );
 }
@@ -2148,7 +2714,7 @@ function RoutesField({ routes, onChange }: { routes: string[]; onChange: (routes
   const [text, setText] = useState(routes.join(", "));
   return (
     <Text
-      label="Only these routes"
+      label="Only These Routes"
       value={text}
       maxLength={200}
       placeholder="All routes"
@@ -2172,6 +2738,90 @@ function RoutesField({ routes, onChange }: { routes: string[]; onChange: (routes
   );
 }
 
+function RiversSettings({ w, onChange }: { w: Extract<Widget, { type: "rivers" }>; onChange: Edit<"rivers"> }) {
+  const [number, setNumber] = useState("");
+  const [checking, setChecking] = useState(false);
+  const [note, setNote] = useState("");
+  const full = w.stations.length >= 6;
+  const presetName = (id: string) => RIVER_PRESETS.find((p) => p.id === id)?.name;
+  const add = async () => {
+    const id = number.trim().toUpperCase();
+    if (!RIVER_STATION_RE.test(id)) return setNote("A station number looks like 08MH024: two digits, two letters, three digits.");
+    if (w.stations.some((s) => s.id === id)) return setNote("That station is already on the widget.");
+    setChecking(true);
+    setNote("");
+    try {
+      const r = await fetch(`/api/household/river-stations/?id=${encodeURIComponent(id)}`);
+      const body = (await r.json()) as { station: { name: string } | null; error?: string };
+      if (!body.station) return setNote(body.error ?? "No real-time readings at that station number.");
+      onChange((x) => void x.stations.push({ id, label: "" }));
+      setNumber("");
+      setNote(`Added ${body.station.name}.`);
+    } catch {
+      setNote("Couldn't check that station just now.");
+    } finally {
+      setChecking(false);
+    }
+  };
+  return (
+    <>
+      <p className="text-xs text-soft">
+        Live gauges from Environment Canada, up to six. Levels are metres above each gauge&apos;s own zero, so compare a river with itself,
+        not with another river. Flood warnings still come through the alert strip.
+      </p>
+      {RIVER_PRESETS.map((p) => (
+        <Toggle
+          key={p.id}
+          label={p.name}
+          checked={w.stations.some((s) => s.id === p.id)}
+          onChange={(on) =>
+            onChange((x) => {
+              if (!on) x.stations = x.stations.filter((s) => s.id !== p.id);
+              else if (x.stations.length < 6 && !x.stations.some((s) => s.id === p.id)) x.stations.push({ id: p.id, label: "" });
+            })
+          }
+        />
+      ))}
+      {w.stations.map((s, i) => (
+        <div key={s.id} className="grid gap-2">
+          <Text
+            label={`${presetName(s.id) ?? "Station"} (${s.id})`}
+            value={s.label}
+            maxLength={60}
+            placeholder="Name on the wall (optional)"
+            onChange={(v) => onChange((x) => void (x.stations[i]!.label = v))}
+          />
+          <button
+            type="button"
+            className="btn-ghost justify-self-start text-bad"
+            onClick={() => onChange((x) => void x.stations.splice(i, 1))}
+          >
+            Remove
+          </button>
+        </div>
+      ))}
+      {!full && (
+        <>
+          <Text
+            label="Add Another Station by Number"
+            value={number}
+            maxLength={7}
+            placeholder="08MH024"
+            hint="Find numbers on Environment Canada's real-time hydrometric map (wateroffice.ec.gc.ca)."
+            onChange={setNumber}
+          />
+          <button type="button" className="btn-ghost justify-self-start" disabled={checking || !number.trim()} onClick={() => void add()}>
+            {checking ? "Checking…" : "Add Station"}
+          </button>
+        </>
+      )}
+      {note && <p className="text-xs text-soft">{note}</p>}
+      <Toggle label="Show the Day's Line" checked={w.showChart} onChange={(v) => onChange((x) => void (x.showChart = v))} />
+      <Toggle label="Show Flow (Where Measured)" checked={w.showDischarge} onChange={(v) => onChange((x) => void (x.showDischarge = v))} />
+    </>
+  );
+}
+
 function AirthingsSettings({ w, onChange }: { w: Extract<Widget, { type: "airthings" }>; onChange: Edit<"airthings"> }) {
   const status = useAirthings();
   return (
@@ -2192,7 +2842,7 @@ function AirthingsSettings({ w, onChange }: { w: Extract<Widget, { type: "airthi
       ))}
       {!status ? null : !status.configured ? (
         <p className="text-xs text-soft">
-          Connect Airthings under <SettingsLink href="#settings/indoor-air">Settings › Indoor air</SettingsLink>.
+          Connect Airthings under <SettingsLink href="#settings/indoor-air">Settings › Indoor Air</SettingsLink>.
         </p>
       ) : status.devices.length === 0 ? (
         <p className="text-xs text-soft">{status.error || "Airthings lists no devices yet."}</p>
@@ -2213,6 +2863,102 @@ function AirthingsSettings({ w, onChange }: { w: Extract<Widget, { type: "airthi
   );
 }
 
+function PoolSettings({ w, onChange }: { w: Extract<Widget, { type: "blueRiiot" }>; onChange: Edit<"blueRiiot"> }) {
+  const status = usePools();
+  // A pool saved earlier that the account no longer lists still shows, so it can be switched off.
+  const listed = status?.pools ?? [];
+  const pools = [...listed, ...w.pools.filter((id) => !listed.some((p) => p.id === id)).map((id) => ({ id, name: id }))];
+  return (
+    <>
+      <p className="text-xs text-soft">Readings to show, where the pool has them (free chlorine only after a test strip in the app).</p>
+      {POOL_KINDS.map((k) => (
+        <Toggle
+          key={k}
+          label={POOL_LABELS[k]}
+          checked={w.readings.includes(k)}
+          onChange={(on) =>
+            onChange((x) => {
+              const next = on ? POOL_KINDS.filter((r) => r === k || x.readings.includes(r)) : x.readings.filter((r) => r !== k);
+              if (next.length) x.readings = next;
+            })
+          }
+        />
+      ))}
+      {!status ? null : !status.configured ? (
+        <p className="text-xs text-soft">
+          Connect Blue Riiot under <SettingsLink href="#settings/pool">Settings › Pool</SettingsLink>.
+        </p>
+      ) : pools.length === 0 ? (
+        <p className="text-xs text-soft">{status.error || "Blue Riiot lists no pools yet."}</p>
+      ) : pools.length > 1 ? (
+        <>
+          <p className="text-xs text-soft">Pick the pools to show. With none picked, it shows them all.</p>
+          {pools.map((p) => (
+            <Toggle
+              key={p.id}
+              label={p.name}
+              checked={w.pools.includes(p.id)}
+              onChange={(on) => onChange((x) => void (x.pools = on ? [...x.pools, p.id] : x.pools.filter((s) => s !== p.id)))}
+            />
+          ))}
+        </>
+      ) : null}
+    </>
+  );
+}
+
+function PackagesHint() {
+  const status = usePackages();
+  if (!status) return null;
+  return status.configured && !status.error ? (
+    <p className="text-xs text-soft">Live status from 17TRACK. Each new number uses one of the key&apos;s tracking quota.</p>
+  ) : (
+    <p className="text-xs text-soft">
+      {status.error || "Numbers show without live status until a 17TRACK key is saved."}{" "}
+      <a className="underline" href="#settings/packages">
+        Settings › Packages
+      </a>
+    </p>
+  );
+}
+
+function RachioSettings({ w, onChange }: { w: Extract<Widget, { type: "rachio" }>; onChange: Edit<"rachio"> }) {
+  const status = useRachio();
+  // A controller saved earlier that the account no longer lists still shows, so it can be switched off.
+  const listed = status?.controllers ?? [];
+  const controllers = [...listed, ...w.devices.filter((id) => !listed.some((c) => c.id === id)).map((id) => ({ id, name: id }))];
+  return (
+    <>
+      <Toggle
+        label="Skip from the Wall"
+        checked={w.allowSkip}
+        hint="A Skip button on the next watering. Anyone in the kitchen can tap it."
+        onChange={(v) => onChange((x) => void (x.allowSkip = v))}
+      />
+      <Toggle label="Show Zones" checked={w.showZones} onChange={(v) => onChange((x) => void (x.showZones = v))} />
+      {!status ? null : !status.configured ? (
+        <p className="text-xs text-soft">
+          Connect Rachio under <SettingsLink href="#settings/sprinklers">Settings › Sprinklers</SettingsLink>.
+        </p>
+      ) : controllers.length === 0 ? (
+        <p className="text-xs text-soft">{status.error || "Rachio lists no controllers yet."}</p>
+      ) : controllers.length > 1 ? (
+        <>
+          <p className="text-xs text-soft">Pick the controllers to show. With none picked, it shows them all.</p>
+          {controllers.map((c) => (
+            <Toggle
+              key={c.id}
+              label={c.name}
+              checked={w.devices.includes(c.id)}
+              onChange={(on) => onChange((x) => void (x.devices = on ? [...x.devices, c.id] : x.devices.filter((s) => s !== c.id)))}
+            />
+          ))}
+        </>
+      ) : null}
+    </>
+  );
+}
+
 function EcoFlowSettings({
   w,
   e,
@@ -2226,9 +2972,9 @@ function EcoFlowSettings({
   const extra = w.devices.filter((sn) => !devices.some((d) => d.sn === sn));
   return (
     <>
-      <Toggle label="Solar input" checked={w.showSolar} onChange={(v) => e((x) => void (x.showSolar = v))} />
-      <Toggle label="AC and DC in and out" checked={w.showFlows} onChange={(v) => e((x) => void (x.showFlows = v))} />
-      <Toggle label="Time to full or empty" checked={w.showTime} onChange={(v) => e((x) => void (x.showTime = v))} />
+      <Toggle label="Solar Input" checked={w.showSolar} onChange={(v) => e((x) => void (x.showSolar = v))} />
+      <Toggle label="AC and DC In and Out" checked={w.showFlows} onChange={(v) => e((x) => void (x.showFlows = v))} />
+      <Toggle label="Time to Full or Empty" checked={w.showTime} onChange={(v) => e((x) => void (x.showTime = v))} />
       {!status ? (
         <p className="text-sm text-soft">Checking EcoFlow…</p>
       ) : !status.connected ? (
@@ -2254,6 +3000,41 @@ function EcoFlowSettings({
             ),
           )}
           {status.error && <p className="text-sm text-bad">{status.error}</p>}
+        </>
+      )}
+    </>
+  );
+}
+
+function LaundrySettings({ w, onChange }: { w: Extract<Widget, { type: "laundry" }>; onChange: Edit<"laundry"> }) {
+  const status = useLaundry();
+  return (
+    <>
+      <Toggle
+        label="Show Machines That Are Idle or Off"
+        checked={w.showIdle}
+        hint="Off: only running, paused and done machines."
+        onChange={(v) => onChange((x) => void (x.showIdle = v))}
+      />
+      {!status ? null : !status.lg && !status.smartthings ? (
+        <p className="text-xs text-soft">
+          Connect LG ThinQ or SmartThings under <SettingsLink href="#settings/laundry">Settings › Laundry</SettingsLink>.
+        </p>
+      ) : status.machines.length === 0 ? (
+        <p className="text-xs text-soft">{status.error || "No washers or dryers found yet."}</p>
+      ) : (
+        <>
+          <p className="text-xs text-soft">Pick the machines to show. With none picked, it shows them all.</p>
+          {status.machines.map((m) => (
+            <Toggle
+              key={m.id}
+              label={m.name}
+              checked={w.appliances.includes(m.id)}
+              onChange={(on) =>
+                onChange((x) => void (x.appliances = on ? [...x.appliances, m.id] : x.appliances.filter((a) => a !== m.id)))
+              }
+            />
+          ))}
         </>
       )}
     </>

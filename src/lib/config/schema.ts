@@ -1,13 +1,24 @@
 import { z } from "zod";
 
 import { AIRTHINGS_DEFAULT_KINDS, AIRTHINGS_KINDS } from "../airthings";
+import { POOL_DEFAULT_KINDS, POOL_KINDS } from "../blueRiiot";
+import { BORDER_CROSSINGS, BORDER_DIRECTIONS } from "../border";
+import { BRIEF_SOURCES } from "../briefSources";
+import { DRIVEBC_MAX_CAMERAS, DRIVEBC_REFRESH } from "../drivebc";
 import { EARTH_OVERLAYS, EARTH_ZOOMS } from "../earth";
 import { FERRY_ROUTES } from "../ferries";
+import { GAS_FUELS, GAS_RADIUS_MAX, GAS_RADIUS_MIN, GAS_SORTS } from "../gas";
+import { DONE_MINUTES_DEFAULT } from "../laundry";
 import { MEAL_SLOTS } from "../meals";
 import { NEWS_PRESETS } from "../newsPresets";
+import { REGION_IDS } from "../regions";
+import { RIVER_DEFAULT_STATIONS, RIVER_STATION_RE } from "../rivers";
+import { DATE_RE } from "../schoolCalendar";
 import { SCREEN_SAVER_OFF } from "../screenSaver";
 import { SMART_HOME_PROVIDERS } from "../smartHome";
+import { DEFAULT_MOUNTAINS, MOUNTAIN_IDS } from "../snow";
 import { LEAGUE_IDS, MAX_TEAMS } from "../sports";
+import { TRANSIT_AGENCY_IDS } from "../transitAgencies";
 import { WINDY_OVERLAYS } from "../windy";
 import { PERIODS } from "./periods";
 
@@ -79,9 +90,17 @@ export const countdownEventSchema = z.object({
   name: z.string().min(1).max(60),
   date: isoDate,
   emoji: z.string().max(8).default(""),
-  kind: z.enum(["holiday", "birthday", "event"]),
+  // Anniversaries (Melvin, 2026-11-26: "birthdays and anniversaries with a countdown and a photo") count the years
+  // since `date`, as a birthday counts the age.
+  kind: z.enum(["holiday", "birthday", "anniversary", "event"]),
   // Yearly events (birthdays, Christmas) roll over to next year once the day has passed.
   yearly: z.boolean(),
+  // A photo uploaded for this date (Melvin, 2026-11-26): a library photo id under the reserved `countdown` source,
+  // served only through /api/display/countdown-photo/ and only while a countdown widget names it.
+  photo: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{8,40}$/)
+    .optional(),
 });
 export type CountdownEvent = z.infer<typeof countdownEventSchema>;
 
@@ -132,6 +151,23 @@ export const widgetSchema = z.discriminatedUnion("type", [
     type: z.literal("sunTimes"),
     showEmoji: z.boolean().default(true),
     showDaylight: z.boolean().default(true),
+    // Tonight's moon phase under the sun times, worked out on the device (Melvin, 2026-11-25). Off for widgets saved
+    // before it existed, on for new ones.
+    showMoon: z.boolean().default(false),
+  }),
+  // Moon phase (Melvin, 2026-11-25): a drawn disc, the phase name, how much is lit and the next full and new moons,
+  // all worked out on the device (src/lib/moon.ts). `showName` adds the full moon's traditional name (Cold Moon).
+  z.object({
+    ...base,
+    type: z.literal("moon"),
+    showNext: z.boolean().default(true),
+    showName: z.boolean().default(true),
+  }),
+  // Aurora tonight (Melvin, 2026-11-25): NOAA's Kp forecast and the chance of seeing it from home (src/server/aurora.ts).
+  z.object({
+    ...base,
+    type: z.literal("aurora"),
+    showBlocks: z.boolean().default(true),
   }),
   z.object({
     ...base,
@@ -164,6 +200,8 @@ export const widgetSchema = z.discriminatedUnion("type", [
     type: z.literal("countdown"),
     events: z.array(countdownEventSchema).max(50),
     count: z.number().int().min(1).max(12),
+    // On the day itself, the event (with its photo) takes over the tile: "Happy birthday, Sam!". On by default.
+    celebrate: z.boolean().default(true),
   }),
   z.object({ ...base, type: z.literal("agenda"), range: z.enum(["today", "upcoming"]), days: z.number().int().min(1).max(14) }),
   // One week in a grid (Melvin, 2026-11-23): same calendar feed as the schedule and month widgets.
@@ -187,16 +225,16 @@ export const widgetSchema = z.discriminatedUnion("type", [
     // The "November 2026" line above the grid (Melvin, 2026-11-19: a toggle to hide it). Shown unless switched off, so
     // month widgets saved before the toggle existed look the same.
     showTitle: z.boolean().default(true),
-    // How many weeks to show, starting with this one (Melvin, 2026-11-21: "minimum 1, max is 6"). Left out, the widget
-    // shows the whole month as it always has, so month widgets saved before this setting look the same.
-    weeks: z.number().int().min(1).max(6).optional(),
+    // How many weeks to show, starting with this one (Melvin, 2026-11-21; extended to 8 weeks 2026-11-28). Left out, the
+    // widget shows the whole month as it always has, so month widgets saved before this setting look the same.
+    weeks: z.number().int().min(1).max(8).optional(),
     // Saturday and Sunday columns (Melvin, 2026-11-21: "allow calendar to hide or show weekends"). Shown by default.
     showWeekends: z.boolean().default(true),
     // Wrap (and shrink if needed) so event titles are not ellipsis-truncated. On by default (Melvin, 2026-11-22).
     fitTitles: z.boolean().default(true),
     // When the grid has more week rows than this, size rows as if only this many fit and scroll the rest
     // (Melvin, 2026-11-22: touch scroll, default 3 weeks).
-    scrollWeeks: z.number().int().min(1).max(6).default(3),
+    scrollWeeks: z.number().int().min(1).max(8).default(3),
   }),
   z.object({ ...base, type: z.literal("garbage"), weeks: z.number().int().min(1).max(8) }),
   z.object({
@@ -204,14 +242,23 @@ export const widgetSchema = z.discriminatedUnion("type", [
     type: z.literal("photos"),
     sourceIds: z.array(id).max(20),
     intervalSeconds: z.number().int().min(5).max(3600),
-    fit: z.enum(["cover", "contain"]),
+    // "auto" (Melvin, 2026-11-26, photo frame polish) fills the frame unless that would crop a lot, then shows the
+    // whole photo over a soft copy of itself (src/lib/photoFrame.ts).
+    fit: z.enum(["cover", "contain", "auto"]),
     showCaption: z.boolean(),
+    // Two portraits side by side in a landscape frame (two landscapes stacked in a portrait one), instead of cropping.
+    pairPortraits: z.boolean().default(false),
+    // A slow zoom and drift across each photo (transform only; off under prefers-reduced-motion).
+    drift: z.boolean().default(false),
+    // Photos taken on this day in earlier years come up first, labelled "On this day".
+    memories: z.boolean().default(false),
   }),
   // Home Assistant or native Nest / ecobee / SmartThings (Phase 4, Household). `provider` defaults so older tiles stay on HA.
   z.object({
     ...base,
     type: z.literal("haEntity"),
-    // Govee lights (Melvin, 2026-11-21) join the direct providers: on/off, brightness, colour and scenes.
+    // Govee lights (Melvin, 2026-11-21) join the direct providers: on/off, brightness, colour and scenes; Philips Hue
+    // and LIFX lights (Melvin, 2026-11-25) with on/off, brightness and colour.
     provider: z.enum(SMART_HOME_PROVIDERS).default("homeAssistant"),
     entityId: z.string().max(255),
     control: haControlSchema,
@@ -237,6 +284,29 @@ export const widgetSchema = z.discriminatedUnion("type", [
       .default([...AIRTHINGS_DEFAULT_KINDS])
       .refine((r) => new Set(r).size === r.length, "Each reading once"),
   }),
+  // Blue Riiot pool monitor (Melvin, 2026-11-26: unofficial cloud API, signed in with the app's email and password under
+  // Settings › Pool). `pools` are Blue Riiot pool ids, none picked means every pool.
+  z.object({
+    ...base,
+    type: z.literal("blueRiiot"),
+    pools: z.array(z.string().trim().min(1).max(80)).max(4).default([]),
+    readings: z
+      .array(z.enum(POOL_KINDS))
+      .min(1)
+      .max(POOL_KINDS.length)
+      .default([...POOL_DEFAULT_KINDS])
+      .refine((r) => new Set(r).size === r.length, "Each reading once"),
+  }),
+  // Rachio sprinklers (Melvin, 2026-11-25: native Rachio cloud API, not Home Assistant). API key under Settings ›
+  // Sprinklers; `devices` are controller ids, none picked means every controller. `allowSkip` lets a tap on the wall
+  // skip the next watering, because anyone in the kitchen can reach the screen.
+  z.object({
+    ...base,
+    type: z.literal("rachio"),
+    devices: z.array(z.string().trim().min(1).max(64)).max(8).default([]),
+    allowSkip: z.boolean().default(true),
+    showZones: z.boolean().default(true),
+  }),
   // EcoFlow power stations (Melvin, 2026-11-21: native EcoFlow developer API, not Home Assistant). Keys under
   // Settings › EcoFlow; `devices` are serial numbers, none picked means every device on the account.
   z.object({
@@ -257,6 +327,14 @@ export const widgetSchema = z.discriminatedUnion("type", [
     showChart: z.boolean().default(true),
     showCounts: z.boolean().default(true),
     showUsage: z.boolean().default(false),
+  }),
+  // Washer and dryer (Melvin, 2026-11-25): time left and "done" from LG ThinQ and Samsung through SmartThings. Machines
+  // are found under Settings › Laundry; `appliances` empty means every machine.
+  z.object({
+    ...base,
+    type: z.literal("laundry"),
+    appliances: z.array(z.string().trim().min(1).max(130)).max(8).default([]),
+    showIdle: z.boolean().default(true),
   }),
   // Weather Underground PWS (Phase 4, Household).
   z.object({
@@ -312,7 +390,8 @@ export const widgetSchema = z.discriminatedUnion("type", [
     showDue: z.boolean(),
     allowCheck: z.boolean(),
   }),
-  // Package tracking (Phase 3, Household): UPS, FedEx, Canada Post, USPS and more; status from an optional tracker API.
+  // Package tracking (Phase 3, Household; live status Melvin, 2026-11-26): numbers typed on the widget, status, expected
+  // day and deliveries today from 17TRACK with the household's own key (src/server/packages.ts, docs/packages.md).
   z.object({
     ...base,
     type: z.literal("packages"),
@@ -320,7 +399,8 @@ export const widgetSchema = z.discriminatedUnion("type", [
       .array(
         z.object({
           id,
-          carrier: z.enum(["ups", "fedex", "canadaPost", "usps", "other"]),
+          // "other" lets 17TRACK work out the carrier from the number.
+          carrier: z.enum(["ups", "fedex", "canadaPost", "purolator", "dhl", "usps", "other"]),
           trackingNumber: z.string().trim().min(4).max(64),
           label: z.string().max(40).optional(),
         }),
@@ -328,6 +408,31 @@ export const widgetSchema = z.discriminatedUnion("type", [
       .max(12),
     count: z.number().int().min(1).max(12),
     showDelivered: z.boolean(),
+    /** Only what's out for delivery, due today, ready for pickup or delivered today. */
+    todayOnly: z.boolean().default(false),
+  }),
+  // Mountain snow report (Melvin, 2026-11-25): new snow, depth and the next days' snowfall for picked mountains, from
+  // Open-Meteo at each mountain (src/server/snow.ts, src/lib/snow.ts for the list).
+  z.object({
+    ...base,
+    type: z.literal("snow"),
+    mountains: z.array(z.enum(MOUNTAIN_IDS)).min(1).max(8).default(DEFAULT_MOUNTAINS),
+    showDepth: z.boolean().default(true),
+    showForecast: z.boolean().default(true),
+    showTemperature: z.boolean().default(false),
+  }),
+  // River levels (Melvin, 2026-11-25): Environment Canada real-time hydrometric gauges (src/server/rivers.ts), up to
+  // six stations by Water Survey number with an optional label, each with its level, trend and a day's chart.
+  z.object({
+    ...base,
+    type: z.literal("rivers"),
+    stations: z
+      .array(z.object({ id: z.string().regex(RIVER_STATION_RE), label: z.string().trim().max(60).default("") }))
+      .max(6)
+      .default(RIVER_DEFAULT_STATIONS.map((id) => ({ id, label: "" })))
+      .refine((r) => new Set(r.map((x) => x.id)).size === r.length, "Each station once"),
+    showDischarge: z.boolean().default(false),
+    showChart: z.boolean().default(true),
   }),
   // Tides (Phase 3, Household): next highs and lows at a tide station (NOAA US, Canadian IWLS for B.C.).
   z.object({
@@ -337,6 +442,8 @@ export const widgetSchema = z.discriminatedUnion("type", [
     stationName: z.string().max(80),
     count: z.number().int().min(1).max(8),
     showHeight: z.boolean(),
+    // The day's predicted water level as a curve with a "now" marker (Melvin, 2026-11-25).
+    showCurve: z.boolean().default(false),
   }),
   // TransLink departures (Melvin, 2026-11-19): the next buses from a few stops, live from TransLink's GTFS-realtime
   // feed (src/server/translink.ts). Stops are picked in the widget's settings and kept with their stop number and
@@ -345,6 +452,9 @@ export const widgetSchema = z.discriminatedUnion("type", [
   z.object({
     ...base,
     type: z.literal("transit"),
+    // Which agency's feed (regional packs, Melvin, 2026-11-26). Stops belong to one agency; TransLink is the default so
+    // a widget saved before other agencies existed still loads.
+    agency: z.enum(TRANSIT_AGENCY_IDS).default("translink"),
     stops: z
       .array(z.object({ id: z.string().min(1).max(40), code: z.string().max(20), name: z.string().max(120) }))
       .max(6)
@@ -352,6 +462,21 @@ export const widgetSchema = z.discriminatedUnion("type", [
     routes: z.array(z.string().trim().min(1).max(12)).max(30),
     count: z.number().int().min(1).max(12),
     walkMinutes: z.number().int().min(0).max(60),
+  }),
+  // DriveBC highway cameras (Melvin, 2026-11-25): still pictures from public highway cameras (Hwy 1, Port Mann,
+  // Coquihalla…), refreshed on a timer like the Camera widget (src/server/drivebc.ts). Each camera keeps its DriveBC id
+  // and name, so the wall can label it without asking DriveBC. `layout` shows them side by side or one at a time.
+  z.object({
+    ...base,
+    type: z.literal("drivebc"),
+    cameras: z
+      .array(z.object({ id: z.string().regex(/^\d{1,6}$/), name: z.string().max(120) }))
+      .max(DRIVEBC_MAX_CAMERAS)
+      .refine((c) => new Set(c.map((x) => x.id)).size === c.length, "Each camera once"),
+    refreshSeconds: z.number().int().min(DRIVEBC_REFRESH.min).max(DRIVEBC_REFRESH.max).default(DRIVEBC_REFRESH.default),
+    layout: z.enum(["grid", "cycle"]).default("grid"),
+    cycleSeconds: z.number().int().min(5).max(120).default(15),
+    showName: z.boolean().default(true),
   }),
   // A UniFi Protect camera, through Home Assistant's UniFi Protect integration (camera.* entity).
   z.object({ ...base, type: z.literal("camera"), entityId: z.string().max(255), refreshSeconds: z.number().int().min(2).max(600) }),
@@ -437,6 +562,30 @@ export const widgetSchema = z.discriminatedUnion("type", [
     count: z.number().int().min(1).max(8),
     showVessel: z.boolean(),
   }),
+  // Border wait times (Melvin, 2026-11-25): Lower Mainland crossings, into the U.S. from CBP and into Canada from CBSA
+  // (src/server/border.ts).
+  z.object({
+    ...base,
+    type: z.literal("borderWait"),
+    crossings: z
+      .array(z.enum(BORDER_CROSSINGS))
+      .min(1)
+      .max(BORDER_CROSSINGS.length)
+      .refine((c) => new Set(c).size === c.length, "Each crossing once"),
+    directions: z.enum(BORDER_DIRECTIONS),
+    showNexus: z.boolean(),
+  }),
+  // Local gas prices (Melvin, 2026-11-26): the cheapest (or nearest) stations around home for one fuel, from Google's
+  // Places API (src/server/gas.ts).
+  z.object({
+    ...base,
+    type: z.literal("gasPrices"),
+    fuel: z.enum(GAS_FUELS),
+    radiusKm: z.number().int().min(GAS_RADIUS_MIN).max(GAS_RADIUS_MAX),
+    count: z.number().int().min(1).max(8),
+    sort: z.enum(GAS_SORTS),
+    showAddress: z.boolean(),
+  }),
   // Sports scores (Melvin, 2026-11-21): live scores, the last result and the next game of the teams followed under
   // Settings › Sports (none picked means all of them).
   z.object({
@@ -483,6 +632,8 @@ export const widgetSchema = z.discriminatedUnion("type", [
     // Off by default: anyone at the kitchen screen can add when it is on (Melvin, 2026-11-23).
     allowAdd: z.boolean().default(false),
     showDone: z.boolean(),
+    // Aisle headings (Melvin, 2026-11-26). Off for widgets saved before categories, on for new ones.
+    groupByCategory: z.boolean().default(false),
   }),
   // Who's home (Melvin, 2026-11-22): Home Assistant person / device_tracker / presence entities, read-only.
   z.object({
@@ -499,6 +650,15 @@ export const widgetSchema = z.discriminatedUnion("type", [
     type: z.literal("school"),
     // School name fragments to match in a closure notice (empty = any district-wide alert).
     schools: z.array(z.string().trim().min(1).max(80)).max(12),
+  }),
+  // School days (Melvin, 2026-11-26): school today or not, Pro-D days, breaks and summer from config.school, the next
+  // days off and the weekly hot-lunch line. Separate from the snow-day status above, which reads the district page.
+  z.object({
+    ...base,
+    type: z.literal("schoolDays"),
+    // Days off listed under today's line (0 hides the list).
+    count: z.number().int().min(0).max(6).default(3),
+    showLunch: z.boolean().default(true),
   }),
   // Kitchen whiteboard (Melvin, 2026-11-22): finger draw with a few colours and an eraser; one shared doodle on
   // every display (src/server/whiteboard.ts). Wider tiles show more colours. Hold Clear to wipe.
@@ -588,6 +748,26 @@ export const widgetSchema = z.discriminatedUnion("type", [
     type: z.literal("affirmation"),
     category: z.enum(["general", "kids", "calm", "courage"]).default("general"),
     custom: z.array(z.string().trim().min(1).max(160)).max(24).default([]),
+  }),
+  // On this day (Melvin, 2026-11-25): Wikipedia's featured history for today, filtered for the kitchen by default.
+  z.object({
+    ...base,
+    type: z.literal("onThisDay"),
+    kind: z.enum(["events", "births"]).default("events"),
+    count: z.number().int().min(1).max(5).default(1),
+    familyFriendly: z.boolean().default(true),
+  }),
+  // Morning brief (Melvin, 2026-11-26): the day in one sentence from feeds the household already has (src/lib/brief.ts).
+  // From 7 PM it reads tomorrow unless `eveningTomorrow` is off.
+  z.object({
+    ...base,
+    type: z.literal("brief"),
+    layout: z.enum(["sentence", "list"]).default("sentence"),
+    sources: z
+      .array(z.enum(BRIEF_SOURCES))
+      .max(BRIEF_SOURCES.length)
+      .default([...BRIEF_SOURCES]),
+    eveningTomorrow: z.boolean().default(true),
   }),
   // Playful horoscope (Melvin, 2026-11-23): curated kitchen blurbs by sign, not a live astrology feed.
   z.object({
@@ -700,7 +880,8 @@ export const photoSourceSchema = z.discriminatedUnion("kind", [
   z.object({ id, kind: z.literal("amazonPeople"), name: z.string().max(60), personIds: z.array(z.string().max(128)).max(20) }),
   z.object({ id, kind: z.literal("urls"), name: z.string().max(60), urls: z.array(z.url()).max(500) }),
   // Photos kept by Everydaypane itself: uploaded from the admin panel or picked in Google Photos (src/server/library.ts).
-  z.object({ id, kind: z.literal("library"), name: z.string().max(60) }),
+  // `familyUploads` (Melvin, 2026-11-26): the family can add photos to this album from /family/ and the kitchen edit link.
+  z.object({ id, kind: z.literal("library"), name: z.string().max(60), familyUploads: z.boolean().default(false) }),
   // Phase 3 photo sources (src/server/photos/).
   z.object({ id, kind: z.literal("bingPotd"), name: z.string().max(60) }),
   z.object({
@@ -754,9 +935,15 @@ export type CommuteDestination = z.infer<typeof commuteDestinationSchema>;
 export const screenSaverSchema = z.object({
   idle: z.boolean(),
   minutes: z.number().int().min(1).max(240),
-  shows: z.enum(["photos", "dark"]),
+  // "view" (Melvin, 2026-11-26): the idle screen is an ordinary view built in the Views editor, a photo frame for
+  // example; a tap goes back to whatever the display should be showing now. Household only (planGates).
+  shows: z.enum(["photos", "dark", "view"]),
+  viewId: id.optional(),
   // The albums the photo saver shows (none picked means all of them).
   photoSourceIds: z.array(id).max(20),
+  // Time between photos on the photo saver (Melvin, 2026-11-26: "a bit too fast" at the old fixed 30 s). Documents
+  // saved before it get the slower one-minute default.
+  photoSeconds: z.number().int().min(5).max(3600).default(60),
   showClock: z.boolean(),
   night: z.boolean(),
   nightStart: hhmm,
@@ -827,8 +1014,14 @@ export const configSchema = z
       longitude: z.number().min(-180).max(180),
       timeZone,
     }),
+    // Regional pack (Melvin, 2026-11-26): which local sources apply (src/lib/regions.ts). "auto" works it out from
+    // `location`; a household right on a border picks one by hand.
+    region: z.enum(["auto", ...REGION_IDS]).default("auto"),
     units: z.enum(["metric", "imperial"]),
     hour12: z.boolean(),
+    // Calendar event titles in title case on the wall (Melvin, 2026-11-26), on by default. Applied to the calendar feed
+    // on the server (src/server/calendars.ts, src/lib/titleCase.ts); the calendars themselves never change.
+    calendarTitleCase: z.boolean().default(true),
     // Forecast source for the weather / sun widgets (Melvin, 2026-11-23). Open-Meteo stays the default; Environment
     // Canada uses the official city-page feed near home (no key). Air quality stays on Open-Meteo either way.
     weather: z
@@ -864,6 +1057,33 @@ export const configSchema = z
       evacuationKm: z.number().int().min(0).max(100).default(10),
       // Email ADMIN_EMAILS and FAMILY_EMAILS when a new strip-worthy alert arrives (Melvin, 2026-11-22). Off by default.
       notifyEmail: z.boolean().default(false),
+      // Smart notices (Melvin, 2026-11-26): rules across two integrations, each its own switch (src/lib/alertRules.ts).
+      // The ones that would fire often start off. Defaults so older documents still load.
+      rules: z
+        .object({
+          sprinklerFrost: z.boolean().default(true),
+          sprinklerRain: z.boolean().default(false),
+          outageBattery: z.boolean().default(true),
+          smokyAir: z.boolean().default(true),
+          smokyAqhi: z.number().int().min(4).max(10).default(7),
+          poolFreeze: z.boolean().default(false),
+          laundryWaiting: z.boolean().default(false),
+          laundryWaitMinutes: z.number().int().min(15).max(240).default(60),
+          garbageEve: z.boolean().default(false),
+          garbageHour: z.number().int().min(12).max(22).default(18),
+        })
+        .default({
+          sprinklerFrost: true,
+          sprinklerRain: false,
+          outageBattery: true,
+          smokyAir: true,
+          smokyAqhi: 7,
+          poolFreeze: false,
+          laundryWaiting: false,
+          laundryWaitMinutes: 60,
+          garbageEve: false,
+          garbageHour: 18,
+        }),
     }),
     // School status (Melvin, 2026-11-22): which district site to read for snow-day / closure banners.
     school: z
@@ -871,8 +1091,39 @@ export const configSchema = z
         districtName: z.string().trim().max(80).default("Langley School District"),
         // Public https page that shows a closure banner when schools are closed or delayed.
         statusUrl: z.string().trim().max(300).default("https://www.sd35.bc.ca/"),
+        // School days (Melvin, 2026-11-26): the school year and its days off for the School days widget, filled from a
+        // preset (src/lib/schoolCalendar.ts) or by hand, plus calendar links whose Pro-D and break events count too.
+        calendarName: z.string().trim().max(60).default(""),
+        firstDay: z.union([z.literal(""), z.string().regex(DATE_RE)]).default(""),
+        lastDay: z.union([z.literal(""), z.string().regex(DATE_RE)]).default(""),
+        daysOff: z
+          .array(
+            z
+              .object({
+                start: z.string().regex(DATE_RE),
+                end: z.string().regex(DATE_RE),
+                name: z.string().trim().min(1).max(60),
+                kind: z.enum(["off", "early"]).default("off"),
+              })
+              .refine((d) => d.end >= d.start, "A day off ends on or after it starts"),
+          )
+          .max(80)
+          .default([]),
+        // Calendar links (integrations.icals ids) whose all-day "Pro-D", "No school" or "break" events are days off.
+        icalIds: z.array(z.string().max(40)).max(6).default([]),
+        // Weekly hot-lunch line for Monday to Friday ("Pizza day"), shown on school days only. Empty for none.
+        lunches: z.array(z.string().trim().max(60)).length(5).default(["", "", "", "", ""]),
       })
-      .default({ districtName: "Langley School District", statusUrl: "https://www.sd35.bc.ca/" }),
+      .default({
+        districtName: "Langley School District",
+        statusUrl: "https://www.sd35.bc.ca/",
+        calendarName: "",
+        firstDay: "",
+        lastDay: "",
+        daysOff: [],
+        icalIds: [],
+        lunches: ["", "", "", "", ""],
+      }),
     // Defaults to none, so a document saved before the chore chart existed still loads.
     chores: z
       .object({
@@ -890,6 +1141,9 @@ export const configSchema = z
     // sensors), the display shows only photos or goes dark; during the night window it goes dark, and a touch or
     // motion wakes it for `minutes`. Separate from the schedule's dimming, which still applies while it is awake.
     // Off by default, so a document saved before it existed still loads and behaves the same.
+    // Message pop-ups (Melvin, 2026-11-26): new message board notes show in the bottom-right corner of every display,
+    // in the colour their sender picked, until someone taps Dismiss (src/display/popups.ts). Household, off by default.
+    messagePopups: z.object({ enabled: z.boolean() }).default({ enabled: false }),
     screenSaver: screenSaverSchema.default(() => ({ ...SCREEN_SAVER_OFF, photoSourceIds: [], motionEntityIds: [] })),
     // Each period starts at a fixed time, sunrise or sunset, and runs until the next one starts. The overnight
     // period's key is still `night` (Melvin, 2026-11-22: renamed in the admin only).
@@ -966,6 +1220,20 @@ export const configSchema = z
               co2Ppm: z.number().int().min(800).max(5000).default(1500),
             })
             .default({ alertRadon: false, alertCo2: false, co2Ppm: 1500 }),
+          // Laundry (2026-11-25): LG's country picks its API region; the LG token is in secrets. A finished load is
+          // "done" for doneMinutes, and can put a blue notice on the alert strip.
+          laundry: z
+            .object({
+              country: z
+                .string()
+                .regex(/^[A-Z]{2}$/)
+                .default("CA"),
+              alertDone: z.boolean().default(true),
+              doneMinutes: z.number().int().min(15).max(720).default(DONE_MINUTES_DEFAULT),
+            })
+            .default({ country: "CA", alertDone: true, doneMinutes: DONE_MINUTES_DEFAULT }),
+          // Blue Riiot (2026-11-26): readings far outside the ideal range on the strip, off by default; sign-in in secrets.
+          blueRiiot: z.object({ alerts: z.boolean().default(false) }).default({ alerts: false }),
           weatherUnderground: z.object({ stationId: z.string().max(24).default("") }),
           menus: z.object({
             slug: z.string().trim().max(80).default(""),
@@ -975,6 +1243,8 @@ export const configSchema = z
         .default({
           tempest: {},
           airthings: { alertRadon: false, alertCo2: false, co2Ppm: 1500 },
+          laundry: { country: "CA", alertDone: true, doneMinutes: DONE_MINUTES_DEFAULT },
+          blueRiiot: { alerts: false },
           weatherUnderground: { stationId: "" },
           menus: { slug: "", schoolName: "" },
         }),
@@ -1010,6 +1280,9 @@ export const configSchema = z
       if (!viewIds.has(config.schedule[p].viewId))
         ctx.addIssue({ code: "custom", message: "Unknown view", path: ["schedule", p, "viewId"] });
     }
+    const saver = config.screenSaver;
+    if (saver.idle && saver.shows === "view" && (!saver.viewId || !viewIds.has(saver.viewId)))
+      ctx.addIssue({ code: "custom", message: "Pick the view to show when idle", path: ["screenSaver", "viewId"] });
     config.views.forEach((view, vi) => {
       if (view.themeId !== null && !themeIds.has(view.themeId))
         ctx.addIssue({ code: "custom", message: "Unknown theme", path: ["views", vi, "themeId"] });

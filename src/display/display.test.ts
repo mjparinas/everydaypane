@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Widget } from "@/lib/config/schema";
@@ -220,6 +222,36 @@ describe("widgets", () => {
     expect(rows).toEqual(["🎂Sam turns 11Tomorrow", "🎄Christmas38 days"]);
     stop();
   });
+
+  it("leads with a birthday or anniversary on the day, with its photo", () => {
+    vi.useFakeTimers({ now: new Date("2026-11-17T20:00:00Z") });
+    const el = document.createElement("div");
+    const w = {
+      ...newWidget("countdown", "cd", { x: 0, y: 0 }),
+      count: 3,
+      events: [
+        { id: "a", name: "Mom & Dad", date: "2011-11-17", emoji: "", kind: "anniversary" as const, yearly: true, photo: "photo12345" },
+        { id: "b", name: "Christmas", date: "2026-12-25", emoji: "🎄", kind: "holiday" as const, yearly: true },
+        { id: "c", name: "Sam", date: "2015-12-02", emoji: "", kind: "birthday" as const, yearly: true, photo: "photo67890" },
+      ],
+    };
+    const stop = countdown(el, w, ctx);
+    expect(el.querySelector(".cd-hero-title")?.textContent).toBe("Happy anniversary, Mom & Dad!");
+    expect(el.querySelector(".cd-hero-sub")?.textContent).toBe("15 years today");
+    expect(el.querySelector<HTMLImageElement>(".cd-hero-img")?.getAttribute("src")).toContain("countdown-photo");
+    expect(el.querySelector<HTMLImageElement>(".cd-hero-img")?.getAttribute("src")).toContain("i=photo12345");
+    // The rest are ordinary rows, Sam with a small round photo; none is styled as the lead row under a celebration.
+    expect([...el.querySelectorAll(".cd-row")].map((r) => r.textContent)).toEqual(["Sam turns 1115 days", "🎄Christmas38 days"]);
+    expect(el.querySelector(".cd-row .cd-photo")).not.toBeNull();
+    expect(el.querySelector(".cd-first")).toBeNull();
+    stop();
+
+    const plain = document.createElement("div");
+    const stop2 = countdown(plain, { ...w, celebrate: false }, ctx);
+    expect(plain.querySelector(".cd-hero")).toBeNull();
+    expect(plain.querySelector(".cd-first")?.textContent).toBe("Mom & Dad 15 yearsToday!");
+    stop2();
+  });
 });
 
 describe("meals", () => {
@@ -248,15 +280,15 @@ describe("meals", () => {
 
   it("shows today's meals with the next one highlighted", async () => {
     const { el, stop } = await mount("2026-11-17T20:00:00Z"); // lunchtime in Langley
-    expect(el.querySelector(".w-label")?.textContent).toBe("Today's meals");
+    expect(el.querySelector(".w-label")?.textContent).toBe("Today's Meals");
     expect(rows(el)).toEqual(["🥣 BreakfastOatmeal", "> 🥪 LunchLeftover soup", "🍽️ DinnerTacos"]);
     stop();
   });
 
   it("moves to tomorrow in the evening, and says when a meal isn't planned", async () => {
     const { el, stop } = await mount("2026-11-18T04:30:00Z"); // 8:30 PM or later on the 17th
-    expect(el.querySelector(".w-label")?.textContent).toBe("Tomorrow's meals");
-    expect(rows(el)).toEqual(["> 🥣 BreakfastPancakes", "🥪 LunchNot planned", "🍽️ DinnerNot planned"]);
+    expect(el.querySelector(".w-label")?.textContent).toBe("Tomorrow's Meals");
+    expect(rows(el)).toEqual(["> 🥣 BreakfastPancakes", "🥪 LunchNot Planned", "🍽️ DinnerNot Planned"]);
     stop();
   });
 
@@ -362,7 +394,7 @@ describe("music widget", () => {
   it("says when nothing is playing", () => {
     expect(nowPlaying(player)).toEqual({ title: "Here Comes the Sun", detail: "The Beatles · Abbey Road" });
     expect(nowPlaying({ ...player, state: "idle", media: { features: 0, source: "TV" } })).toEqual({
-      title: "Nothing playing",
+      title: "Nothing Playing",
       detail: "TV",
     });
     expect(nowPlaying({ ...player, state: "unavailable" }).title).toBe("Unavailable");
@@ -442,7 +474,7 @@ describe("music widget with Spotify or Sonos signed in directly", () => {
     await vi.waitFor(() => expect(el.querySelector(".mp-title")?.textContent).toBe("Song"));
     expect(gets[0]).toBe("/api/display/music/");
     expect(el.querySelector<HTMLImageElement>(".mp-art")?.getAttribute("src")).toBe("/api/display/art/?p=spotify&k=0123456789abcdef");
-    expect(el.querySelector(".mp-sources")?.getAttribute("aria-label")).toBe("Play on");
+    expect(el.querySelector(".mp-sources")?.getAttribute("aria-label")).toBe("Play On");
     el.querySelector<HTMLButtonElement>("[aria-label=Next]")?.click();
     await vi.waitFor(() => expect(el.querySelector(".ha-msg")?.textContent).toBe("Controlling Spotify needs Premium"));
     expect(posts).toEqual([{ player: "spotify", action: "next" }]);
@@ -578,13 +610,18 @@ describe("month calendar", () => {
     expect((await month({ weeks: 1, weekStartsOn: 1 })).days).toEqual(["16", "17", "18", "19", "20", "21", "22"]);
   });
 
-  it("runs six weeks into the next month and names both months", async () => {
-    const m = await month({ weeks: 6 });
-    expect(m.days).toHaveLength(42);
-    expect(m.rows).toMatch(/^repeat\(6,/);
+  it("runs up to eight weeks into upcoming months and titles the top row's month", async () => {
+    const m = await month({ weeks: 8 });
+    expect(m.days).toHaveLength(56);
+    expect(m.rows).toMatch(/^repeat\(8,/);
     expect(m.scroll).toBe(true);
     expect(m.days.slice(16, 18)).toEqual(["Dec 1", "2"]);
-    expect(m.title).toBe("November – December 2026");
+    expect(m.days.slice(47, 49)).toEqual(["Jan 1", "2"]);
+    expect(m.title).toBe("November 2026");
+
+    const full = await month({ weeks: 8, scrollWeeks: 8 });
+    expect(full.scroll).toBe(false);
+    expect(full.title).toBe("November 2026");
   });
 
   it("fills the tile without scrolling when there are at most scrollWeeks rows", async () => {
@@ -983,7 +1020,7 @@ describe("TransLink departures", () => {
     expect(minutesLabel(NOW + 75 * 60, NOW, "4:21")).toBe("4:21");
     expect(delayLabel(dep("502", 5, 180))).toEqual({ text: "3 min late", cls: "tl-late" });
     expect(delayLabel(dep("502", 5, -120))).toEqual({ text: "2 min early", cls: "tl-early" });
-    expect(delayLabel(dep("502", 5, 20))).toEqual({ text: "On time", cls: "tl-ontime" });
+    expect(delayLabel(dep("502", 5, 20))).toEqual({ text: "On Time", cls: "tl-ontime" });
     expect(delayLabel(dep("502", 5, null, false))).toEqual({ text: "Scheduled", cls: "" });
   });
 
@@ -1008,7 +1045,7 @@ describe("TransLink departures", () => {
     expect(gets[0]).toBe("/api/display/transit/");
     expect(el.querySelector(".tl-name")?.textContent).toBe("Fraser Hwy @ 200 St #55210");
     const rows = [...el.querySelectorAll(".tl-row")].map((r) => r.textContent);
-    expect(rows).toEqual(["502Langley Centre4:10 a.m. · 3 min late4 min", "503Aldergrove4:18 a.m. · Scheduled12 min"]);
+    expect(rows).toEqual(["502Langley Centre4:10 AM · 3 min late4 min", "503Aldergrove4:18 AM · Scheduled12 min"]);
     expect(el.textContent).toContain("TransLink");
     stop();
     vi.unstubAllGlobals();
@@ -1184,7 +1221,7 @@ describe("wildfires", () => {
   };
 
   it("writes sizes for the wall and can leave out fires under control", () => {
-    expect(hectares(0.01)).toBe("Spot fire");
+    expect(hectares(0.01)).toBe("Spot Fire");
     expect(hectares(2)).toBe("2 ha");
     expect(hectares(2.5)).toBe("2.5 ha");
     expect(hectares(2400)).toBe("2,400 ha");
@@ -1207,8 +1244,8 @@ describe("wildfires", () => {
     expect(el.querySelectorAll(".wf-perimeter")).toHaveLength(1);
     expect(el.querySelectorAll(".wf-evac.wf-order")).toHaveLength(1);
     expect([...el.querySelectorAll(".wf-row")].map((r) => r.textContent)).toEqual([
-      "Stave Lake31 km · Spot fire · Under control",
-      "Chilliwack Lake88 km · 120 ha · Out of control",
+      "Stave Lake31 km · Spot Fire · Under Control",
+      "Chilliwack Lake88 km · 120 ha · Out of Control",
     ]);
     document.documentElement.dataset.mode = "night";
     await vi.advanceTimersByTimeAsync(60_000);
@@ -1275,5 +1312,26 @@ describe("windy", () => {
     await vi.advanceTimersByTimeAsync(20);
     expect(el.querySelector(".wy-live iframe")).not.toBeNull();
     stop();
+  });
+});
+
+describe("brand mark", () => {
+  it("stays in the top-left at the highest layer without taking touches", () => {
+    const css = readFileSync(resolve(process.cwd(), "src/display/display.css"), "utf8");
+    const block = css.match(/\.brand-mark\s*\{([^}]+)\}/)?.[1];
+    expect(block).toBeTruthy();
+    expect(block).toMatch(/position:\s*fixed\s*;/);
+    expect(block).toMatch(/top:/);
+    expect(block).toMatch(/left:/);
+    expect(block).toMatch(/pointer-events:\s*none\s*;/);
+    const markZ = Number(block?.match(/z-index:\s*(-?\d+)\s*;/)?.[1]);
+    expect(Number.isFinite(markZ)).toBe(true);
+    const otherZ = [...css.replace(/\.brand-mark\s*\{[^}]+\}/, "").matchAll(/z-index:\s*(-?\d+)\s*;/g)].map((m) => Number(m[1]));
+    expect(otherZ.length).toBeGreaterThan(0);
+    expect(markZ).toBeGreaterThanOrEqual(Math.max(...otherZ));
+
+    const main = readFileSync(resolve(process.cwd(), "src/display/main.ts"), "utf8");
+    expect(main).toMatch(/const on = !PREVIEW &&/);
+    expect(main).toContain('"Free"');
   });
 });

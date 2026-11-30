@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+import { PhotoGridSkeleton } from "@/components/Skeleton";
 import type { DashboardConfig } from "@/lib/config/schema";
+import { isPicture, prepareUpload } from "@/lib/photoUpload";
 
 import { useAdmin } from "./store";
 
@@ -20,9 +22,9 @@ interface Item {
 
 const MAX_SIDE = 2048;
 
-async function shrink(file: File): Promise<{ blob: Blob; w: number; h: number }> {
+export async function shrink(file: File, maxSide = MAX_SIDE): Promise<{ blob: Blob; w: number; h: number }> {
   const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
-  const k = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+  const k = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
   const w = Math.max(1, Math.round(bitmap.width * k));
   const h = Math.max(1, Math.round(bitmap.height * k));
   const canvas = document.createElement("canvas");
@@ -77,15 +79,20 @@ export function LibraryAlbum({ sourceId }: { sourceId: string }) {
   async function upload(files: FileList | null) {
     if (!files?.length) return;
     setError("");
-    const list = [...files].filter((f) => f.type.startsWith("image/") || /\.(heic|heif|jpe?g|png|webp)$/i.test(f.name));
+    const list = [...files].filter(isPicture);
     let failed = 0;
     for (const [i, file] of list.entries()) {
       setBusy(`Uploading ${i + 1} of ${list.length}…`);
       try {
-        const { blob, w, h } = await shrink(file);
+        const { blob, w, h, taken } = await prepareUpload(file);
         const r = await fetch(`/api/household/library/?source=${encodeURIComponent(sourceId)}`, {
           method: "POST",
-          headers: { "Content-Type": "image/jpeg", "x-photo-width": String(w), "x-photo-height": String(h) },
+          headers: {
+            "Content-Type": "image/jpeg",
+            "x-photo-width": String(w),
+            "x-photo-height": String(h),
+            ...(taken ? { "x-photo-taken": taken } : {}),
+          },
           body: blob,
         });
         if (!r.ok) failed++;
@@ -163,7 +170,7 @@ export function LibraryAlbum({ sourceId }: { sourceId: string }) {
   if (!storage) return <p className="text-sm text-bad">Photo storage isn&rsquo;t set up yet.</p>;
   return (
     <div className="grid gap-2">
-      <p className="text-sm text-soft">{items === null ? "Loading…" : `${items.length} photos`}</p>
+      {items === null ? <PhotoGridSkeleton /> : <p className="text-sm text-soft">{`${items.length} photos`}</p>}
       {items && items.length > 0 && (
         <div className="grid max-h-72 grid-cols-4 gap-1 overflow-y-auto sm:grid-cols-6">
           {items.slice(0, 300).map((p) => (
@@ -189,7 +196,7 @@ export function LibraryAlbum({ sourceId }: { sourceId: string }) {
       )}
       <div className="flex flex-wrap gap-2">
         <label className={`btn-primary cursor-pointer ${busy ? "pointer-events-none opacity-50" : ""}`}>
-          Upload photos
+          Upload Photos
           <input
             type="file"
             accept="image/*"

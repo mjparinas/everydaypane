@@ -7,7 +7,7 @@ import { h } from "./dom";
 import { fmt } from "./format";
 import { everyMinute } from "./ticker";
 import { HA_EVERY } from "./widgets/ha";
-import { photos } from "./widgets/photos";
+import { createPhotoRotation, photos } from "./widgets/photos";
 
 // The screen saver (Melvin, 2026-11-21): after some minutes with nobody using the screen it shows only photos or goes
 // dark, and during the night window it goes dark. A touch, a key, a Home Assistant motion sensor, a doorbell ring or a
@@ -24,7 +24,18 @@ export interface Saver {
   readonly mode: SaverMode;
 }
 
-export function screenSaver(app: HTMLElement, getPayload: () => DisplayPayload | null, now = () => Date.now()): Saver {
+/**
+ * Draws a view into the saver (the idle view, Melvin 2026-11-26) and returns how to take it down, or null when the
+ * view is gone. main.ts supplies it, because it owns the widget mounting and the theme.
+ */
+export type MountIdleView = (into: HTMLElement, viewId: string) => (() => void) | null;
+
+export function screenSaver(
+  app: HTMLElement,
+  getPayload: () => DisplayPayload | null,
+  now = () => Date.now(),
+  mountIdleView?: MountIdleView,
+): Saver {
   const el = h("div", { class: "saver", "aria-hidden": "true" });
   app.append(el);
   const loadedAt = now();
@@ -32,22 +43,40 @@ export function screenSaver(app: HTMLElement, getPayload: () => DisplayPayload |
   let mode: SaverMode = "off";
   let stopShow: (() => void) | null = null;
   let motion: { key: string; stop: () => void } | null = null;
+  let rotation = createPhotoRotation();
+  let photoSources = "";
 
   const draw = (next: SaverMode) => {
     if (next === mode) return;
-    stopShow?.();
+    // The mode changes before the old show is taken down, so the idle view's cleanup (which puts the dashboard's
+    // theme back) already sees the saver as off.
+    const stop = stopShow;
     stopShow = null;
-    el.replaceChildren();
     mode = next;
+    stop?.();
+    el.replaceChildren();
     el.className = next === "off" ? "saver" : `saver show saver-${next}`;
     document.documentElement.classList.toggle("saving", next !== "off");
-    if (next === "photos") stopShow = drawPhotos();
+    if (next === "view") {
+      const id = getPayload()?.screenSaver.viewId;
+      stopShow = (id && mountIdleView?.(el, id)) || null;
+      // The idle view was deleted after this page loaded its settings: photos, as before the idle view existed.
+      if (!stopShow) {
+        el.className = "saver show saver-photos";
+        stopShow = drawPhotos();
+      }
+    } else if (next === "photos") stopShow = drawPhotos();
   };
 
   const drawPhotos = () => {
     const p = getPayload();
     if (!p) return null;
     const s = p.screenSaver;
+    const sources = s.photoSourceIds.join("\n");
+    if (sources !== photoSources) {
+      photoSources = sources;
+      rotation = createPhotoRotation();
+    }
     // The photos widget, filling the screen: it already shuffles, cross-fades and asks for photos at screen width.
     const stops = [
       photos(
@@ -61,15 +90,19 @@ export function screenSaver(app: HTMLElement, getPayload: () => DisplayPayload |
           h: 1,
           showBackground: false,
           sourceIds: s.photoSourceIds,
-          intervalSeconds: 30,
-          fit: "cover",
-          showCaption: false,
+          intervalSeconds: s.photoSeconds,
+          fit: "auto",
+          showCaption: true,
+          pairPortraits: true,
+          drift: true,
+          memories: true,
         },
         {
           payload: p,
           timeZone: p.location.timeZone,
           hour12: p.hour12,
         },
+        rotation,
       ),
     ];
     if (s.showClock) {

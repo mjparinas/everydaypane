@@ -1,13 +1,13 @@
 import type { HaControl } from "@/lib/config/schema";
 import type { HaData, HaEntity } from "@/lib/display/types";
-import { nativeProviderFromEntity } from "@/lib/smartHome";
+import { LIGHT_PROVIDERS, nativeProviderFromEntity } from "@/lib/smartHome";
 
 import { refresh, send, subscribe } from "../api";
 import { fill, h } from "../dom";
 import { HA_EVERY } from "./ha";
 import type { Mount } from "./types";
 
-// Smart device tiles (Home Assistant, Nest, ecobee, SmartThings, Govee). Every tap goes to our server, which only passes
+// Smart device tiles (Home Assistant, Nest, ecobee, SmartThings, Govee, Philips Hue, LIFX). Every tap goes to our server, which only passes
 // on a fixed set of actions for entities a widget shows (src/server/homeassistant.ts); unlocking is never offered.
 // States come from one shared five-second feed, so ten tiles still make one request. Loaded on its own
 // (src/display/widgets/lazy.ts, 2026-11-25) so screens without a tile don't carry it.
@@ -22,7 +22,7 @@ type Kind = Exclude<HaControl, "auto">;
 export function controlFor(entityId: string, control: HaControl): Kind {
   if (control !== "auto") return control;
   const native = nativeProviderFromEntity(entityId);
-  if (native === "govee") return "light";
+  if (native && LIGHT_PROVIDERS.includes(native)) return "light";
   if (native) {
     if (entityId.startsWith("smartthings.") && entityId.includes("lock")) return "lock";
     return "climate";
@@ -61,7 +61,7 @@ const dead = (e: HaEntity) => e.state === "unavailable" || e.state === "unknown"
 
 /** Colours a tap can set on a colour light: warm white first, then a few bright ones. */
 export const LIGHT_COLOURS: readonly [string, string][] = [
-  ["#ffd9a8", "Warm white"],
+  ["#ffd9a8", "Warm White"],
   ["#ffffff", "White"],
   ["#ff3b30", "Red"],
   ["#ff9500", "Orange"],
@@ -143,6 +143,12 @@ export const haEntity: Mount<"haEntity"> = (el, w) => {
     const name = h("div", { class: "w-label" }, w.title || e.name);
     const note = message ? h("div", { class: "ha-msg" }, message) : null;
     root.classList.toggle("on", isOn(e));
+    // The whole cell lights up when a switch or light is on, in the light's own colour when it has one, so on and off
+    // read from across the room (design review, 2026-11-26).
+    const lit = (kind === "toggle" || kind === "light") && isOn(e);
+    el.classList.toggle("ha-lit", lit);
+    // A light with no colour of its own glows lamp-warm; a switch uses the theme accent.
+    el.style.setProperty("--ha-tint", !lit ? "" : e.color || (kind === "light" ? "#fab005" : ""));
     root.classList.toggle("dead", dead(e));
 
     if (kind === "sensor") return fill(root, name, h("div", { class: "ha-value" }, stateText(e)));
@@ -178,7 +184,7 @@ export const haEntity: Mount<"haEntity"> = (el, w) => {
         range.addEventListener("change", () => void act("brightness", Number(range.value)));
         parts.push(range);
       }
-      // Govee colour lights: a row of colours and the light's scenes, only while it is on.
+      // Colour lights (Govee, Hue, LIFX): a row of colours and the light's scenes, only while it is on.
       if (kind === "light" && e.state === "on" && e.color !== undefined) parts.push(swatches(e.color, (rgb) => void act("color", rgb)));
       if (kind === "light" && e.state === "on" && e.scenes?.length)
         parts.push(scenePicker(e.scenes, (name) => void act("scene", undefined, name)));
@@ -247,10 +253,10 @@ export const haEntity: Mount<"haEntity"> = (el, w) => {
         {
           type: "button",
           class: "ha-btn ha-lock",
-          "aria-label": "Hold to lock",
+          "aria-label": "Hold to Lock",
           draggable: "false",
         },
-        "Hold to lock",
+        "Hold to Lock",
       );
       let lockHeldAt: number | null = null;
       const stopLockHold = () => {
@@ -312,6 +318,8 @@ export const haEntity: Mount<"haEntity"> = (el, w) => {
   });
   return () => {
     stop();
+    el.classList.remove("ha-lit");
+    el.style.removeProperty("--ha-tint");
     window.clearTimeout(sendTimer);
     window.clearTimeout(messageTimer);
     // A temperature still waiting out the 900 ms pause would be lost when the tile unmounts.

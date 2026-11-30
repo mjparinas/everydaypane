@@ -11,6 +11,28 @@ describe("config schema", () => {
     expect(r.success ? [] : r.error.issues).toEqual([]);
   });
 
+  it("accepts an idle view that exists and refuses one that doesn't", () => {
+    const c = defaultConfig();
+    const viewId = c.views[0]!.id;
+    c.screenSaver = { ...c.screenSaver, idle: true, shows: "view", viewId };
+    expect(configSchema.safeParse(c).success).toBe(true);
+    c.screenSaver.viewId = "gone";
+    const r = configSchema.safeParse(c);
+    expect(r.success).toBe(false);
+    expect(r.error?.issues[0]?.path).toEqual(["screenSaver", "viewId"]);
+    // Switched off, a stale choice doesn't block a save.
+    c.screenSaver.idle = false;
+    expect(configSchema.safeParse(c).success).toBe(true);
+  });
+
+  it("gives a screen saver saved before the photo delay the slower one-minute default", () => {
+    const c = defaultConfig() as unknown as { screenSaver: Record<string, unknown> };
+    delete c.screenSaver.photoSeconds;
+    const r = configSchema.parse(c);
+    expect(r.screenSaver.photoSeconds).toBe(60);
+    expect(configSchema.safeParse({ ...r, screenSaver: { ...r.screenSaver, photoSeconds: 4 } }).success).toBe(false);
+  });
+
   it("loads a dashboard saved before Google Tasks existed", () => {
     const c = defaultConfig() as unknown as { integrations: Record<string, unknown> };
     delete c.integrations.tasks;

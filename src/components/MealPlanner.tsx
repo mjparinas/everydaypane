@@ -19,6 +19,8 @@ import {
   type MealSlot,
 } from "@/lib/meals";
 
+import { MealPlannerSkeleton } from "./Skeleton";
+
 // The meal planner (Melvin, 2026-11-17), for phones: a week of days, each with breakfast, lunch and dinner. A meal
 // saves as soon as you leave its box (no Save button), and displays show it within a minute. Meals planned lately are
 // offered as suggestions. Recurring cadences (Melvin, 2026-11-23) fill future days from a rule; a one-off still wins
@@ -71,10 +73,10 @@ function optionsFor(date: string): { value: CadenceKey; label: string }[] {
   const wd = mealWeekday(date);
   const day = MEAL_WEEKDAYS[wd] ?? "day";
   return [
-    { value: "once", label: "Just this day" },
-    { value: "interval:1", label: "Every day" },
-    { value: "interval:2", label: "Every 2 days" },
-    { value: "interval:3", label: "Every 3 days" },
+    { value: "once", label: "Just This Day" },
+    { value: "interval:1", label: "Every Day" },
+    { value: "interval:2", label: "Every 2 Days" },
+    { value: "interval:3", label: "Every 3 Days" },
     { value: `weekdays:${wd}`, label: `Every ${day}` },
     { value: "weekdays:1,2,3,4,5", label: "Weekdays (Mon–Fri)" },
     { value: "weekdays:0,6", label: "Weekends" },
@@ -232,7 +234,7 @@ export function MealPlanner() {
     }
   }
 
-  if (!plan) return <p className="text-sm text-soft">{error || "Loading…"}</p>;
+  if (!plan) return error ? <p className="text-sm text-bad">{error}</p> : <MealPlannerSkeleton />;
   const days = Array.from({ length: DAYS }, (_, i) => addDays(plan.from, i));
   const step = (n: number) => void load(addDays(plan.from, n));
 
@@ -241,17 +243,17 @@ export function MealPlanner() {
     // just because the screen is desktop-sized — Melvin, 2026-11-23.
     <div className="@container grid gap-4">
       <div className="flex items-center justify-between gap-2">
-        <button type="button" className="btn-ghost" onClick={() => step(-DAYS)} aria-label="Earlier week">
+        <button type="button" className="btn-ghost shrink-0 px-3 whitespace-nowrap" onClick={() => step(-DAYS)} aria-label="Earlier week">
           ‹ Earlier
         </button>
         {plan.from !== plan.today ? (
           <button type="button" className="btn-ghost" onClick={() => void load(null)}>
-            Back to today
+            Back to Today
           </button>
         ) : (
-          <p className="text-sm text-soft">Saves as you go · set a repeat to fill future days</p>
+          <p className="min-w-0 text-center text-sm text-soft">Saves as you go</p>
         )}
-        <button type="button" className="btn-ghost" onClick={() => step(DAYS)} aria-label="Later week">
+        <button type="button" className="btn-ghost shrink-0 px-3 whitespace-nowrap" onClick={() => step(DAYS)} aria-label="Later week">
           Later ›
         </button>
       </div>
@@ -314,46 +316,50 @@ export function MealPlanner() {
                       </span>
                     </span>
                   </label>
-                  <div className="grid grid-cols-[auto_1fr] items-center gap-2 text-xs @min-[40rem]:grid-cols-1 @min-[40rem]:items-stretch @min-[40rem]:gap-1">
-                    <span className="w-[6.5rem] shrink-0 text-soft @min-[40rem]:w-auto">Repeat</span>
-                    <div className="flex min-w-0 flex-wrap items-center gap-2">
-                      <select
-                        className="field min-w-0 flex-1 py-1 text-xs"
-                        value={chosen}
-                        aria-label={`Repeat ${MEAL_LABELS[slot]} on ${dayName(date)}`}
-                        onChange={(e) => {
-                          const next = e.target.value as CadenceKey;
-                          setCadence((c) => ({ ...c, [k]: next }));
-                          if (value.trim()) void save(date, slot, value, next);
-                        }}
-                      >
-                        {opts.map((o) => (
-                          <option key={o.value} value={o.value}>
-                            {o.label}
-                          </option>
-                        ))}
-                      </select>
-                      {rule ? (
-                        <>
-                          <span className="text-soft" title={repeatLabel(rule.repeat)}>
-                            ↻ {repeatLabel(rule.repeat)}
-                          </span>
-                          {value.trim() && value.trim() !== rule.text ? (
-                            <button
-                              type="button"
-                              className="btn-ghost px-1.5 py-0.5 text-xs"
-                              onClick={() => void updateSeries(date, slot, value)}
-                            >
-                              Update series
+                  {/* Repeat shows once a meal has words (or a series already fills it): seven days of three empty
+                      meals used to carry 21 "Just This Day" menus (Melvin, 2026-11-28: the family page felt busy). */}
+                  {value.trim() || rule ? (
+                    <div className="grid grid-cols-[auto_1fr] items-center gap-2 text-xs @min-[40rem]:grid-cols-1 @min-[40rem]:items-stretch @min-[40rem]:gap-1">
+                      <span className="w-[6.5rem] shrink-0 text-soft @min-[40rem]:w-auto">Repeat</span>
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <select
+                          className="field min-w-0 flex-1 py-1 text-xs"
+                          value={chosen}
+                          aria-label={`Repeat ${MEAL_LABELS[slot]} on ${dayName(date)}`}
+                          onChange={(e) => {
+                            const next = e.target.value as CadenceKey;
+                            setCadence((c) => ({ ...c, [k]: next }));
+                            if (value.trim()) void save(date, slot, value, next);
+                          }}
+                        >
+                          {opts.map((o) => (
+                            <option key={o.value} value={o.value}>
+                              {o.label}
+                            </option>
+                          ))}
+                        </select>
+                        {rule ? (
+                          <>
+                            <span className="text-soft" title={repeatLabel(rule.repeat)}>
+                              ↻ {repeatLabel(rule.repeat)}
+                            </span>
+                            {value.trim() && value.trim() !== rule.text ? (
+                              <button
+                                type="button"
+                                className="btn-ghost px-1.5 py-0.5 text-xs"
+                                onClick={() => void updateSeries(date, slot, value)}
+                              >
+                                Update Series
+                              </button>
+                            ) : null}
+                            <button type="button" className="btn-ghost px-1.5 py-0.5 text-xs" onClick={() => void stopRule(date, slot)}>
+                              Stop
                             </button>
-                          ) : null}
-                          <button type="button" className="btn-ghost px-1.5 py-0.5 text-xs" onClick={() => void stopRule(date, slot)}>
-                            Stop
-                          </button>
-                        </>
-                      ) : null}
+                          </>
+                        ) : null}
+                      </div>
                     </div>
-                  </div>
+                  ) : null}
                 </div>
               );
             })}

@@ -32,6 +32,9 @@ const MIGRATIONS = [
   `CREATE TABLE IF NOT EXISTS alert_notified (id TEXT PRIMARY KEY, sent_at INTEGER NOT NULL)`,
   // Shared kitchen whiteboard doodle (src/server/whiteboard.ts): one board for every display.
   `CREATE TABLE IF NOT EXISTS whiteboard (id INTEGER PRIMARY KEY CHECK (id = 1), revision INTEGER NOT NULL, json TEXT NOT NULL, updated_at INTEGER NOT NULL)`,
+  // One whiteboard per household (2026-11-26, when phones started drawing on it). The single-row table above was
+  // shared by every household; its doodle is carried over to the grandfather household on first read.
+  `CREATE TABLE IF NOT EXISTS account_whiteboard (account_id TEXT PRIMARY KEY, revision INTEGER NOT NULL, json TEXT NOT NULL, updated_at INTEGER NOT NULL)`,
   // Multi-tenant households (Melvin, 2026-11-22). Existing rows are backfilled into acct_legacy on first open.
   `CREATE TABLE IF NOT EXISTS accounts (id TEXT PRIMARY KEY, name TEXT NOT NULL, plan TEXT NOT NULL, stripe_customer_id TEXT, stripe_subscription_id TEXT, created_at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS account_members (account_id TEXT NOT NULL, email TEXT NOT NULL, role TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (account_id, email))`,
@@ -58,6 +61,10 @@ const MIGRATIONS = [
   // Star rewards redeemed on the wall (src/server/chores.ts); stars_cost is kept in case the reward changes later.
   `CREATE TABLE IF NOT EXISTS chore_redemptions (id TEXT PRIMARY KEY, account_id TEXT NOT NULL, person_id TEXT NOT NULL, reward_id TEXT NOT NULL, stars_cost INTEGER NOT NULL, redeemed_at INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS chore_redemptions_by_week ON chore_redemptions (account_id, person_id, redeemed_at)`,
+  // Message pop-ups per screen (Melvin, 2026-11-26: "if i refresh the page they should not go away … dismissed message
+  // on one screen, shouldnt impact the other"): where each display started reading the board, and what it dismissed.
+  `CREATE TABLE IF NOT EXISTS display_popups (account_id TEXT NOT NULL, device_id TEXT NOT NULL, since INTEGER NOT NULL, PRIMARY KEY (account_id, device_id))`,
+  `CREATE TABLE IF NOT EXISTS display_popup_dismissed (account_id TEXT NOT NULL, device_id TEXT NOT NULL, message_id TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (account_id, device_id, message_id))`,
   `CREATE TABLE IF NOT EXISTS account_alert_notified (account_id TEXT NOT NULL, id TEXT NOT NULL, sent_at INTEGER NOT NULL, PRIMARY KEY (account_id, id))`,
   // Phone QR unlock for a wall display (Melvin, 2026-11-23; Tuned-style code + poll). Approver picks a device_id.
   `CREATE TABLE IF NOT EXISTS device_sign_ins (
@@ -97,8 +104,41 @@ const MIGRATIONS = [
   `CREATE INDEX IF NOT EXISTS page_views_by_day ON page_views (day, at)`,
   `CREATE TABLE IF NOT EXISTS admin_events (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, props TEXT, at INTEGER NOT NULL, account_id TEXT, device_id TEXT)`,
   `CREATE INDEX IF NOT EXISTS admin_events_by_name ON admin_events (name, at)`,
+  // Washer and dryer cycles, so a run that stops reads as done until the next one (src/server/laundry.ts).
+  `CREATE TABLE IF NOT EXISTS laundry_state (account_id TEXT NOT NULL, id TEXT NOT NULL, running INTEGER NOT NULL, ends_at INTEGER, done_at INTEGER, updated_at INTEGER NOT NULL, PRIMARY KEY (account_id, id))`,
   `CREATE TABLE IF NOT EXISTS staff_sign_in_failures (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL, kind TEXT NOT NULL, at INTEGER NOT NULL)`,
-  // Shared kitchen timers for the wall + Capacitor companion (Melvin, 2026-11-29: phone remote).
+  // Getting-started emails (src/server/onboarding.ts): each one claimed before it's sent, so it goes out once.
+  `CREATE TABLE IF NOT EXISTS onboarding_sends (account_id TEXT NOT NULL, email TEXT NOT NULL, step TEXT NOT NULL, sent_at INTEGER NOT NULL, PRIMARY KEY (account_id, email, step))`,
+  // Addresses that unsubscribed from a kind of email from its link (`onboarding` for now).
+  `CREATE TABLE IF NOT EXISTS email_optouts (email TEXT NOT NULL, kind TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (email, kind))`,
+  `CREATE INDEX IF NOT EXISTS accounts_by_created ON accounts (created_at)`,
+  // A counter per household and family list, bumped on every write, so a wall's open config-watch request can say
+  // which list changed and the wall fetches only that one (Melvin, 2026-11-26: updates in seconds, not 30). src/server/changes.ts.
+  `CREATE TABLE IF NOT EXISTS account_changes (account_id TEXT NOT NULL, feed TEXT NOT NULL, version INTEGER NOT NULL, PRIMARY KEY (account_id, feed))`,
+  // Phones and tablets running the Everydaypane app (Melvin, 2026-11-27: Capacitor app with native support,
+  // src/server/mobile.ts): who signed it in, its push token, what it wants to hear about, and the app token its
+  // home-screen widgets and geofence use (stored only as a hash).
+  `CREATE TABLE IF NOT EXISTS mobile_devices (
+    id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL,
+    email TEXT NOT NULL,
+    platform TEXT NOT NULL,
+    name TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    push_token TEXT,
+    push_env TEXT,
+    notify_messages INTEGER NOT NULL DEFAULT 1,
+    notify_alerts INTEGER NOT NULL DEFAULT 1,
+    share_presence INTEGER NOT NULL DEFAULT 0,
+    presence TEXT,
+    presence_at INTEGER,
+    created_at INTEGER NOT NULL,
+    last_seen_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS mobile_devices_by_account ON mobile_devices (account_id)`,
+  // Pushes already sent for an alert or notice, claimed before sending so two walls polling at once push it once.
+  `CREATE TABLE IF NOT EXISTS push_sent (account_id TEXT NOT NULL, key TEXT NOT NULL, sent_at INTEGER NOT NULL, PRIMARY KEY (account_id, key))`,
+  // Shared kitchen timers for the wall + phone remote (Melvin, 2026-11-29).
   `CREATE TABLE IF NOT EXISTS account_timers (
     id TEXT PRIMARY KEY,
     account_id TEXT NOT NULL,
@@ -135,7 +175,7 @@ const MIGRATIONS = [
     updated_at INTEGER NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS account_presence_places_by_account ON account_presence_places (account_id)`,
-  // Capacitor push tokens (APNs / FCM via Cap Push).
+  // Category push tokens for kitchen timers and family-list notices (`src/server/familyPush.ts`).
   `CREATE TABLE IF NOT EXISTS account_push_tokens (
     id TEXT PRIMARY KEY,
     account_id TEXT NOT NULL,
@@ -165,6 +205,13 @@ const COLUMNS = [
   `ALTER TABLE devices ADD COLUMN is_test INTEGER NOT NULL DEFAULT 0`,
   // Wall unlock via phone QR picks which display (Melvin, 2026-11-23).
   `ALTER TABLE device_sign_ins ADD COLUMN device_id TEXT`,
+  // Who added a library photo from a phone (photo frame polish, 2026-11-26), so they can take back their own.
+  `ALTER TABLE photos ADD COLUMN added_by TEXT`,
+  // Shopping aisles and "running low" (Melvin, 2026-11-26). A null category is guessed from the words when read.
+  `ALTER TABLE shopping ADD COLUMN category TEXT`,
+  `ALTER TABLE shopping ADD COLUMN low INTEGER NOT NULL DEFAULT 0`,
+  // Household trial (Melvin, 2026-11-28): when it ends; null means the household never had one.
+  `ALTER TABLE accounts ADD COLUMN trial_ends_at INTEGER`,
 ];
 
 async function migrate(c: Client): Promise<void> {

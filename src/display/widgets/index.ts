@@ -1,4 +1,5 @@
 import type { Widget } from "@/lib/config/schema";
+import { titleCase } from "@/lib/titleCase";
 
 import { airQuality } from "./air";
 import { alerts } from "./alerts";
@@ -19,7 +20,6 @@ import { media } from "./media";
 import { menus } from "./menus";
 import { messages } from "./messages";
 import { note } from "./note";
-import { packages } from "./packages";
 import {
   affirmation,
   airports,
@@ -52,7 +52,6 @@ import { sports } from "./sports";
 import { sunTimes } from "./sunTimes";
 import { tasks } from "./tasks";
 import { tempest } from "./tempest";
-import { tides } from "./tides";
 import { timer } from "./timer";
 import { transit } from "./transit";
 import type { Cleanup, WidgetContext } from "./types";
@@ -61,7 +60,10 @@ import { weatherUnderground } from "./weatherUnderground";
 import { wifiQr } from "./wifi";
 
 /** Mounts a widget into its cell and returns what stops its timers. A widget that throws shows a quiet error, never a blank screen. */
-export function mountWidget(el: HTMLElement, w: Widget, ctx: WidgetContext): Cleanup {
+export function mountWidget(el: HTMLElement, widget: Widget, ctx: WidgetContext): Cleanup {
+  // Widget headings in title case (Melvin, 2026-11-26: "i prefer title case pretty much everywhere"), including titles
+  // saved before that, so "Up Next" reads "Up Next". Acronyms and capitals someone typed stay (src/lib/titleCase.ts).
+  const w = widget.title ? { ...widget, title: titleCase(widget.title) } : widget;
   switch (w.type) {
     case "clock":
       return clock(el, w, ctx);
@@ -77,10 +79,26 @@ export function mountWidget(el: HTMLElement, w: Widget, ctx: WidgetContext): Cle
       return lazyWidget("unifi", el, w, ctx);
     case "weatherUnderground":
       return weatherUnderground(el, w, ctx);
+    case "borderWait":
+      return lazyWidget("borderWait", el, w, ctx);
+    case "gasPrices":
+      return lazyWidget("gasPrices", el, w, ctx);
     case "airthings":
       return lazyWidget("airthings", el, w, ctx);
+    case "laundry":
+      return lazyWidget("laundry", el, w, ctx);
+    case "drivebc":
+      return lazyWidget("drivebc", el, w, ctx);
+    case "snow":
+      return lazyWidget("snow", el, w, ctx);
+    case "rivers":
+      return lazyWidget("rivers", el, w, ctx);
     case "ecoflow":
       return lazyWidget("ecoflow", el, w, ctx);
+    case "rachio":
+      return lazyWidget("rachio", el, w, ctx);
+    case "blueRiiot":
+      return lazyWidget("blueRiiot", el, w, ctx);
     case "airQuality":
       return airQuality(el, w, ctx);
     case "wifiQr":
@@ -136,9 +154,17 @@ export function mountWidget(el: HTMLElement, w: Widget, ctx: WidgetContext): Cle
     case "ferries":
       return ferries(el, w, ctx);
     case "packages":
-      return packages(el, w, ctx);
+      return lazyWidget("packages", el, w, ctx);
     case "tides":
-      return tides(el, w, ctx);
+      return lazyWidget("tides", el, w, ctx);
+    case "moon":
+      return lazyWidget("moon", el, w, ctx);
+    case "aurora":
+      return lazyWidget("aurora", el, w, ctx);
+    case "onThisDay":
+      return lazyWidget("onThisDay", el, w, ctx);
+    case "brief":
+      return lazyWidget("brief", el, w, ctx);
     case "transit":
       return transit(el, w, ctx);
     case "sports":
@@ -151,6 +177,8 @@ export function mountWidget(el: HTMLElement, w: Widget, ctx: WidgetContext): Cle
       return presence(el, w, ctx);
     case "school":
       return school(el, w, ctx);
+    case "schoolDays":
+      return lazyWidget("schoolDays", el, w, ctx);
     case "whiteboard":
       return lazyWidget("whiteboard", el, w, ctx);
     case "stocks":

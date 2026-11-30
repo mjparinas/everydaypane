@@ -17,7 +17,7 @@ export default function FeaturesPage() {
   return (
     <SitePage wide>
       <Eyebrow>Features</Eyebrow>
-      <h1 className="mt-3 font-display text-4xl font-extrabold tracking-tight sm:text-5xl">Everything on the pane</h1>
+      <h1 className="mt-3 font-display text-4xl font-extrabold tracking-tight sm:text-5xl">Everything on the Pane</h1>
       <p className="mt-4 max-w-2xl text-lg text-soft">
         Free includes the essentials on two displays (one view).{" "}
         <Link href="/pricing/" className="font-semibold text-brand hover:underline">
@@ -51,12 +51,43 @@ export default function FeaturesPage() {
           </section>
         ))}
         <section>
-          <h2 className="font-display text-2xl font-extrabold tracking-tight">Display behaviour</h2>
+          <h2 className="font-display text-2xl font-extrabold tracking-tight">Display Behaviour</h2>
           <ul className="mt-4 grid gap-3 sm:grid-cols-2">
             {FEATURE_BEHAVIOURS.map((item) => (
-              <li key={item.name} className="card">
-                <h3 className="font-bold">{item.name}</h3>
-                <p className="mt-1 text-sm text-soft">{item.blurb}</p>
+              <li key={item.name} className={item.image ? `card overflow-hidden p-0 ${item.wide ? "sm:col-span-2" : ""}` : "card"}>
+                {item.image ? (
+                  <>
+                    {item.wide ? (
+                      <Image
+                        src={item.image}
+                        alt={`${item.name} on the wall`}
+                        width={item.width}
+                        height={item.height}
+                        className="block h-auto w-full border-b border-line bg-[#0b1220]"
+                        sizes="(max-width: 640px) 100vw, 66vw"
+                      />
+                    ) : (
+                      <div className="relative aspect-[2/1] border-b border-line bg-[#0b1220]">
+                        <Image
+                          src={item.image}
+                          alt={`${item.name} on the wall`}
+                          fill
+                          className="object-contain object-center"
+                          sizes="(max-width: 640px) 100vw, 33vw"
+                        />
+                      </div>
+                    )}
+                    <div className="p-4">
+                      <h3 className="font-bold">{item.name}</h3>
+                      <p className="mt-1 text-sm text-soft">{item.blurb}</p>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <h3 className="font-bold">{item.name}</h3>
+                    <p className="mt-1 text-sm text-soft">{item.blurb}</p>
+                  </>
+                )}
               </li>
             ))}
           </ul>
@@ -65,7 +96,7 @@ export default function FeaturesPage() {
       <div className="mt-14">
         <CtaBanner
           cta="features-end"
-          title="Build your first view"
+          title="Build Your First View"
           body="Drag widgets onto a 12×8 grid from your phone in a few minutes."
         />
       </div>

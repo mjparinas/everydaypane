@@ -1,4 +1,9 @@
 import { AIRTHINGS_DEFAULT_KINDS } from "../airthings";
+import { POOL_DEFAULT_KINDS } from "../blueRiiot";
+import { BORDER_DEFAULT_CROSSINGS } from "../border";
+import { BRIEF_SOURCES } from "../briefSources";
+import { RIVER_DEFAULT_STATIONS } from "../rivers";
+import { DEFAULT_MOUNTAINS } from "../snow";
 import type { Widget, WidgetType } from "./schema";
 
 // What the admin panel's widget picker offers, and what a new widget of each type starts with.
@@ -43,12 +48,28 @@ export const WIDGETS: { [T in WidgetType]: WidgetInfo<T> } = {
     defaults: () => ({ timeZone: "America/Vancouver", showYear: false }),
   },
   sunTimes: {
-    label: "Sunrise & sunset",
-    description: "Today's sunrise, sunset and daylight",
+    label: "Sunrise & Sunset",
+    description: "Today's sunrise, sunset, daylight and moon",
     icon: "🌅",
     size: { w: 3, h: 2 },
     minSize: { w: 2, h: 1 },
-    defaults: () => ({ showEmoji: true, showDaylight: true }),
+    defaults: () => ({ showEmoji: true, showDaylight: true, showMoon: true }),
+  },
+  moon: {
+    label: "Moon Phase",
+    description: "Tonight's moon and the next full moon",
+    icon: "🌔",
+    size: { w: 3, h: 2 },
+    minSize: { w: 2, h: 1 },
+    defaults: () => ({ showNext: true, showName: true }),
+  },
+  aurora: {
+    label: "Aurora Tonight",
+    description: "Northern lights forecast and your chance",
+    icon: "🌌",
+    size: { w: 3, h: 2 },
+    minSize: { w: 2, h: 2 },
+    defaults: () => ({ showBlocks: true }),
   },
   weather: {
     label: "Weather",
@@ -59,7 +80,7 @@ export const WIDGETS: { [T in WidgetType]: WidgetInfo<T> } = {
     defaults: () => ({ days: 7, showCurrent: true, showHourly: false, iconScale: 1, showUv: true, showPollen: true }),
   },
   airQuality: {
-    label: "Air quality",
+    label: "Air Quality",
     description: "AQHI (Canada) or US AQI",
     icon: "🌬️",
     size: { w: 3, h: 2 },
@@ -67,7 +88,7 @@ export const WIDGETS: { [T in WidgetType]: WidgetInfo<T> } = {
     defaults: () => ({ scale: "aqhi" }),
   },
   wifiQr: {
-    label: "WiFi QR code",
+    label: "WiFi QR Code",
     description: "Guests scan to join",
     icon: "📶",
     size: { w: 2, h: 3 },
@@ -75,7 +96,7 @@ export const WIDGETS: { [T in WidgetType]: WidgetInfo<T> } = {
     defaults: () => ({ ssid: "Home", password: "", encryption: "WPA", hidden: false, showPassword: false }),
   },
   editQr: {
-    label: "Phone edit QR",
+    label: "Phone Edit QR",
     description: "Scan to edit meals, shopping and messages",
     icon: "📱",
     size: { w: 2, h: 3 },
@@ -84,11 +105,11 @@ export const WIDGETS: { [T in WidgetType]: WidgetInfo<T> } = {
   },
   countdown: {
     label: "Countdown",
-    description: "Days until holidays and birthdays",
+    description: "Days until holidays, birthdays and anniversaries, with photos",
     icon: "🎉",
     size: { w: 3, h: 3 },
     minSize: { w: 2, h: 1 },
-    defaults: () => ({ events: [], count: 4 }),
+    defaults: () => ({ events: [], count: 4, celebrate: true }),
   },
   agenda: {
     label: "Schedule",
@@ -99,7 +120,7 @@ export const WIDGETS: { [T in WidgetType]: WidgetInfo<T> } = {
     defaults: () => ({ range: "today", days: 3 }),
   },
   calendarWeek: {
-    label: "Week calendar",
+    label: "Week Calendar",
     description: "This week in a grid",
     icon: "📅",
     size: { w: 6, h: 4 },
@@ -107,7 +128,7 @@ export const WIDGETS: { [T in WidgetType]: WidgetInfo<T> } = {
     defaults: () => ({ weekStartsOn: 0 as const, showWeekends: true }),
   },
   calendarUpNext: {
-    label: "Up next",
+    label: "Up Next",
     description: "The next event large, with more after",
     icon: "⏭️",
     size: { w: 4, h: 3 },
@@ -115,7 +136,7 @@ export const WIDGETS: { [T in WidgetType]: WidgetInfo<T> } = {
     defaults: () => ({ count: 4 }),
   },
   calendarMonth: {
-    label: "Month calendar",
+    label: "Month Calendar",
     description: "The whole month with events",
     icon: "📆",
     size: { w: 8, h: 6 },
@@ -123,7 +144,7 @@ export const WIDGETS: { [T in WidgetType]: WidgetInfo<T> } = {
     defaults: () => ({ weekStartsOn: 0, showTitle: true, showWeekends: true, showDayDetails: true, fitTitles: true, scrollWeeks: 3 }),
   },
   garbage: {
-    label: "Garbage day",
+    label: "Garbage Day",
     description: "Next pickups from your collection calendar",
     icon: "🗑️",
     size: { w: 3, h: 2 },
@@ -132,16 +153,24 @@ export const WIDGETS: { [T in WidgetType]: WidgetInfo<T> } = {
   },
   photos: {
     label: "Photos",
-    description: "A slideshow from Amazon Photos or links",
+    description: "A photo frame from your albums and family uploads",
     icon: "🖼️",
     size: { w: 6, h: 5 },
     minSize: { w: 2, h: 2 },
     supportsTitle: false,
     supportsFontScale: false,
-    defaults: () => ({ sourceIds: [], intervalSeconds: 30, fit: "cover", showCaption: false }),
+    defaults: () => ({
+      sourceIds: [],
+      intervalSeconds: 30,
+      fit: "auto",
+      showCaption: true,
+      pairPortraits: true,
+      drift: true,
+      memories: true,
+    }),
   },
   haEntity: {
-    label: "Smart device",
+    label: "Smart Device",
     description: "Home Assistant, Nest, ecobee or SmartThings",
     icon: "🏠",
     size: { w: 2, h: 2 },
@@ -157,12 +186,28 @@ export const WIDGETS: { [T in WidgetType]: WidgetInfo<T> } = {
     defaults: () => ({ showWind: true, showRain: true, showHumidity: true }),
   },
   airthings: {
-    label: "Indoor air",
+    label: "Indoor Air",
     description: "Radon, CO₂ and more from Airthings",
     icon: "🫁",
     size: { w: 3, h: 3 },
     minSize: { w: 2, h: 2 },
     defaults: () => ({ devices: [], readings: [...AIRTHINGS_DEFAULT_KINDS] }),
+  },
+  blueRiiot: {
+    label: "Pool",
+    description: "Water temperature, pH and ORP from Blue Riiot",
+    icon: "🏊",
+    size: { w: 3, h: 2 },
+    minSize: { w: 2, h: 2 },
+    defaults: () => ({ pools: [], readings: [...POOL_DEFAULT_KINDS] }),
+  },
+  rachio: {
+    label: "Sprinklers",
+    description: "Next Rachio watering, skip it with a tap",
+    icon: "💧",
+    size: { w: 3, h: 2 },
+    minSize: { w: 2, h: 2 },
+    defaults: () => ({ devices: [], allowSkip: true, showZones: true }),
   },
   ecoflow: {
     label: "EcoFlow",
@@ -173,12 +218,20 @@ export const WIDGETS: { [T in WidgetType]: WidgetInfo<T> } = {
     defaults: () => ({ devices: [], showSolar: true, showFlows: true, showTime: true }),
   },
   unifi: {
-    label: "UniFi network",
+    label: "UniFi Network",
     description: "Internet health from your UniFi gateway",
     icon: "📶",
     size: { w: 3, h: 2 },
     minSize: { w: 2, h: 1 },
     defaults: () => ({ siteId: "", slowMs: 100, showChart: true, showCounts: true, showUsage: false }),
+  },
+  laundry: {
+    label: "Laundry",
+    description: "Washer and dryer time left, and done",
+    icon: "🧺",
+    size: { w: 3, h: 2 },
+    minSize: { w: 2, h: 1 },
+    defaults: () => ({ appliances: [], showIdle: true }),
   },
   weatherUnderground: {
     label: "Weather Underground",
@@ -189,7 +242,7 @@ export const WIDGETS: { [T in WidgetType]: WidgetInfo<T> } = {
     defaults: () => ({ showWind: true, showRain: true, showHumidity: true }),
   },
   menus: {
-    label: "School menu",
+    label: "School Menu",
     description: "Breakfast and lunch from Nutrislice",
     icon: "🍎",
     size: { w: 4, h: 4 },
@@ -205,7 +258,7 @@ export const WIDGETS: { [T in WidgetType]: WidgetInfo<T> } = {
     defaults: () => ({ text: "Have a great day!", size: "m" }),
   },
   messages: {
-    label: "Message board",
+    label: "Message Board",
     description: "Notes the family posts from their phones",
     icon: "💬",
     size: { w: 4, h: 3 },
@@ -238,27 +291,43 @@ export const WIDGETS: { [T in WidgetType]: WidgetInfo<T> } = {
   },
   packages: {
     label: "Packages",
-    description: "Track UPS, FedEx, Canada Post and USPS",
+    description: "Deliveries today and what's on its way, from 17TRACK",
     icon: "📦",
     size: { w: 4, h: 3 },
     minSize: { w: 2, h: 2 },
-    defaults: () => ({ packages: [], count: 6, showDelivered: false }),
+    defaults: () => ({ packages: [], count: 6, showDelivered: false, todayOnly: false }),
+  },
+  snow: {
+    label: "Snow Report",
+    description: "New snow and depth on the local mountains",
+    icon: "🏔️",
+    size: { w: 4, h: 3 },
+    minSize: { w: 2, h: 2 },
+    defaults: () => ({ mountains: [...DEFAULT_MOUNTAINS], showDepth: true, showForecast: true, showTemperature: false }),
+  },
+  rivers: {
+    label: "River Levels",
+    description: "Fraser and creek gauges, rising or falling",
+    icon: "🏞️",
+    size: { w: 3, h: 3 },
+    minSize: { w: 2, h: 2 },
+    defaults: () => ({ stations: RIVER_DEFAULT_STATIONS.map((id) => ({ id, label: "" })), showDischarge: false, showChart: true }),
   },
   tides: {
     label: "Tides",
-    description: "Next high and low tides at a station",
+    description: "Next highs and lows and the day's tide curve",
     icon: "🌊",
     size: { w: 3, h: 3 },
     minSize: { w: 2, h: 2 },
-    defaults: () => ({ stationId: "iwls:8320", stationName: "Point Atkinson", count: 4, showHeight: true }),
+    defaults: () => ({ stationId: "iwls:07577", stationName: "White Rock", count: 4, showHeight: true, showCurve: true }),
   },
   transit: {
-    label: "TransLink",
-    description: "Next buses from your stops, live",
+    label: "Transit Departures",
+    description: "Next buses and trains from your stops, live (TransLink, TTC, Calgary, Edmonton, Halifax, King County Metro)",
     icon: "🚌",
     size: { w: 5, h: 3 },
     minSize: { w: 2, h: 2 },
-    defaults: () => ({ stops: [], routes: [], count: 4, walkMinutes: 0 }),
+    defaults: () => ({ agency: "translink", stops: [], routes: [], count: 4, walkMinutes: 0 }),
   },
   camera: {
     label: "Camera",
@@ -285,7 +354,7 @@ export const WIDGETS: { [T in WidgetType]: WidgetInfo<T> } = {
     }),
   },
   chores: {
-    label: "Chore chart",
+    label: "Chore Chart",
     description: "The kids' chores for today, ticked off with a tap, and their stars",
     icon: "⭐",
     size: { w: 6, h: 4 },
@@ -301,7 +370,7 @@ export const WIDGETS: { [T in WidgetType]: WidgetInfo<T> } = {
     defaults: () => ({ destinationIds: [], showDistance: false, showArrival: true }),
   },
   radar: {
-    label: "Rain radar",
+    label: "Rain Radar",
     description: "Environment Canada's radar, the past hour and what's coming",
     icon: "🌧️",
     size: { w: 4, h: 4 },
@@ -357,6 +426,15 @@ export const WIDGETS: { [T in WidgetType]: WidgetInfo<T> } = {
       ringSeconds: 10,
     }),
   },
+  drivebc: {
+    label: "Highway Cameras",
+    description: "DriveBC pictures of the highways you drive",
+    icon: "🛣️",
+    size: { w: 4, h: 3 },
+    minSize: { w: 2, h: 2 },
+    supportsFontScale: false,
+    defaults: () => ({ cameras: [], refreshSeconds: 120, layout: "grid" as const, cycleSeconds: 15, showName: true }),
+  },
   ferries: {
     label: "BC Ferries",
     description: "Next sailings and how full they are",
@@ -365,8 +443,24 @@ export const WIDGETS: { [T in WidgetType]: WidgetInfo<T> } = {
     minSize: { w: 2, h: 2 },
     defaults: () => ({ routes: ["TSASWB" as const], count: 3, showVessel: false }),
   },
+  borderWait: {
+    label: "Border Wait Times",
+    description: "Peace Arch, Pacific Highway and Aldergrove, both ways",
+    icon: "🛂",
+    size: { w: 4, h: 3 },
+    minSize: { w: 2, h: 2 },
+    defaults: () => ({ crossings: [...BORDER_DEFAULT_CROSSINGS], directions: "both" as const, showNexus: false }),
+  },
+  gasPrices: {
+    label: "Gas Prices",
+    description: "The cheapest gas stations near home",
+    icon: "⛽",
+    size: { w: 3, h: 3 },
+    minSize: { w: 2, h: 2 },
+    defaults: () => ({ fuel: "regular" as const, radiusKm: 5, count: 4, sort: "price" as const, showAddress: false }),
+  },
   sports: {
-    label: "Sports scores",
+    label: "Sports Scores",
     description: "Live scores and next games for your teams",
     icon: "🏒",
     size: { w: 4, h: 3 },
@@ -374,7 +468,7 @@ export const WIDGETS: { [T in WidgetType]: WidgetInfo<T> } = {
     defaults: () => ({ teamIds: [], showLast: true }),
   },
   earth: {
-    label: "Earth wind map",
+    label: "Earth Wind Map",
     description: "Animated wind and weather from earth.nullschool.net",
     icon: "🌀",
     size: { w: 6, h: 4 },
@@ -393,7 +487,7 @@ export const WIDGETS: { [T in WidgetType]: WidgetInfo<T> } = {
     }),
   },
   windy: {
-    label: "Windy map",
+    label: "Windy Map",
     description: "Windy's weather map: radar, rain, wind, temperature, clouds, snow or air quality",
     icon: "🌬️",
     size: { w: 6, h: 4 },
@@ -413,15 +507,15 @@ export const WIDGETS: { [T in WidgetType]: WidgetInfo<T> } = {
     }),
   },
   shopping: {
-    label: "Shopping list",
-    description: "Groceries the family adds from their phones, ticked off with a tap",
+    label: "Shopping List",
+    description: "Groceries the family adds from their phones, by aisle, ticked off with a tap",
     icon: "🛒",
     size: { w: 4, h: 4 },
     minSize: { w: 2, h: 2 },
-    defaults: () => ({ count: 12, allowCheck: true, allowAdd: false, showDone: false }),
+    defaults: () => ({ count: 12, allowCheck: true, allowAdd: false, showDone: false, groupByCategory: true }),
   },
   presence: {
-    label: "Who's home",
+    label: "Who's Home",
     description: "Who is home, from Home Assistant",
     icon: "👨‍👩‍👧",
     size: { w: 3, h: 2 },
@@ -429,12 +523,20 @@ export const WIDGETS: { [T in WidgetType]: WidgetInfo<T> } = {
     defaults: () => ({ entities: [] }),
   },
   school: {
-    label: "School status",
+    label: "School Status",
     description: "Open, closed or delayed (Langley SD35 snow days)",
     icon: "🏫",
     size: { w: 3, h: 2 },
     minSize: { w: 2, h: 1 },
     defaults: () => ({ schools: [] }),
+  },
+  schoolDays: {
+    label: "School Days",
+    description: "School today or not, Pro-D days, breaks and hot lunch",
+    icon: "🎒",
+    size: { w: 3, h: 3 },
+    minSize: { w: 2, h: 2 },
+    defaults: () => ({ count: 3, showLunch: true }),
   },
   whiteboard: {
     label: "Whiteboard",
@@ -462,7 +564,7 @@ export const WIDGETS: { [T in WidgetType]: WidgetInfo<T> } = {
     defaults: () => ({ coins: ["bitcoin", "ethereum"], vs: "cad", count: 6 }),
   },
   fx: {
-    label: "FX rates",
+    label: "FX Rates",
     description: "Currency pairs (ECB / Frankfurter)",
     icon: "💱",
     size: { w: 3, h: 2 },
@@ -510,7 +612,7 @@ export const WIDGETS: { [T in WidgetType]: WidgetInfo<T> } = {
     defaults: () => ({ showSleep: true, showReadiness: true, showActivity: true, showDetails: false }),
   },
   emailCount: {
-    label: "Gmail unread",
+    label: "Gmail Unread",
     description: "Unread messages in your inbox",
     icon: "✉️",
     size: { w: 2, h: 2 },
@@ -534,7 +636,7 @@ export const WIDGETS: { [T in WidgetType]: WidgetInfo<T> } = {
     defaults: () => ({ source: "preset", presetId: "cbc-bc", customUrl: "", query: "British Columbia", count: 10 }),
   },
   dadJoke: {
-    label: "Dad joke",
+    label: "Dad Joke",
     description: "A fresh joke from icanhazdadjoke.com",
     icon: "😄",
     size: { w: 4, h: 2 },
@@ -556,6 +658,22 @@ export const WIDGETS: { [T in WidgetType]: WidgetInfo<T> } = {
     size: { w: 4, h: 2 },
     minSize: { w: 2, h: 1 },
     defaults: () => ({ category: "general" as const, custom: [] as string[] }),
+  },
+  brief: {
+    label: "Morning Brief",
+    description: "The day in a sentence: weather, plans, bins, delays",
+    icon: "☕",
+    size: { w: 6, h: 2 },
+    minSize: { w: 3, h: 1 },
+    defaults: () => ({ layout: "sentence" as const, sources: [...BRIEF_SOURCES], eveningTomorrow: true }),
+  },
+  onThisDay: {
+    label: "On This Day",
+    description: "A moment from history, from Wikipedia",
+    icon: "📜",
+    size: { w: 4, h: 2 },
+    minSize: { w: 2, h: 1 },
+    defaults: () => ({ kind: "events" as const, count: 1, familyFriendly: true }),
   },
   horoscope: {
     label: "Horoscope",
@@ -643,22 +761,58 @@ export const WIDGET_TYPES = Object.keys(WIDGETS) as WidgetType[];
 
 /** Groups for the admin widget picker (Views › Add a widget). */
 export const WIDGET_GROUPS: { id: string; label: string; types: WidgetType[] }[] = [
-  { id: "time", label: "Time", types: ["clock", "date", "sunTimes", "timer", "pomodoro"] },
+  { id: "time", label: "Time", types: ["clock", "date", "brief", "sunTimes", "moon", "timer", "pomodoro"] },
   {
     id: "weather",
-    label: "Weather & map",
-    types: ["weather", "tempest", "weatherUnderground", "airQuality", "airthings", "radar", "wildfires", "earth", "windy"],
+    label: "Weather & Map",
+    types: [
+      "weather",
+      "tempest",
+      "weatherUnderground",
+      "airQuality",
+      "airthings",
+      "snow",
+      "radar",
+      "wildfires",
+      "rivers",
+      "aurora",
+      "earth",
+      "windy",
+    ],
   },
   {
     id: "calendar",
     label: "Calendar",
     types: ["agenda", "calendarMonth", "calendarWeek", "calendarUpNext", "countdown", "tasks", "packages", "tides"],
   },
-  { id: "family", label: "Family", types: ["meals", "menus", "shopping", "messages", "chores", "whiteboard", "school", "presence"] },
+  {
+    id: "family",
+    label: "Family",
+    types: ["meals", "menus", "shopping", "messages", "chores", "whiteboard", "school", "schoolDays", "presence"],
+  },
   {
     id: "home",
     label: "Home",
-    types: ["haEntity", "camera", "media", "unifi", "wifiQr", "editQr", "garbage", "commute", "transit", "ferries", "internet", "ecoflow"],
+    types: [
+      "haEntity",
+      "camera",
+      "media",
+      "unifi",
+      "wifiQr",
+      "editQr",
+      "garbage",
+      "commute",
+      "transit",
+      "ferries",
+      "drivebc",
+      "borderWait",
+      "gasPrices",
+      "internet",
+      "ecoflow",
+      "rachio",
+      "blueRiiot",
+      "laundry",
+    ],
   },
   { id: "media", label: "Outside", types: ["photos", "sports", "alerts", "note"] },
   {
@@ -668,12 +822,12 @@ export const WIDGET_GROUPS: { id: string; label: string; types: WidgetType[] }[]
   },
   {
     id: "content",
-    label: "News & fun",
-    types: ["rss", "news", "dadJoke", "quotes", "affirmation", "horoscope", "emailCount", "fitbit", "oura"],
+    label: "News & Fun",
+    types: ["rss", "news", "onThisDay", "dadJoke", "quotes", "affirmation", "horoscope", "emailCount", "fitbit", "oura"],
   },
   {
     id: "social",
-    label: "Social & video",
+    label: "Social & Video",
     types: ["instagram", "trello", "slack", "youtube", "vimeo", "maps", "airports"],
   },
 ];

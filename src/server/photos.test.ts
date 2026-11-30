@@ -108,8 +108,8 @@ describe("photo routes", () => {
         if (url.startsWith("https://www.amazon.ca/drive/v1/shares/AbCdEfGhIjKlMnOp1234"))
           return Promise.resolve(Response.json({ nodeInfo: { id: "root" } }));
         if (url.includes("/nodes/root/children") && url.includes("offset=0"))
-          return Promise.resolve(Response.json({ count: 3, data: [node("p1"), { id: "sub", kind: "FOLDER" }] }));
-        if (url.includes("/nodes/root/children")) return Promise.resolve(Response.json({ count: 3, data: [node("p2")] }));
+          return Promise.resolve(Response.json({ count: 4, data: [node("p1"), { id: "sub", kind: "FOLDER" }] }));
+        if (url.includes("/nodes/root/children")) return Promise.resolve(Response.json({ count: 4, data: [node("p1"), node("p2")] }));
         if (url.includes("/nodes/sub/children")) return Promise.resolve(Response.json({ count: 1, data: [node("p3")] }));
         if (url.startsWith("https://content-na.drive.amazonaws.com/")) {
           if (expired) return Promise.resolve(new Response("gone", { status: 410 }));
@@ -140,6 +140,24 @@ describe("photo routes", () => {
     expect((await photoGET(req(`/api/display/photo/?s=album&i=p1&t=${token}`))).status).toBe(404);
   });
 
+  it("retries once when Amazon briefly answers 503 on a photo download", async () => {
+    const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+    let imageBusy = 1;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: string | URL | Request) => {
+        const url = String(input);
+        if (url.includes("/shares/")) return Promise.resolve(Response.json({ nodeInfo: { id: "root" } }));
+        if (url.includes("/children")) return Promise.resolve(Response.json({ count: 1, data: [node("p1")] }));
+        if (imageBusy-- > 0) return Promise.resolve(new Response("busy", { status: 503 }));
+        return Promise.resolve(new Response(JPEG, { headers: { "content-type": "image/jpeg" } }));
+      }),
+    );
+    const token = await withSources([{ id: "album", kind: "amazonShare", name: "Family", url: SHARE }]);
+    const res = await photoGET(req(`/api/display/photo/?s=album&i=p1&w=1280&t=${token}`));
+    expect(res.status).toBe(200);
+  });
+
   it("serves Amazon photos sent as binary/octet-stream, and says why an album fails in the admin panel", async () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
@@ -167,6 +185,66 @@ describe("photo routes", () => {
     });
     const kid = await cookieFor("kid@example.com");
     expect((await checkGET(req("/api/household/photos/", { headers: { cookie: kid } }))).status).toBe(401);
+  });
+
+  it("lists and serves up to 5,000 photos from a large Amazon shared album", async () => {
+    const count = 5_250;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: string | URL | Request) => {
+        const url = new URL(String(input));
+        if (url.pathname.includes("/shares/")) return Promise.resolve(Response.json({ nodeInfo: { id: "root" } }));
+        if (url.pathname.includes("/children")) {
+          expect(url.searchParams.get("sort")).toBe('["name ASC","createdDate ASC"]');
+          const offset = Number(url.searchParams.get("offset"));
+          const limit = Number(url.searchParams.get("limit"));
+          const data = Array.from({ length: Math.min(limit, count - offset) }, (_, i) => node(`p${offset + i}`));
+          return Promise.resolve(Response.json({ count, data }));
+        }
+        return Promise.resolve(new Response("jpeg-bytes", { headers: { "content-type": "image/jpeg" } }));
+      }),
+    );
+    const token = await withSources([{ id: "album", kind: "amazonShare", name: "Family", url: SHARE }]);
+    const data = (await (await photosGET(req("/api/display/photos/", { headers: { "x-display-token": token } }))).json()) as PhotoData;
+    expect(data.sources.album?.photos).toHaveLength(5_000);
+    expect(data.sources.album?.photos.at(-1)?.[0]).toBe("p4999");
+    expect((await photoGET(req(`/api/display/photo/?s=album&i=p4999&w=1280&t=${token}`))).status).toBe(200);
+  });
+
+  it.each(["upstream error", "deadline"])("preserves a complete album after an interrupted refresh (%s)", async (failure) => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const now = Date.parse("2026-11-26T08:00:00Z");
+    const refreshAt = now + 7 * 3_600_000;
+    let clock = now;
+    let interrupted = false;
+    vi.spyOn(Date, "now").mockImplementation(() => clock);
+    const fetch = vi.fn(async (input: string | URL | Request) => {
+      const url = new URL(String(input));
+      if (url.pathname.includes("/shares/")) return Response.json({ nodeInfo: { id: "root" } });
+      if (url.searchParams.get("offset") === "0") {
+        if (interrupted && failure === "deadline") clock += 45_000;
+        return Response.json({ count: 2, data: [node("p1")] });
+      }
+      return interrupted ? new Response("temporary upstream error", { status: 502 }) : Response.json({ count: 2, data: [node("p2")] });
+    });
+    vi.stubGlobal("fetch", fetch);
+    await withSources([{ id: "album", kind: "amazonShare", name: "Family", url: SHARE }]);
+    const { config } = await loadConfig(LEGACY_ACCOUNT_ID);
+    const ids = async (at: number) => (await photosFeed(LEGACY_ACCOUNT_ID, config, at)).sources.album?.photos.map((p) => p[0]);
+
+    expect(await ids(now)).toEqual(["p1", "p2"]);
+    interrupted = true;
+    clock = refreshAt;
+    expect(await ids(refreshAt)).toEqual(["p1", "p2"]);
+    const calls = fetch.mock.calls.length;
+    clearMemoryCache();
+    expect(await ids(refreshAt + 60_000)).toEqual(["p1", "p2"]);
+    expect(fetch).toHaveBeenCalledTimes(calls);
+
+    interrupted = false;
+    clock = refreshAt + 21 * 60_000;
+    expect(await ids(clock)).toEqual(["p1", "p2"]);
+    expect(fetch.mock.calls.length).toBeGreaterThan(calls);
   });
 
   it("waits and tries again when Amazon answers 503, and keeps the last good album while Amazon refuses", async () => {

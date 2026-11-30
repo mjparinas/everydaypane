@@ -23,7 +23,7 @@ export default function PrivacyPage() {
         unlocks more widgets through Stripe. Each household&rsquo;s screens and settings stay private to that household.
       </p>
 
-      <h2 className="mt-10 text-xl font-bold">Accounts and sign-in</h2>
+      <h2 className="mt-10 text-xl font-bold">Accounts and Sign-In</h2>
       <ul className="mt-3 list-disc space-y-1 pl-6 text-soft">
         <li>
           Sign-in is through Clerk (an email code, or Apple or Google when those are turned on). Everydaypane does not store passwords.

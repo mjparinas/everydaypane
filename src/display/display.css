@@ -56,6 +56,11 @@
   --snow: #e7f5ff;
   --bolt: #ffd43b;
   --font: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* Wall type floors (design review, 2026-11-26): a 21.5" 1080p panel is read from two or three metres, where 11 to
+     14 px text was a smudge. Small labels, captions and meta never go below --t-meta; secondary lines (times, places,
+     forecast days, list rows in a small tile) never below --t-small. Map credits are the one exception. */
+  --t-meta: 16px;
+  --t-small: 18px;
   color-scheme: dark;
 }
 :root[data-mode="day"] {
@@ -177,7 +182,7 @@ html.portrait-view .stage {
 
 .cell {
   position: relative;
-  container-type: size;
+  container: cell / size;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
@@ -249,8 +254,18 @@ html.portrait-view .stage {
   display: block;
   animation: saver-in 1.5s ease-out;
 }
-.saving .stage {
+.saving .stage:not(.idle-stage) {
   visibility: hidden;
+}
+/* The idle view (Melvin, 2026-11-26): an ordinary view drawn in the saver. Taps go to the saver, which only wakes. */
+.saver-view {
+  background: radial-gradient(120% 120% at 0% 0%, var(--bg2), var(--bg) 60%);
+}
+.idle-stage {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  pointer-events: none;
 }
 .saver .w-photos {
   border-radius: 0;
@@ -280,13 +295,16 @@ html.portrait-view .stage {
 }
 .offline {
   position: absolute;
+  z-index: 40;
   right: 16px;
-  bottom: 12px;
-  padding: 6px 12px;
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 52px);
+  padding: 10px 20px;
   border-radius: 999px;
-  font-size: calc(14px * var(--font-scale, 1));
-  background: color-mix(in srgb, var(--surface) 90%, transparent);
-  color: var(--muted);
+  font-size: calc(22px * var(--font-scale, 1));
+  font-weight: 700;
+  background: #f59f00;
+  color: #1a1300;
+  box-shadow: 0 4px 18px rgb(0 0 0 / 0.25);
   opacity: 0;
   transform: translateY(8px);
   transition:
@@ -297,12 +315,36 @@ html.portrait-view .stage {
   opacity: 1;
   transform: none;
 }
+/* Free walls: the mark remains visible over every layer without taking touches. */
+.brand-mark {
+  position: fixed;
+  z-index: 2147483647;
+  left: max(10px, env(safe-area-inset-left));
+  top: max(10px, env(safe-area-inset-top));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 600;
+  opacity: 0.3;
+  pointer-events: none;
+}
+.brand-mark img {
+  width: 26px;
+  height: 26px;
+}
+/* Widgets fed from the server dim while the screen can't reach it; the ones the screen works out itself don't. */
+.app.is-offline .cell:not(.cell-clock, .cell-date, .cell-moon, .cell-timer, .cell-pomodoro, .cell-photos, .cell-whiteboard) {
+  opacity: 0.55;
+  transition: opacity 0.4s;
+}
 
 .updating {
   position: absolute;
   right: 16px;
   top: 16px;
-  z-index: 51;
+  z-index: 2147483647;
   display: flex;
   align-items: center;
   gap: 7px;
@@ -347,7 +389,7 @@ html.portrait-view .stage {
   }
 }
 
-/* Admin preview only: quiet day/night swap, kept out of the way of widgets. */
+/* Day/night swap, kept above widgets. */
 .preview-mode {
   position: absolute;
   right: 12px;
@@ -372,25 +414,43 @@ html.portrait-view .stage {
   opacity: 0.9;
   outline: none;
 }
+.wall-mode {
+  position: fixed;
+  z-index: 2147483647;
+  left: auto;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  min-height: 44px;
+  padding: 8px 16px;
+  background: color-mix(in srgb, var(--surface) 45%, transparent);
+  color: var(--text);
+  font-size: calc(16px * var(--font-scale, 1));
+  opacity: 0.75;
+}
+.saving .wall-mode,
+.saving .lock-display {
+  visibility: hidden;
+}
 
 /* Soft-lock the wall (hold): clears cookies, back to the QR gate. Quiet so it doesn't fight widgets. */
 .lock-display {
-  position: absolute;
-  left: 12px;
-  bottom: 12px;
-  z-index: 30;
+  position: fixed;
+  left: max(12px, env(safe-area-inset-left));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  z-index: 2147483647;
+  min-height: 44px;
   margin: 0;
-  padding: 4px 10px;
+  padding: 8px 16px;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--text) 18%, transparent);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--surface) 70%, transparent);
-  color: var(--muted);
+  background: color-mix(in srgb, var(--surface) 45%, transparent);
+  color: var(--text);
   font: inherit;
-  font-size: calc(12px * var(--font-scale, 1));
+  font-size: calc(16px * var(--font-scale, 1));
   font-weight: 500;
   letter-spacing: 0.02em;
-  opacity: 0.4;
+  opacity: 0.75;
   cursor: pointer;
   touch-action: manipulation;
   transition:
@@ -405,6 +465,11 @@ html.portrait-view .stage {
 }
 .lock-display.holding {
   border-color: var(--danger);
+}
+.wall-mode:focus-visible,
+.lock-display:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
 }
 .lock-display:disabled {
   opacity: 0.55;
@@ -433,14 +498,14 @@ html.portrait-view .stage {
 
 .w-label {
   color: var(--muted);
-  font-size: calc(clamp(12px, 9cqh, 22px) * var(--font-scale, 1));
+  font-size: calc(clamp(var(--t-meta), 9cqh, 24px) * var(--font-scale, 1));
   font-weight: 600;
   letter-spacing: 0.02em;
   text-transform: uppercase;
 }
 .w-sub {
   color: var(--muted);
-  font-size: calc(clamp(11px, 7cqh, 18px) * var(--font-scale, 1));
+  font-size: calc(clamp(var(--t-meta), 7cqh, 20px) * var(--font-scale, 1));
 }
 .w-empty {
   color: var(--muted);
@@ -448,7 +513,7 @@ html.portrait-view .stage {
   place-items: center;
   height: 100%;
   text-align: center;
-  font-size: calc(clamp(12px, 8cqh, 20px) * var(--font-scale, 1));
+  font-size: calc(clamp(var(--t-small), 8cqh, 24px) * var(--font-scale, 1));
 }
 
 /* Clock */
@@ -468,14 +533,14 @@ html.portrait-view .stage {
   font-size: calc(min(70cqh, 26cqw) * var(--font-scale, 1));
 }
 .c-s {
-  font-size: 0.38em;
+  font-size: max(0.38em, var(--t-meta));
   color: var(--muted);
   font-weight: 600;
   letter-spacing: 0;
-  margin-left: 0.1em;
+  margin-left: 0.3em;
 }
 .c-ampm {
-  font-size: 0.28em;
+  font-size: max(0.28em, var(--t-meta));
   color: var(--muted);
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -500,7 +565,7 @@ html.portrait-view .stage {
   opacity: 0.55;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  font-size: 0.7em;
+  font-size: max(0.7em, var(--t-meta));
 }
 .c-nixie .c-time {
   color: #ff7a3d;
@@ -649,7 +714,7 @@ html.portrait-view .stage {
 .d-rest {
   color: var(--muted);
   font-weight: 500;
-  font-size: calc(min(28cqh, 11cqw) * var(--font-scale, 1));
+  font-size: calc(max(var(--t-meta), min(28cqh, 11cqw)) * var(--font-scale, 1));
 }
 
 /* Sunrise and sunset — sizes track the cell so a 1- or 2-row tile fills the height (Melvin, 2026-11-22).
@@ -686,7 +751,7 @@ html.portrait-view .stage {
 }
 .st-label {
   color: var(--muted);
-  font-size: calc(min(12cqh, 4cqw) * var(--font-scale, 1));
+  font-size: calc(max(var(--t-meta), min(12cqh, 4cqw)) * var(--font-scale, 1));
   font-weight: 600;
   line-height: 1.1;
   overflow: hidden;
@@ -703,11 +768,20 @@ html.portrait-view .stage {
 }
 .st-daylight {
   color: var(--muted);
-  font-size: calc(min(10cqh, 3.8cqw) * var(--font-scale, 1));
+  font-size: calc(max(var(--t-meta), min(10cqh, 3.8cqw)) * var(--font-scale, 1));
   text-align: center;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.st-moon {
+  color: var(--muted);
+  font-size: calc(max(var(--t-meta), min(10cqh, 3.8cqw)) * var(--font-scale, 1));
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* One-row cells: drop daylight and use almost the full height for the times. */
@@ -720,7 +794,8 @@ html.portrait-view .stage {
     flex: 1;
     min-width: 0;
   }
-  .st-daylight {
+  .st-daylight,
+  .st-moon {
     display: none;
   }
   .st-icon {
@@ -734,26 +809,29 @@ html.portrait-view .stage {
   }
 }
 
-/* Weather — fonts are cell-relative; [data-dense] tightens them when hourly + days share a
-   1080p tile so temp/meta don't collide with the rows below. */
+/* Weather (Melvin, 2026-11-26: today's weather must be clearly bigger and more prominent than the other days).
+   .wx-now takes whatever height the forecast rows leave and is its own size container, so the temperature, icon and
+   condition scale with that space (cqh/cqw inside it), while the forecast rows stay small and secondary. Without
+   the current conditions, the forecast rows keep their larger cell-relative size. */
 .w-weather {
   display: flex;
   flex-direction: column;
-  gap: 4cqh;
+  gap: 3cqh;
   height: 100%;
   overflow: hidden;
 }
 .wx-now {
   display: flex;
   align-items: center;
-  gap: 3cqw;
+  gap: 4cqw;
   flex: 1 1 0;
   min-height: 0;
   min-width: 0;
   overflow: hidden;
+  container-type: size;
 }
 .wx-now-icon {
-  height: min(100%, 36cqh, 32cqw);
+  height: min(100cqh, 28cqw);
   aspect-ratio: 1;
   flex: none;
 }
@@ -761,54 +839,49 @@ html.portrait-view .stage {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 0.12em;
+  gap: 2cqh;
   min-width: 0;
   overflow: hidden;
 }
 .wx-temp {
-  font-size: calc(min(24cqh, 12cqw) * var(--font-scale, 1));
+  font-size: calc(min(58cqh, 22cqw) * var(--font-scale, 1));
   font-weight: 700;
   letter-spacing: -0.04em;
-  line-height: 0.95;
+  line-height: 0.9;
 }
 .wx-desc {
-  font-size: calc(min(7.5cqh, 4cqw) * var(--font-scale, 1));
+  font-size: calc(min(15cqh, 6cqw) * var(--font-scale, 1));
   font-weight: 600;
+  line-height: 1.1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.wx-meta,
-.wx-extra {
+.wx-meta {
   color: var(--muted);
-  font-size: calc(min(5.2cqh, 2.8cqw) * var(--font-scale, 1));
+  font-size: calc(max(var(--t-meta), min(9.5cqh, 3.8cqw)) * var(--font-scale, 1));
+  line-height: 1.15;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .wx-extra {
   flex: 0 0 auto;
+  color: var(--muted);
+  font-size: calc(max(var(--t-meta), min(4.4cqh, 2.4cqw)) * var(--font-scale, 1));
   font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .wx-hilo {
   margin-left: auto;
   display: grid;
   gap: 0.2em;
   text-align: right;
-  font-size: calc(min(6.5cqh, 3.2cqw) * var(--font-scale, 1));
+  font-size: calc(min(13cqh, 4.8cqw) * var(--font-scale, 1));
   font-weight: 600;
   flex: none;
-}
-.w-weather[data-dense="1"] {
-  gap: 2.5cqh;
-}
-.w-weather[data-dense="1"] .wx-hour,
-.w-weather[data-dense="1"] .wx-day {
-  font-size: calc(min(4.5cqh, 2.4cqw) * var(--font-scale, 1));
-}
-.w-weather[data-dense="1"] .wx-hour .icon,
-.w-weather[data-dense="1"] .wx-day .icon {
-  width: calc(min(9cqh, 4.5cqw) * var(--wx-icon-scale, 1));
 }
 .wx-hi {
   color: var(--text);
@@ -818,16 +891,26 @@ html.portrait-view .stage {
 }
 .wx-pop {
   color: var(--rain);
-  font-size: 0.85em;
+  font-size: max(0.9em, var(--t-meta));
 }
+/* Forecast rows (Melvin, 2026-11-26: the days felt crowded, hi/lo nearly touching the next day). Each day or hour
+   gets at least 4.6em; when the row can't fit them all, the later ones wrap to a zero-height second row and are
+   clipped, so a narrow tile shows fewer days instead of squeezing them together. The font size lives on the row so
+   that em is the day's own size. */
 .wx-hours,
 .wx-days {
   display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: 1cqw;
+  grid-template-columns: repeat(auto-fit, minmax(4.6em, 1fr));
+  grid-template-rows: auto;
+  grid-auto-rows: 0;
+  column-gap: 0.6em;
+  row-gap: 0;
+  overflow: hidden;
   flex: 0 0 auto;
   min-height: 0;
+  font-size: calc(max(var(--t-small), min(5.6cqh, 3cqw)) * var(--font-scale, 1));
+  font-weight: 600;
+  line-height: 1.15;
 }
 .wx-hour,
 .wx-day {
@@ -835,36 +918,70 @@ html.portrait-view .stage {
   justify-items: center;
   align-content: start;
   gap: 0.2em;
+  min-width: 0;
   text-align: center;
-  font-size: calc(min(5.6cqh, 3cqw) * var(--font-scale, 1));
-  font-weight: 600;
-  line-height: 1.15;
+  white-space: nowrap;
+}
+.wx-day .wx-pop {
+  margin-top: 0.1em;
 }
 .wx-day .icon,
 .wx-hour .icon {
   width: calc(min(14cqh, 7cqw) * var(--wx-icon-scale, 1));
   aspect-ratio: 1;
 }
-/* A short, wide weather cell (the night view's strip) puts now and the days side by side. */
-@container (max-height: 300px) and (min-aspect-ratio: 2.5) {
+/* Beside today's weather the forecast is a quieter strip: smaller than today, but still read from across the kitchen
+   (it was 11 to 13 px before the design review, 2026-11-26). */
+.w-weather[data-now="1"] .wx-hours,
+.w-weather[data-now="1"] .wx-days {
+  font-size: calc(max(var(--t-small), min(5.2cqh, 2.6cqw)) * var(--font-scale, 1));
+}
+.w-weather[data-now="1"] .wx-hour,
+.w-weather[data-now="1"] .wx-day {
+  gap: 0.15em;
+}
+.w-weather[data-now="1"] .wx-day .icon,
+.w-weather[data-now="1"] .wx-hour .icon {
+  width: calc(min(9cqh, 4.5cqw) * var(--wx-icon-scale, 1));
+}
+/* Hourly + day rows share the tile: tighter still, so today's weather keeps most of the height. */
+.w-weather[data-dense="1"] {
+  gap: 2cqh;
+}
+.w-weather[data-dense="1"] .wx-hours,
+.w-weather[data-dense="1"] .wx-days {
+  font-size: calc(max(var(--t-meta), min(4.4cqh, 2.3cqw)) * var(--font-scale, 1));
+}
+.w-weather[data-dense="1"] .wx-hour .icon,
+.w-weather[data-dense="1"] .wx-day .icon {
+  width: calc(min(6.5cqh, 3.4cqw) * var(--wx-icon-scale, 1));
+}
+/* A short, wide weather cell (the night view's strip) puts now and the days side by side. There .wx-now stops being
+   a size container and is only as wide as what it holds (up to 55 % of the cell), so the forecast takes all the
+   width left instead of a fixed half with an empty gap before it (Melvin, 2026-11-26). Its sizes are the same as
+   before, written in the cell's units (it used to be half the cell wide). The query names the cell, because in the
+   other layouts .wx-now is a container too and would otherwise answer it. */
+@container cell (max-height: 300px) and (min-aspect-ratio: 2.5) {
   .w-weather {
     flex-direction: row;
     align-items: center;
-    gap: 3cqw;
+    gap: 2.5cqw;
   }
   .wx-now {
+    container-type: normal;
     flex: 0 1 auto;
+    max-width: 55cqw;
     height: 100%;
-    container-type: size;
+    gap: 2cqw;
   }
   .wx-now-icon {
-    height: min(64cqh, 15cqw);
+    height: min(90cqh, 16cqw);
   }
   .wx-temp {
-    font-size: calc(min(42cqh, 9cqw) * var(--font-scale, 1));
+    font-size: calc(min(66cqh, 13cqw) * var(--font-scale, 1));
   }
   .wx-desc {
-    font-size: calc(min(14cqh, 3.2cqw) * var(--font-scale, 1));
+    font-size: calc(min(18cqh, 4cqw) * var(--font-scale, 1));
   }
   .wx-meta,
   .wx-hilo,
@@ -875,13 +992,13 @@ html.portrait-view .stage {
   .wx-days {
     flex: 1 1 0;
   }
-  .wx-day,
-  .wx-hour {
-    font-size: calc(min(11cqh, 2.4cqw) * var(--font-scale, 1));
+  .w-weather[data-now] .wx-days,
+  .w-weather[data-now] .wx-hours {
+    font-size: calc(max(var(--t-small), min(9cqh, 2.4cqw)) * var(--font-scale, 1));
   }
-  .wx-day .icon,
-  .wx-hour .icon {
-    width: calc(min(28cqh, 5.5cqw) * var(--wx-icon-scale, 1));
+  .w-weather[data-now] .wx-day .icon,
+  .w-weather[data-now] .wx-hour .icon {
+    width: calc(min(22cqh, 4.5cqw) * var(--wx-icon-scale, 1));
   }
 }
 .wx-dn,
@@ -889,7 +1006,7 @@ html.portrait-view .stage {
   color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  font-size: 0.85em;
+  font-size: max(0.9em, var(--t-meta));
 }
 .wx-dt {
   display: flex;
@@ -916,7 +1033,7 @@ html.portrait-view .stage {
   letter-spacing: -0.03em;
 }
 .air-name {
-  font-size: calc(min(13cqh, 7cqw) * var(--font-scale, 1));
+  font-size: calc(max(var(--t-small), min(13cqh, 7cqw)) * var(--font-scale, 1));
   font-weight: 600;
 }
 .air-bar {
@@ -1001,12 +1118,16 @@ html.portrait-view .stage {
   padding: 2cqmin;
 }
 .wifi-text {
+  flex: 1;
   min-width: 0;
 }
 .wifi-ssid {
+  /* One line, shrunk to fit: "ParinasH / ome" broke the network's name mid-word (design review, 2026-11-26). */
+  overflow: hidden;
   font-size: calc(min(16cqh, 9cqw) * var(--font-scale, 1));
   font-weight: 700;
-  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 @container (max-aspect-ratio: 1.1) {
   .w-wifi {
@@ -1023,25 +1144,91 @@ html.portrait-view .stage {
 }
 
 /* Countdown */
+/* Sized for the tile (two dates used a third of a tall tile, design review 2026-11-26); fillTile steps it down when a
+   long list overflows. */
 .w-countdown {
   display: flex;
   flex-direction: column;
-  gap: 3cqh;
+  gap: 0.5em;
   height: 100%;
+  overflow: hidden;
+  font-size: calc(clamp(var(--t-small), min(9cqh, 6.5cqw), 48px) * var(--font-scale, 1));
 }
 .cd-row {
   display: flex;
   align-items: center;
   gap: 0.6em;
-  font-size: calc(min(9cqh, 6.5cqw) * var(--font-scale, 1));
   min-width: 0;
 }
 .cd-first {
-  font-size: calc(min(13cqh, 8cqw) * var(--font-scale, 1));
+  font-size: 1.35em;
   font-weight: 600;
+}
+/* Tall and narrow: the days go under the name, so both can be large. */
+@container cell (max-aspect-ratio: 0.9) {
+  .w-countdown {
+    font-size: calc(clamp(var(--t-small), min(8cqh, 9cqw), 48px) * var(--font-scale, 1));
+    gap: 0.8em;
+  }
+  .cd-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: 0.5em;
+  }
+  .cd-days {
+    grid-column: 2;
+  }
+  .cd-name {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
 }
 .cd-emoji {
   flex: none;
+}
+.cd-photo {
+  flex: none;
+  width: 1.3em;
+  height: 1.3em;
+  border-radius: 50%;
+  object-fit: cover;
+}
+/* The day itself: the event leads the tile, its photo as large as the space allows. */
+.cd-hero {
+  display: flex;
+  align-items: center;
+  gap: 4cqw;
+  flex: 1 1 auto;
+  min-height: 0;
+  font-size: calc(min(12cqh, 7cqw) * var(--font-scale, 1));
+}
+.cd-hero .cd-emoji {
+  font-size: 1.6em;
+}
+.cd-hero-img {
+  flex: none;
+  width: min(38cqw, 55cqh);
+  height: min(38cqw, 55cqh);
+  border-radius: 50%;
+  object-fit: cover;
+  box-shadow: 0 0 0 0.12em var(--accent);
+}
+.cd-hero-text {
+  min-width: 0;
+}
+.cd-hero-title {
+  font-weight: 700;
+  line-height: 1.15;
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+.cd-hero-sub {
+  color: var(--muted);
+  font-size: 0.6em;
+  margin-top: 0.2em;
 }
 .cd-name {
   flex: 1;
@@ -1064,18 +1251,24 @@ html.portrait-view .stage {
 }
 
 /* Note */
+/* The title sits at the top like every other widget's label, and the note itself is centred in the space left,
+   set off by an accent rule (Melvin, 2026-11-26: "the note title should be at the top … style the note nicer"). */
 .w-note {
   display: flex;
   flex-direction: column;
   gap: 0.4em;
   height: 100%;
-  justify-content: center;
+  overflow: hidden;
 }
 .note-text {
+  margin-block: auto;
+  padding-left: 0.55em;
+  border-left: max(4px, 0.14em) solid var(--accent);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-weight: 600;
-  line-height: 1.2;
+  font-weight: 650;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
 }
 .note-s .note-text {
   font-size: calc(min(10cqh, 6cqw) * var(--font-scale, 1));
@@ -1128,7 +1321,7 @@ html.portrait-view .stage {
   border-radius: calc(var(--radius) * 0.6);
   padding: 0.45em 0.7em;
   color: #1d1d1f;
-  font-size: calc(min(8cqh, 6cqw) * var(--font-scale, 1));
+  font-size: calc(max(var(--t-small), min(8cqh, 6cqw)) * var(--font-scale, 1));
   flex: none;
 }
 .msg-yellow {
@@ -1154,7 +1347,7 @@ html.portrait-view .stage {
 }
 .msg-meta {
   margin-top: 0.2em;
-  font-size: 0.7em;
+  font-size: max(0.7em, var(--t-meta));
   opacity: 0.65;
 }
 
@@ -1165,12 +1358,12 @@ html.portrait-view .stage {
   gap: 0.45em;
   height: 100%;
   overflow: hidden;
-  font-size: calc(clamp(13px, min(4.6cqw, 9cqh), 26px) * var(--font-scale, 1));
+  font-size: calc(clamp(var(--t-small), min(4.6cqw, 9cqh), 30px) * var(--font-scale, 1));
   mask-image: linear-gradient(#000 90%, transparent);
 }
 .ml-one {
   justify-content: space-evenly;
-  font-size: calc(clamp(14px, min(6.5cqw, 11cqh), 40px) * var(--font-scale, 1));
+  font-size: calc(clamp(20px, min(6.5cqw, 11cqh), 44px) * var(--font-scale, 1));
   mask-image: none;
 }
 .ml-day {
@@ -1179,7 +1372,7 @@ html.portrait-view .stage {
 }
 .ml-date {
   color: var(--muted);
-  font-size: 0.75em;
+  font-size: max(0.75em, var(--t-meta));
   font-weight: 600;
 }
 .ml-today .ml-date {
@@ -1199,7 +1392,7 @@ html.portrait-view .stage {
   flex: none;
   min-width: 6.2em;
   color: var(--muted);
-  font-size: 0.7em;
+  font-size: max(0.75em, var(--t-meta));
 }
 .ml-text {
   min-width: 0;
@@ -1229,13 +1422,17 @@ html.portrait-view .stage {
   gap: 0.6em;
   height: 100%;
   overflow: hidden;
-  font-size: calc(clamp(14px, 4.4cqw, 26px) * var(--font-scale, 1));
+  /* Sized for the whole tile; fillTile steps it down while a busy day overflows (design review, 2026-11-26). */
+  font-size: calc(clamp(20px, min(7cqh, 5.4cqw), 44px) * var(--font-scale, 1));
+}
+/* Only a list that still runs past the tile at the smallest size fades out at the bottom. */
+.w-agenda[data-over] {
   mask-image: linear-gradient(#000 88%, transparent);
 }
 .ag-head {
   margin: 0 0 0.3em;
   color: var(--muted);
-  font-size: 0.72em;
+  font-size: max(0.75em, var(--t-meta));
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -1261,7 +1458,7 @@ html.portrait-view .stage {
 }
 .ag-time {
   color: var(--muted);
-  font-size: 0.82em;
+  font-size: max(0.85em, var(--t-meta));
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -1278,6 +1475,31 @@ html.portrait-view .stage {
 .ag-past {
   opacity: 0.45;
 }
+/* A tall, narrow schedule puts each time above its title, so titles can be large and take two lines instead of
+   ending in "…" at a third of the width (design review, 2026-11-26). */
+@container cell (max-aspect-ratio: 1) {
+  .w-agenda {
+    font-size: calc(clamp(20px, min(7cqh, 7.5cqw), 48px) * var(--font-scale, 1));
+  }
+  .ag-list {
+    gap: 0.7em;
+  }
+  .ag-row {
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: 0.05em;
+  }
+  .ag-time,
+  .ag-title {
+    grid-column: 2;
+  }
+  .ag-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: 1.2;
+    white-space: normal;
+  }
+}
 .ag-free {
   font-size: 1em;
 }
@@ -1287,12 +1509,29 @@ html.portrait-view .stage {
   display: flex;
   flex-direction: column;
   height: 100%;
-  font-size: calc(clamp(11px, 1.6cqw, 18px) * var(--font-scale, 1));
+  font-size: calc(clamp(14px, 1.7cqw, 20px) * var(--font-scale, 1));
 }
 .mo-title {
   margin-bottom: 0.4em;
   font-size: 1.6em;
   font-weight: 700;
+}
+.mo-title-slide {
+  position: relative;
+  overflow: hidden;
+  line-height: 1.25;
+}
+.mo-title-line {
+  display: block;
+  white-space: nowrap;
+  will-change: transform;
+}
+.mo-title-line[hidden] {
+  display: none;
+}
+.mo-title-next {
+  position: absolute;
+  inset: 0;
 }
 .mo-grid {
   display: grid;
@@ -1381,7 +1620,7 @@ html.portrait-view .stage {
 }
 .mo-more {
   color: var(--muted);
-  font-size: 0.75em;
+  font-size: 0.85em;
 }
 .mo-dots {
   display: flex;
@@ -1544,7 +1783,7 @@ html.portrait-view .stage {
   padding: 0.1em 0.55em;
   border-radius: 999px;
   color: #fff;
-  font-size: 0.8em;
+  font-size: max(0.8em, var(--t-meta));
   font-weight: 600;
   white-space: nowrap;
 }
@@ -1822,6 +2061,130 @@ html.portrait-view .stage {
   text-overflow: ellipsis;
 }
 
+/* Border wait times: a row per crossing, a coloured dot and the minutes for each direction. */
+.w-border {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+  height: 100%;
+  overflow: hidden;
+  font-size: calc(clamp(12px, min(4.5cqw, 9cqh), 28px) * var(--font-scale, 1));
+}
+.bw-grid {
+  display: grid;
+  gap: 0.45em;
+}
+.bw-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) 1fr 1fr;
+  gap: 0.6em;
+  align-items: center;
+}
+.bw-one .bw-row {
+  grid-template-columns: minmax(0, 1.3fr) 1fr;
+}
+.bw-head,
+.bw-foot,
+.bw-nexus {
+  color: var(--muted);
+  font-size: 0.75em;
+}
+.bw-name {
+  overflow: hidden;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.bw-wait {
+  display: grid;
+  font-variant-numeric: tabular-nums;
+}
+.bw-min::before {
+  display: inline-block;
+  width: 0.55em;
+  height: 0.55em;
+  margin-right: 0.4em;
+  border-radius: 50%;
+  background: color-mix(in srgb, currentColor 25%, transparent);
+  vertical-align: 0.1em;
+  content: "";
+}
+.bw-1 .bw-min::before {
+  background: #40c057;
+}
+.bw-2 .bw-min::before {
+  background: #fab005;
+}
+.bw-3 .bw-min::before {
+  background: #fa5252;
+}
+.bw-3 .bw-min {
+  color: #fa5252;
+}
+.bw-best .bw-min {
+  font-weight: 700;
+}
+.bw-old {
+  color: var(--muted);
+}
+.bw-foot {
+  margin-top: auto;
+}
+
+/* Gas prices: a row per station, the price large on the left, the cheapest one in green. */
+.w-gas {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+  height: 100%;
+  overflow: hidden;
+  font-size: calc(clamp(12px, min(5cqw, 9cqh), 28px) * var(--font-scale, 1));
+}
+.gas-list {
+  display: grid;
+  gap: 0.5em;
+}
+.gas-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 0.7em;
+  align-items: baseline;
+}
+.gas-price {
+  grid-row: span 2;
+  font-size: 1.35em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.gas-best .gas-price {
+  color: #40c057;
+}
+.gas-where {
+  display: grid;
+  min-width: 0;
+}
+.gas-name,
+.gas-addr {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.gas-name {
+  font-weight: 600;
+}
+.gas-addr,
+.gas-meta,
+.gas-foot {
+  color: var(--muted);
+  font-size: 0.75em;
+}
+.gas-meta {
+  grid-column: 2;
+}
+.gas-foot {
+  margin-top: auto;
+}
+
 /* TransLink departures */
 .w-transit {
   display: flex;
@@ -1833,10 +2196,15 @@ html.portrait-view .stage {
 }
 .tl-stop {
   display: grid;
+  align-content: start;
   gap: 0.25em;
   min-height: 0;
+  overflow: hidden;
 }
 .tl-name {
+  /* Never squeezed to nothing: without the stop's name, two stops' buses read as one list out of order. */
+  min-height: 1.3em;
+  line-height: 1.3;
   overflow: hidden;
   color: var(--muted);
   font-size: 0.8em;
@@ -1900,9 +2268,10 @@ html.portrait-view .stage {
   font-size: 0.8em;
 }
 .tl-src {
+  flex: none;
   margin-top: auto;
   color: var(--muted);
-  font-size: 0.6em;
+  font-size: max(0.6em, 14px);
 }
 
 /* Sports: one row per team with its colour down the left; the score or the next game's time on the right. */
@@ -1972,6 +2341,136 @@ html.portrait-view .stage {
   }
 }
 
+/* Message pop-ups (Melvin, 2026-11-26): new message board notes stacked in the bottom-right corner, in the sender's
+   colour, until someone taps Dismiss. Above the widgets, under the screen saver, night dimming, doorbell and alert
+   strip. Oldest at the top, newest by the corner; a dismissed note fades and the ones above slide down (popups.ts). */
+.popups {
+  position: absolute;
+  z-index: 14;
+  right: 28px;
+  bottom: 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 14px;
+  width: min(460px, 32vw);
+  max-height: calc(100% - 56px);
+  pointer-events: none;
+}
+.app.is-offline .popups {
+  bottom: 64px;
+}
+.pop {
+  box-sizing: border-box;
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "head act"
+    "text text";
+  align-items: center;
+  column-gap: 16px;
+  row-gap: 6px;
+  padding: 14px 14px 20px 22px;
+  border-radius: calc(var(--radius) * 0.75);
+  color: #1d1d1f;
+  font-family: var(--font);
+  box-shadow:
+    0 18px 40px -18px rgb(0 0 0 / 0.55),
+    0 2px 6px rgb(0 0 0 / 0.18);
+  pointer-events: auto;
+  transition:
+    opacity 240ms ease-out,
+    scale 240ms ease-out;
+}
+.pop.entering {
+  animation: pop-in 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pop.leaving {
+  opacity: 0;
+  scale: 0.96;
+  pointer-events: none;
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateX(32px);
+  }
+}
+.pop-head {
+  grid-area: head;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+}
+.pop-from {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 22px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pop-time {
+  flex: none;
+  font-size: var(--t-meta);
+  font-weight: 500;
+  color: rgb(29 29 31 / 0.68);
+}
+.pop-text {
+  grid-area: text;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  padding-right: 8px;
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.22;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.pop-dismiss {
+  grid-area: act;
+  min-height: 52px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: calc(var(--radius) * 0.55);
+  background: rgb(29 29 31 / 0.1);
+  color: #1d1d1f;
+  font: inherit;
+  font-size: 20px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pop-dismiss:active {
+  background: rgb(29 29 31 / 0.2);
+}
+.pop-dismiss:focus-visible {
+  outline: 3px solid #1d1d1f;
+  outline-offset: 2px;
+}
+.pop-more {
+  display: none;
+  order: -1;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  color: var(--text);
+  font-size: var(--t-meta);
+  font-weight: 700;
+  box-shadow: 0 6px 18px -8px rgb(0 0 0 / 0.5);
+}
+.pop-more.show {
+  display: block;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pop {
+    transition: none;
+  }
+}
+
 /* Emergency strip: across the top, pushing the layout down rather than covering it or the whole screen. */
 .alert-strip {
   position: relative;
@@ -1986,6 +2485,9 @@ html.portrait-view .stage {
   font-size: calc(clamp(16px, 1.6vw, 30px) * var(--font-scale, 1));
   box-shadow: 0 4px 24px rgb(0 0 0 / 0.35);
   cursor: pointer;
+}
+.alert-strip.notice {
+  background: #3b5bdb;
 }
 .alert-strip.show {
   display: flex;
@@ -2013,6 +2515,65 @@ html.portrait-view .stage {
 .as-close {
   flex: none;
   font-size: 0.75em;
+}
+/* Opened strip: every alert with its details, and Dismiss as its own button (design review, 2026-11-26). */
+.alert-strip.open {
+  flex-direction: column;
+  align-items: stretch;
+  cursor: default;
+}
+.as-list {
+  display: grid;
+  gap: 0.6em;
+  max-height: 55vh;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  list-style: none;
+}
+.as-item {
+  display: flex;
+  gap: 0.6em;
+}
+.as-body {
+  min-width: 0;
+}
+.as-desc {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 0.8em;
+  opacity: 0.9;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.as-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.6em;
+}
+.as-hint {
+  flex: 1;
+  font-size: 0.75em;
+  opacity: 0.85;
+}
+.as-btn {
+  min-width: 6em;
+  min-height: 64px;
+  padding: 0 1.2em;
+  border: 2px solid rgb(255 255 255 / 0.7);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+}
+.as-dismiss {
+  background: #fff;
+  color: #c92a2a;
+}
+.alert-strip.notice .as-dismiss {
+  color: #3b5bdb;
 }
 
 /* Alerts widget */
@@ -2059,6 +2620,14 @@ html.portrait-view .stage {
 }
 .al-clear {
   color: var(--muted);
+  text-align: center;
+}
+.al-ok {
+  display: block;
+  color: var(--good);
+  font-size: 2.4em;
+  font-weight: 800;
+  line-height: 1;
 }
 
 /* Photo frame: two stacked images cross-fading (opacity only). */
@@ -2073,30 +2642,85 @@ html.portrait-view .stage {
   border-radius: var(--radius);
   background: #000;
 }
+/* Photo frame (polish, 2026-11-26): each slide cross-fades on opacity; a pair splits the frame with a hairline of black. */
+.ph-slide {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity 1.5s ease-in-out;
+}
+.ph-slide.on {
+  opacity: 1;
+}
+.ph-stack {
+  flex-direction: column;
+}
+.ph-pane {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
 .ph-img {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  opacity: 0;
-  transition: opacity 1.5s ease-in-out;
-}
-.ph-cover .ph-img {
   object-fit: cover;
 }
-.ph-contain .ph-img {
+.ph-whole {
   object-fit: contain;
 }
-.ph-img.on {
-  opacity: 1;
+/* A 32-pixel copy of the photo, stretched and softened, in place of black bars. Painted once per slide. */
+.ph-soft {
+  position: absolute;
+  inset: -6%;
+  width: 112%;
+  height: 112%;
+  object-fit: cover;
+  filter: blur(24px) brightness(0.62) saturate(1.15);
+}
+@keyframes ph-drift {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.07) translate(var(--ph-x, 0), var(--ph-y, 0));
+  }
+}
+.ph-drift {
+  animation: ph-drift 30s linear both;
+  will-change: transform;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ph-drift {
+    animation: none;
+  }
+  .ph-slide {
+    transition-duration: 0.4s;
+  }
 }
 .ph-caption {
   position: absolute;
-  right: 0.8em;
-  bottom: 0.6em;
+  right: 0;
+  bottom: 0;
+  max-width: 70%;
+  padding: 2.5em 1.1em 0.8em 3em;
   color: #fff;
-  font-size: calc(clamp(12px, 2.2cqw, 20px) * var(--font-scale, 1));
-  text-shadow: 0 1px 6px rgb(0 0 0 / 0.7);
+  font-size: calc(clamp(var(--t-meta), 2.1cqw, 24px) * var(--font-scale, 1));
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  text-align: right;
+  text-shadow: 0 1px 8px rgb(0 0 0 / 0.55);
+  background: radial-gradient(120% 100% at 100% 100%, rgb(0 0 0 / 0.42), transparent 70%);
+  opacity: 0;
+  transition: opacity 1.5s ease-in-out;
+  pointer-events: none;
+}
+.ph-caption.on {
+  opacity: 1;
 }
 .w-photos .w-empty {
   position: relative;
@@ -2119,6 +2743,21 @@ html.portrait-view .stage {
 .ha-toggle.on .ha-value,
 .ha-light.on .ha-value {
   color: var(--accent);
+}
+/* On has to read from across the room, not only as the word's colour (design review, 2026-11-26): the tile fills with
+   the accent and off goes quiet. */
+.cell.ha-lit {
+  background-image: linear-gradient(
+    color-mix(in srgb, var(--ha-tint, var(--accent)) 22%, transparent),
+    color-mix(in srgb, var(--ha-tint, var(--accent)) 22%, transparent)
+  );
+  box-shadow:
+    inset 0 0 0 3px color-mix(in srgb, var(--ha-tint, var(--accent)) 60%, transparent),
+    0 10px 30px -18px rgb(0 0 0 / 0.5);
+}
+.ha-toggle:not(.on) .ha-value,
+.ha-light:not(.on) .ha-value {
+  color: var(--muted);
 }
 /* Whole-tile switch (a11y audit, 2026-11-22): still a big kitchen hit target, but a real control. */
 .ha-switch {
@@ -2207,6 +2846,7 @@ html.portrait-view .stage {
 }
 .ha-target small {
   display: block;
+  font-size: max(0.83em, var(--t-meta));
   color: var(--muted);
   font-weight: 400;
   text-transform: capitalize;
@@ -2435,7 +3075,7 @@ html.portrait-view .stage {
   flex-direction: column;
   height: 100%;
   overflow: hidden;
-  font-size: calc(clamp(14px, 4.6cqw, 26px) * var(--font-scale, 1));
+  font-size: calc(clamp(20px, min(6cqh, 5cqw), 36px) * var(--font-scale, 1));
 }
 .tk-lists {
   flex: 1;
@@ -2446,7 +3086,7 @@ html.portrait-view .stage {
 .tk-list {
   margin: 0.5em 0 0.15em;
   color: var(--muted);
-  font-size: 0.72em;
+  font-size: max(0.72em, var(--t-meta));
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -2496,7 +3136,7 @@ html.portrait-view .stage {
 .tk-due {
   flex: none;
   color: var(--muted);
-  font-size: 0.75em;
+  font-size: max(0.75em, var(--t-meta));
 }
 .tk-overdue {
   color: var(--danger);
@@ -2620,7 +3260,7 @@ html.portrait-view .stage {
   top: 0.3em;
   right: 0.5em;
   color: #555;
-  font-size: calc(9px * var(--font-scale, 1));
+  font-size: calc(12px * var(--font-scale, 1));
   text-shadow: 0 0 2px #fff;
 }
 [data-mode="night"] .rd-credit {
@@ -2727,7 +3367,7 @@ html.portrait-view .stage {
   gap: 0.5em;
   height: 100%;
   min-height: 0;
-  font-size: calc(clamp(13px, 5cqmin, 24px) * var(--font-scale, 1));
+  font-size: calc(clamp(var(--t-small), 5cqmin, 28px) * var(--font-scale, 1));
 }
 .tm-list {
   display: grid;
@@ -2837,7 +3477,7 @@ html.portrait-view .stage {
 }
 .tm-plen {
   color: var(--muted);
-  font-size: 0.8em;
+  font-size: max(0.8em, var(--t-meta));
 }
 .tm-preset:disabled {
   opacity: 0.4;
@@ -2944,7 +3584,7 @@ html.portrait-view .stage {
   gap: 0.4em;
   height: 100%;
   overflow: hidden;
-  font-size: calc(clamp(13px, min(calc(14cqw / var(--n, 1)), 6.5cqh), 28px) * var(--font-scale, 1));
+  font-size: calc(clamp(var(--t-meta), min(calc(14cqw / var(--n, 1)), 6.5cqh), 28px) * var(--font-scale, 1));
 }
 .ch-cols {
   display: grid;
@@ -2959,10 +3599,26 @@ html.portrait-view .stage {
   flex-direction: column;
   gap: 0.45em;
   min-width: 0;
+  min-height: 0;
+  /* A long list scrolls by touch inside the column rather than pushing the rewards out of reach. */
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
   padding: 0.55em 0.6em;
   border-top: 0.25em solid var(--kid);
   border-radius: calc(var(--radius) / 2);
   background: color-mix(in srgb, var(--kid) 10%, transparent);
+}
+.ch-col::-webkit-scrollbar {
+  display: none;
+}
+.ch-col > .ch-list,
+.ch-col > .ch-bands {
+  flex: none;
+  overflow: visible;
+}
+.ch-emoji {
+  flex: none;
 }
 .ch-head {
   display: flex;
@@ -3073,6 +3729,8 @@ html.portrait-view .stage {
 }
 .ch-list {
   display: grid;
+  /* minmax(0, 1fr): a long chore name wraps inside the column instead of widening the row past its edge. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.3em;
   min-height: 0;
   margin: 0;
@@ -3120,20 +3778,24 @@ html.portrait-view .stage {
   animation: ch-tick 0.35s;
 }
 .ch-title {
+  /* Two lines, then an ellipsis: "Homework d" read as a cut-off word on the wall (design review, 2026-11-26). */
+  display: -webkit-box;
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.15;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
-.ch-done .ch-title {
+.ch-done .ch-title,
+.ch-done .ch-emoji {
   text-decoration: line-through;
   opacity: 0.55;
 }
 .ch-worth {
   flex: none;
   color: #f5b301;
-  font-size: 0.7em;
+  font-size: max(0.7em, var(--t-meta));
 }
 .ch-free {
   color: var(--muted);
@@ -3293,7 +3955,7 @@ html.portrait-view .stage {
   display: flex;
   justify-content: space-between;
   gap: 0.75rem;
-  font-size: calc(0.95rem * var(--font-scale, 1));
+  font-size: calc(clamp(var(--t-small), 4.5cqw, 26px) * var(--font-scale, 1));
 }
 .p5-wrap {
   line-height: 1.35;
@@ -3308,12 +3970,31 @@ html.portrait-view .stage {
 }
 .p5-quote {
   margin: 0;
-  font-size: calc(1rem * var(--font-scale, 1));
-  line-height: 1.4;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+/* A joke, quote or affirmation fills its tile and steps down when it's long (design review, 2026-11-26). */
+.w-joke,
+.w-quotes,
+.w-affirm {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.6em;
+  height: 100%;
+  overflow: hidden;
+  font-size: calc(clamp(var(--t-small), min(14cqh, 6cqw), 48px) * var(--font-scale, 1));
+}
+.p5-quote cite {
+  display: block;
+  margin-top: 0.4em;
+  color: var(--muted);
+  font-size: 0.7em;
+  font-style: normal;
 }
 .p5-mono {
   font-family: ui-monospace, monospace;
-  font-size: calc(0.75rem * var(--font-scale, 1));
+  font-size: calc(var(--t-meta) * var(--font-scale, 1));
   line-height: 1.35;
   opacity: 0.9;
 }
@@ -3508,12 +4189,20 @@ html.portrait-view .stage {
   overflow: hidden;
 }
 .sc-state {
-  font-size: calc(min(28cqh, 12cqw) * var(--font-scale, 1));
+  font-size: calc(max(24px, min(28cqh, 12cqw)) * var(--font-scale, 1));
   font-weight: 800;
   line-height: 1.05;
 }
+/* Status colours are fixed, not the theme accent: "Open" in Sunset's orange read as a warning (design review,
+   2026-11-26). */
+:root {
+  --good: #2b8a3e;
+}
+[data-mode="night"] {
+  --good: #69db7c;
+}
 .sc-open {
-  color: var(--accent);
+  color: var(--good);
 }
 .sc-delayed {
   color: var(--sun);
@@ -3526,11 +4215,79 @@ html.portrait-view .stage {
 }
 .sc-detail {
   color: var(--muted);
-  font-size: calc(min(8cqh, 3.6cqw) * var(--font-scale, 1));
+  font-size: calc(max(var(--t-meta), min(8cqh, 3.6cqw)) * var(--font-scale, 1));
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+/* School days: today's line large, then tomorrow and the next days off */
+.w-schoolDays {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4em;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+.sd-state {
+  font-size: calc(2em * var(--font-scale, 1));
+  font-weight: 800;
+  line-height: 1.05;
+}
+.sd-school {
+  color: var(--accent);
+}
+.sd-early {
+  color: var(--sun);
+}
+.sd-off {
+  color: var(--text);
+}
+.sd-sub,
+.sd-error {
+  color: var(--muted);
+  font-size: calc(0.95em * var(--font-scale, 1));
+}
+.sd-next {
+  font-weight: 600;
+  font-size: calc(1em * var(--font-scale, 1));
+}
+.sd-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3em;
+  margin: 0.3em 0 0;
+  padding: 0.4em 0 0;
+  list-style: none;
+  min-height: 0;
+  overflow: hidden;
+  border-top: 1px solid color-mix(in srgb, var(--text) 15%, transparent);
+  font-size: calc(0.95em * var(--font-scale, 1));
+}
+.sd-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 0.6em;
+}
+.sd-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sd-break .sd-name {
+  font-weight: 700;
+}
+.sd-when {
+  grid-column: 1;
+  color: var(--muted);
+  font-size: 0.85em;
+}
+.sd-away {
+  grid-column: 2;
+  grid-row: 1;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 .pr-list {
   display: flex;
@@ -3638,6 +4395,21 @@ html.portrait-view .stage {
   font-size: 0.85em;
   color: var(--danger);
 }
+/* Week and Up next had no size of their own and drew at the page's 16 px whatever the tile (design review, 2026-11-26).
+   Both are sized for the tile and stepped down by fillTile when a busy week overflows. */
+.w-week,
+.w-upnext {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+.w-week {
+  font-size: calc(clamp(18px, min(6cqh, 2cqw), 28px) * var(--font-scale, 1));
+}
+.w-upnext {
+  font-size: calc(clamp(20px, min(9cqh, 6cqw), 44px) * var(--font-scale, 1));
+}
 .wk-grid {
   display: grid;
   grid-template-columns: repeat(var(--n, 7), minmax(0, 1fr));
@@ -3652,7 +4424,7 @@ html.portrait-view .stage {
   gap: 0.15em;
 }
 .wk-head {
-  font-size: 0.75em;
+  font-size: max(0.8em, var(--t-meta));
   font-weight: 700;
   margin: 0;
   color: var(--muted);
@@ -3664,7 +4436,7 @@ html.portrait-view .stage {
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 0.8em;
+  font-size: max(0.85em, var(--t-meta));
   line-height: 1.2;
 }
 .wk-ev {
@@ -3672,6 +4444,7 @@ html.portrait-view .stage {
   align-items: flex-start;
   gap: 0.25em;
   overflow: hidden;
+  overflow-wrap: anywhere;
 }
 .wk-dot {
   width: 0.45em;
@@ -3701,7 +4474,7 @@ html.portrait-view .stage {
   margin: 0.5em 0 0;
   padding: 0;
   list-style: none;
-  font-size: 0.85em;
+  font-size: max(0.8em, var(--t-small));
 }
 .un-row {
   display: flex;
@@ -3717,13 +4490,18 @@ html.portrait-view .stage {
 }
 .ch-rewards {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   gap: 0.35em;
   margin-top: 0.35em;
 }
 .ch-redeem {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font: inherit;
-  font-size: 0.8em;
+  font-size: max(0.8em, var(--t-meta));
   padding: 0.25em 0.5em;
   border-radius: 999px;
   border: 1px solid var(--accent);
@@ -3792,6 +4570,226 @@ html.portrait-view .stage {
   flex-direction: column;
   gap: 0.35em;
   font-size: 0.92em;
+  height: 100%;
+}
+.w-packages {
+  font-size: calc(clamp(13px, 4.6cqh, 24px) * var(--font-scale, 1));
+}
+.td-chart {
+  flex: 1 1 30%;
+  min-height: 2.5em;
+}
+.td-curve {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.td-area {
+  fill: var(--accent);
+  opacity: 0.18;
+}
+.td-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}
+.td-now {
+  stroke: var(--text);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 3;
+}
+.td-list {
+  overflow: hidden;
+}
+
+/* Moon phase */
+.w-moon,
+.w-aurora,
+.w-otd,
+.w-brief {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35em;
+  height: 100%;
+  font-size: calc(clamp(13px, 11cqh, 26px) * var(--font-scale, 1));
+}
+.mn-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+}
+.mn-disc {
+  height: min(100%, 45cqw);
+  aspect-ratio: 1;
+  flex: none;
+}
+.mn-dark {
+  fill: color-mix(in srgb, var(--text) 12%, transparent);
+}
+.mn-lit {
+  fill: #f1ecd6;
+}
+.mn-text {
+  min-width: 0;
+  display: grid;
+  gap: 0.15em;
+}
+.mn-name {
+  font-weight: 700;
+  font-size: 1.25em;
+}
+.mn-full-name {
+  font-weight: 600;
+}
+.mn-lit-pct,
+.mn-next,
+.au-note,
+.otd-ago {
+  color: var(--muted);
+  font-size: 0.85em;
+}
+.mn-next {
+  display: grid;
+}
+
+/* Aurora tonight */
+.au-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5em;
+}
+.au-kp {
+  font-size: 1.9em;
+  font-weight: 800;
+  line-height: 1;
+}
+.au-good .au-kp,
+.au-possible .au-kp {
+  color: #51cf66;
+}
+.au-slim .au-kp {
+  color: var(--sun);
+}
+.au-storm {
+  font-weight: 700;
+  color: var(--danger);
+}
+.au-chance {
+  font-weight: 600;
+}
+.au-bars {
+  flex: 1;
+  min-height: 1.5em;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 3px;
+  align-items: end;
+}
+.au-bar {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-width: 0;
+}
+.au-fill {
+  flex: 1;
+  background: color-mix(in srgb, var(--muted) 45%, transparent);
+  border-radius: 3px 3px 0 0;
+  transform-origin: bottom;
+}
+.au-seen .au-fill {
+  background: var(--muted);
+}
+.au-hit .au-fill {
+  background: #51cf66;
+}
+.au-hour {
+  color: var(--muted);
+  font-size: 0.6em;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* On this day */
+.otd-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.45em;
+  overflow: hidden;
+  font-size: 0.85em;
+}
+.otd-one {
+  font-size: 1em;
+}
+.otd-item {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 0.6em;
+}
+.otd-year {
+  font-weight: 800;
+  color: var(--accent);
+}
+.otd-ago {
+  grid-column: 2;
+}
+
+/* Morning brief: the text steps down (--fit, set by the widget) until it fits the tile. */
+.bf-body {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: calc(1.5em * var(--fit, 1));
+}
+.bf-body.bf-scroll {
+  overflow-y: auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+}
+.bf-sentence {
+  font-weight: 600;
+  line-height: 1.3;
+  text-wrap: pretty;
+}
+.bf-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  align-content: start;
+  gap: 0.35em;
+  font-size: calc(1.05em * var(--fit, 1));
+}
+.bf-item {
+  display: flex;
+  gap: 0.55em;
+  align-items: baseline;
+}
+.bf-icon {
+  flex: none;
+  width: 1.3em;
+  text-align: center;
+}
+.bf-text {
+  font-weight: 600;
+}
+.bf-detail {
+  margin-left: 0.5em;
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 0.85em;
+}
+.bf-alert .bf-text {
+  color: var(--danger);
+}
+.bf-warn .bf-text {
+  color: var(--sun);
 }
 .pk-list,
 .td-list {
@@ -3804,16 +4802,110 @@ html.portrait-view .stage {
 .pk-row,
 .td-row {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: auto 1fr auto;
   gap: 0.25em 0.5em;
 }
-.pk-title,
+.td-kind {
+  color: var(--muted);
+}
+.td-list {
+  font-size: max(1em, var(--t-small));
+}
 .td-when {
   font-weight: 600;
 }
 .pk-hint {
   font-size: 0.85em;
   opacity: 0.75;
+}
+/* Packages: title and status on one line, the expected day, carrier and latest scan under them. */
+.pk-list {
+  overflow: hidden;
+}
+.pk-row {
+  grid-template-columns: 1fr auto;
+  gap: 0 0.5em;
+}
+.pk-title {
+  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pk-status {
+  color: var(--muted);
+}
+.pk-summary {
+  grid-column: 1 / -1;
+  font-size: 0.85em;
+  color: var(--muted);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pk-today .pk-status,
+.pk-pickup .pk-status {
+  color: var(--accent);
+  font-weight: 600;
+}
+.pk-exception .pk-status {
+  color: var(--danger);
+}
+.pk-delivered {
+  opacity: 0.7;
+}
+
+/* Mountain snow report (Melvin, 2026-11-25): one grid for the table so the numbers line up in columns. */
+.w-snow {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+  height: 100%;
+  font-size: calc(clamp(13px, 7.5cqh, 26px) * var(--font-scale, 1));
+}
+.sn-table {
+  display: grid;
+  gap: 0.35em 0.9em;
+  align-items: baseline;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+}
+.sn-row {
+  display: contents;
+}
+.sn-row > :not(:first-child) {
+  text-align: right;
+}
+.sn-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sn-head > *,
+.sn-temp,
+.sn-day,
+.sn-note {
+  color: var(--muted);
+}
+.sn-head > * {
+  font-size: 0.65em;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.sn-new {
+  font-weight: 700;
+}
+.sn-fresh .sn-new,
+.sn-day.sn-snowy {
+  color: var(--accent);
+}
+.sn-note {
+  margin-top: auto;
+  font-size: 0.6em;
 }
 
 /* Reduced motion (a11y audit, 2026-11-22): keep the danger colour on a ringing timer / alarm, drop the blink. */
@@ -3837,6 +4929,55 @@ html.portrait-view .stage {
   .sp-flash {
     animation: none;
   }
+}
+
+/* Rachio sprinklers: the next watering large, Skip on the right (a second tap confirms). */
+.w-rachio {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7em;
+  height: 100%;
+  overflow: hidden;
+}
+.rc-name {
+  font-weight: 600;
+  color: var(--muted);
+}
+.rc-row {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+}
+.rc-main {
+  flex: 1;
+  min-width: 0;
+}
+.rc-when {
+  font-size: 1.6em;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.rc-sub,
+.rc-zones {
+  color: var(--muted);
+}
+.rc-warn {
+  color: var(--danger);
+}
+.rc-skip {
+  flex: none;
+  font: inherit;
+  font-weight: 600;
+  padding: 0.55em 1.1em;
+  border: 2px solid var(--accent);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--accent);
+  touch-action: manipulation;
+}
+.rc-armed {
+  background: var(--accent);
+  color: var(--bg);
 }
 
 /* Airthings indoor air: Airthings' own green, amber and red bands. */
@@ -3896,6 +5037,75 @@ html.portrait-view .stage {
 .at-old {
   font-size: 0.8em;
   color: var(--muted);
+}
+
+/* Blue Riiot pool: green in Blue Riiot's ideal range, amber in its warning range, red past it. */
+.w-pool {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6em;
+  font-size: 1.15em;
+  height: 100%;
+  overflow: hidden;
+}
+.pl-name {
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 0.2em;
+}
+.pl-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.5em, 1fr));
+  gap: 0.35em 1em;
+}
+.pl-r {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45em;
+}
+.pl-dot {
+  width: 0.65em;
+  height: 0.65em;
+  border-radius: 50%;
+  flex: none;
+  align-self: center;
+  background: var(--muted);
+  opacity: 0.4;
+}
+.pl-ok .pl-dot {
+  background: #40c057;
+  opacity: 1;
+}
+.pl-warn .pl-dot {
+  background: #fab005;
+  opacity: 1;
+}
+.pl-bad .pl-dot {
+  background: #fa5252;
+  opacity: 1;
+}
+.pl-k {
+  color: var(--muted);
+}
+.pl-v {
+  margin-left: auto;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.pl-bad .pl-v {
+  color: #fa5252;
+}
+.pl-v small {
+  font-weight: 400;
+  font-size: 0.75em;
+  color: var(--muted);
+}
+.pl-when {
+  font-size: 0.8em;
+  color: var(--muted);
+}
+.pl-stale .pl-grid {
+  opacity: 0.6;
 }
 
 /* EcoFlow power stations */
@@ -4011,4 +5221,268 @@ html.portrait-view .stage {
   stroke: var(--accent);
   stroke-width: 2;
   stroke-linejoin: round;
+}
+
+/* DriveBC highway cameras (Melvin, 2026-11-25): one to four still pictures, or one at a time in turn. */
+.w-drivebc {
+  position: relative;
+  height: 100%;
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: #000;
+}
+.dbc-grid {
+  display: grid;
+  gap: 2px;
+  height: 100%;
+}
+.dbc-n2 {
+  grid-template-columns: 1fr 1fr;
+}
+.dbc-n3,
+.dbc-n4 {
+  grid-template: 1fr 1fr / 1fr 1fr;
+}
+@container (aspect-ratio < 1) {
+  .dbc-n2 {
+    grid-template: 1fr 1fr / 1fr;
+  }
+}
+.dbc-cam {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+.dbc-n1 .dbc-cam {
+  grid-area: 1 / 1;
+  opacity: 0;
+  transition: opacity 0.6s;
+}
+.dbc-n1 .dbc-cam.on,
+.dbc-n1 .dbc-cam:only-child {
+  opacity: 1;
+}
+.dbc-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.dbc-bar {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6em;
+  padding: 1.4em 0.7em 0.45em;
+  background: linear-gradient(transparent, rgb(0 0 0 / 0.65));
+  color: #fff;
+  font-size: clamp(11px, 2cqw, 16px);
+  line-height: 1.2;
+}
+.dbc-name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dbc-note {
+  flex: none;
+  opacity: 0.85;
+}
+.dbc-cam.late .dbc-note {
+  color: #fca5a5;
+  opacity: 1;
+}
+.dbc-title {
+  position: absolute;
+  top: 0.5em;
+  left: 0.7em;
+  color: #fff;
+  font-size: clamp(12px, 2.2cqw, 18px);
+  font-weight: 600;
+  text-shadow: 0 1px 6px rgb(0 0 0 / 0.7);
+}
+.dbc-credit {
+  position: absolute;
+  top: 0.3em;
+  right: 0.5em;
+  color: rgb(255 255 255 / 0.75);
+  font-size: 9px;
+  text-shadow: 0 0 3px #000;
+}
+
+/* River levels */
+.w-rivers {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+  height: 100%;
+  overflow: hidden;
+  font-size: 1.05em;
+}
+.rv-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7em;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+}
+.rv-name {
+  color: var(--muted);
+  font-size: 0.85em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rv-main {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6em;
+  flex-wrap: wrap;
+}
+.rv-level {
+  font-size: 1.45em;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.rv-trend {
+  font-size: 0.85em;
+  font-weight: 600;
+  color: var(--muted);
+}
+.rv-rising {
+  --rv: #f08c00;
+}
+.rv-falling {
+  --rv: #339af0;
+}
+.rv-rising .rv-trend,
+.rv-falling .rv-trend {
+  color: var(--rv);
+}
+.rv-sub {
+  font-size: 0.78em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.rv-line {
+  display: block;
+  width: 100%;
+  height: 1.6em;
+  margin-top: 0.2em;
+  fill: none;
+  stroke: var(--rv, var(--muted));
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.rv-credit {
+  font-size: 0.65em;
+  color: var(--muted);
+  opacity: 0.8;
+}
+
+/* Laundry (2026-11-25): one row per washer or dryer; a finished load turns green until the next cycle. */
+.w-laundry {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+  height: 100%;
+  overflow: hidden;
+  font-size: calc(clamp(13px, 4.2cqw, 26px) * var(--font-scale, 1));
+}
+.ld-list {
+  display: grid;
+  gap: 0.7em;
+}
+.ld-m {
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+}
+.ld-icon {
+  flex: none;
+  font-size: 1.6em;
+}
+.ld-body {
+  flex: 1;
+  min-width: 0;
+}
+.ld-name {
+  color: var(--muted);
+  font-size: 0.85em;
+}
+.ld-status {
+  font-size: 1.25em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.ld-detail,
+.ld-old {
+  color: var(--muted);
+  font-size: 0.8em;
+}
+.ld-idle .ld-status,
+.ld-off .ld-status {
+  color: var(--muted);
+  font-weight: 400;
+}
+.ld-done .ld-status {
+  color: #40c057;
+  font-size: 1.5em;
+}
+.ld-error .ld-status {
+  color: #fa5252;
+}
+.ld-bar {
+  height: 0.3em;
+  margin-top: 0.3em;
+  border-radius: 1em;
+  background: rgb(127 127 127 / 0.25);
+  overflow: hidden;
+}
+.ld-bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left;
+}
+.ld-paused .ld-bar span {
+  opacity: 0.5;
+}
+
+/* Shopping aisles and "running low" (Melvin, 2026-11-26). */
+.sh-cat {
+  padding: 0.5em 0 0.1em;
+  color: var(--muted);
+  font-size: 0.62em;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.sh-cat:first-child {
+  padding-top: 0;
+}
+.sh-low {
+  flex: none;
+  padding: 0.05em 0.45em;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--sun) 22%, transparent);
+  color: color-mix(in srgb, var(--sun) 75%, var(--text));
+  font-size: 0.62em;
+  font-weight: 700;
+}
+.sh-low-btn {
+  font: inherit;
+  padding: 0.35em 0.6em;
+  border: 1px solid color-mix(in srgb, var(--text) 25%, transparent);
+  border-radius: calc(var(--radius) * 0.5);
+  background: none;
+  color: var(--muted);
+  font-weight: 600;
+}
+.sh-low-btn[aria-pressed="true"] {
+  border-color: var(--sun);
+  background: color-mix(in srgb, var(--sun) 22%, transparent);
+  color: var(--text);
 }

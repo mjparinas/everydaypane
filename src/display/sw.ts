@@ -4,6 +4,8 @@
 //
 // Typed with a small local interface rather than the WebWorker lib, which can't share a program with the DOM lib.
 
+export {};
+
 interface FetchEventLike extends Event {
   request: Request;
   respondWith(r: Promise<Response>): void;
@@ -29,6 +31,9 @@ const sw = self as unknown as ServiceWorkerScope;
 const VERSION = new URLSearchParams(sw.location.search).get("v") ?? "dev";
 const SHELL = `ep-shell-${VERSION}`;
 const DATA = "ep-data";
+const PHOTOS = "ep-photos";
+/** Enough fallback photos for variety across views and the saver, small enough (~2–3 MB) for modest wall hardware. */
+const MAX_SW_PHOTOS = 12;
 const FONTS = [
   "/fonts/inter.woff2",
   "/fonts/manrope.woff2",
@@ -58,6 +63,12 @@ sw.addEventListener("activate", (e) => {
       .then(() => sw.clients.matchAll({ type: "window" }))
       .then(async (clients) => {
         const cache = await caches.open(DATA);
+        if (typeof cache.keys === "function") {
+          for (const req of await cache.keys()) {
+            const p = new URL(req.url).pathname;
+            if (p.startsWith("/api/display/photo/") || p.startsWith("/api/display/countdown-photo/")) await cache.delete(req);
+          }
+        }
         // The page itself, so a reload while offline still opens the dashboard and not just its last JSON.
         await Promise.all(
           clients.map(async (client) => {
@@ -78,8 +89,12 @@ sw.addEventListener("activate", (e) => {
   );
 });
 
-function timeout(ms: number): Promise<never> {
-  return new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), ms));
+function withTimeout<T>(pending: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("timeout")), ms);
+  });
+  return Promise.race([pending, timeout]).finally(() => clearTimeout(timer));
 }
 
 async function offlineCopy(req: Request): Promise<Response | undefined> {
@@ -97,7 +112,7 @@ function isDisplayDocumentPath(pathname: string): boolean {
 
 async function networkFirst(req: Request, key: Request, ms: number): Promise<Response> {
   try {
-    const r = await Promise.race([fetch(req), timeout(ms)]);
+    const r = await withTimeout(fetch(req), ms);
     if (r.status === 200) {
       const copy = r.clone();
       void caches.open(DATA).then((c) => c.put(key, copy));
@@ -133,7 +148,7 @@ async function displayDocument(req: Request, ms: number): Promise<Response> {
     })
     .catch(() => undefined);
   try {
-    const r = await Promise.race([network, timeout(ms)]);
+    const r = await withTimeout(network, ms);
     if (r.status >= 500) return (await offlineCopy(key)) ?? r;
     return r;
   } catch {
@@ -163,6 +178,31 @@ async function cacheFirst(req: Request): Promise<Response> {
   return r;
 }
 
+async function photoResponse(req: Request, key: Request): Promise<Response> {
+  const cache = await caches.open(PHOTOS);
+  const hit = await cache.match(key, { ignoreVary: true });
+  if (hit) return hit;
+  try {
+    const r = await withTimeout(fetch(req), 45_000);
+    if (r.status === 200 && (r.headers.get("content-type") ?? "").startsWith("image/")) {
+      const copy = r.clone();
+      void (async () => {
+        await cache.put(key, copy);
+        if (typeof cache.keys === "function") {
+          const keys = await cache.keys();
+          for (let i = 0; i < keys.length - MAX_SW_PHOTOS; i++) {
+            const old = keys[i];
+            if (old) await cache.delete(old);
+          }
+        }
+      })().catch(() => undefined);
+    }
+    return r;
+  } catch {
+    return new Response(null, { status: 503 });
+  }
+}
+
 sw.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET") return;
@@ -171,9 +211,19 @@ sw.addEventListener("fetch", (e) => {
   // Camera frames are live (every one has its own URL): an old frame offline would mislead, and keeping each one
   // would fill the cache.
   if (url.pathname.startsWith("/api/display/camera/")) return;
+  // DriveBC highway pictures are the same: one address per refresh, and an old road picture offline would mislead.
+  if (url.pathname.startsWith("/api/display/drivebc/image/")) return;
   // Album art is one address per track and the browser's own cache keeps it (Cache-Control), so the offline copy
   // doesn't collect one picture per song.
   if (url.pathname.startsWith("/api/display/art/")) return;
+  // Countdown photos are kept a day by the browser's own cache; don't collect them in the offline JSON cache.
+  if (url.pathname.startsWith("/api/display/countdown-photo/")) return;
+  // Photo frame pictures live in their own small bounded cache so a failed upstream load always has a few fallbacks
+  // without filling storage across a large album, and a cold Amazon re-list gets 45s instead of the 10s JSON timeout.
+  if (url.pathname.startsWith("/api/display/photo/")) {
+    e.respondWith(photoResponse(req, new Request(url.origin + url.pathname + url.search)));
+    return;
+  }
   // Radar pictures are one address per six minutes and the browser's cache keeps them a day; offline, the loop
   // simply stops at what it has.
   if (url.pathname.startsWith("/api/display/radar/frame/")) return;
@@ -184,7 +234,9 @@ sw.addEventListener("fetch", (e) => {
     e.respondWith(displayDocument(req, 6000));
   } else if (url.pathname.startsWith("/api/display/")) {
     // Keyed by URL alone (the token header is the same for every request from this device).
-    e.respondWith(networkFirst(req, new Request(url.pathname + url.search), 10000));
+    // A cold Amazon album needs up to 45 seconds to list its pages, plus server overhead.
+    const timeoutMs = url.pathname === "/api/display/photos/" ? 60_000 : 10_000;
+    e.respondWith(networkFirst(req, new Request(url.origin + url.pathname + url.search), timeoutMs));
   } else if (/^\/display\/(display\.(js|css)|sw\.js)/.test(url.pathname) || url.pathname.startsWith("/fonts/")) {
     // Shell assets only — not `/display/unlock/` (Next.js gate page).
     e.respondWith(cacheFirst(req));

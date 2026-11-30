@@ -1,7 +1,9 @@
 import "server-only";
 
+import { localDate } from "@/lib/calendar";
 import type { CalendarEvent } from "@/lib/display/types";
 
+import { markChanged } from "./changes";
 import { randomToken } from "./crypto";
 import { query, run } from "./db";
 
@@ -64,16 +66,18 @@ export const toCalendar = (e: FamilyEvent): CalendarEvent => ({
   calendar: FAMILY_CALENDAR,
 });
 
-/** Events that overlap [from, to) (local inclusive dates, as in feedRange). */
-export async function eventsInRange(accountId: string, from: string, to: string): Promise<CalendarEvent[]> {
-  const boundStart = `${from}T00:00:00Z`;
-  const boundEnd = `${to}T00:00:00Z`;
-  const rows = await query<Row>("SELECT * FROM family_events WHERE account_id = ? AND end > ? AND start < ? ORDER BY start", [
-    accountId,
-    boundStart,
-    boundEnd,
-  ]);
-  return rows.map(toEvent).map(toCalendar);
+/** Events overlapping the local date range, including from and excluding to. */
+export async function eventsInRange(accountId: string, from: string, to: string, timeZone: string): Promise<CalendarEvent[]> {
+  const rows = await query<Row>("SELECT * FROM family_events WHERE account_id = ? ORDER BY start", [accountId]);
+  return rows
+    .map(toEvent)
+    .filter((event) => {
+      if (event.allDay) return event.start < to && event.end > from;
+      const start = Date.parse(event.start);
+      const end = Date.parse(event.end);
+      return Number.isFinite(start) && Number.isFinite(end) && localDate(start, timeZone) < to && localDate(end - 1, timeZone) >= from;
+    })
+    .map(toCalendar);
 }
 
 /** Upcoming and recent items for the family page (newest created last in the list, sorted by start). */
@@ -114,6 +118,7 @@ export async function createFamilyEvent(
     ]);
     for (const r of drop) await run("DELETE FROM family_events WHERE account_id = ? AND id = ?", [accountId, r.id]);
   }
+  await markChanged(accountId, "calendar");
   return { id, title: input.title, start: input.start, end: input.end, allDay: input.allDay, createdAt: now, createdBy: input.createdBy };
 }
 
@@ -136,6 +141,7 @@ export async function updateFamilyEvent(
     accountId,
     id,
   ]);
+  await markChanged(accountId, "calendar");
   return "ok";
 }
 
@@ -149,5 +155,6 @@ export async function removeFamilyEvent(
   if (!row) return "not-found";
   if (!by.admin && row.created_by !== by.email) return "forbidden";
   await run("DELETE FROM family_events WHERE account_id = ? AND id = ?", [accountId, id]);
+  await markChanged(accountId, "calendar");
   return "ok";
 }

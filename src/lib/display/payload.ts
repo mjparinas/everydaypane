@@ -1,5 +1,6 @@
 import type { DashboardConfig, Theme } from "@/lib/config/schema";
 import type { DisplayPayload } from "@/lib/display/types";
+import type { PlanId } from "@/lib/plans";
 
 /** Enough of a device for the display payload: id, name, and which view it shows (null = schedule). */
 export type DisplayDevice = { id: string; name: string; viewId: string | null };
@@ -10,19 +11,23 @@ export function displayPayload(
   version: number,
   device: DisplayDevice | null,
   previewViewId: string | null = null,
-  opts: { instantRefresh?: boolean } = {},
+  opts: { instantRefresh?: boolean; brandMark?: boolean; plan?: PlanId } = {},
 ): DisplayPayload {
   const fixed = previewViewId ?? (device?.viewId && config.views.some((v) => v.id === device.viewId) ? device.viewId : null);
   const scheduled = config.schedule.enabled
     ? [config.schedule.morning.viewId, config.schedule.afternoon.viewId, config.schedule.evening.viewId, config.schedule.night.viewId]
     : [];
   const wanted = new Set(fixed ? [fixed] : scheduled.length ? scheduled : [config.views[0]?.id ?? ""]);
+  // The screen saver's idle view (Melvin, 2026-11-26) travels too; a preview never shows the saver.
+  const saver = config.screenSaver;
+  if (!previewViewId && saver.idle && saver.shows === "view" && saver.viewId) wanted.add(saver.viewId);
   const views = config.views.filter((v) => wanted.has(v.id));
   const themeIds = new Set([config.themeId, ...views.map((v) => v.themeId).filter((t): t is string => t !== null)]);
   const themes: Record<string, Theme> = {};
   for (const t of config.themes) if (themeIds.has(t.id)) themes[t.id] = t;
   const doorbell = config.integrations.homeAssistant.doorbell;
   return {
+    plan: opts.plan ?? "paid",
     version,
     device: device ? { id: device.id, name: device.name } : null,
     name: config.name,
@@ -43,6 +48,8 @@ export function displayPayload(
       cameraEntityId: doorbell.cameraEntityId,
     },
     screenSaver: config.screenSaver,
+    messagePopups: { enabled: config.messagePopups.enabled },
     instantRefresh: opts.instantRefresh === true,
+    brandMark: opts.brandMark === true,
   };
 }

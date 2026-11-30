@@ -2,6 +2,7 @@ import "server-only";
 
 import type { DashboardConfig } from "@/lib/config/schema";
 
+import { markChanged } from "./changes";
 import { randomToken } from "./crypto";
 import { query, run } from "./db";
 
@@ -60,6 +61,18 @@ export async function listMessages(accountId: string, limit = 50, now = Date.now
   return rows.map(toMessage);
 }
 
+/** Keep recent notes available to the wall even when older notes fill the pinned slots. */
+export async function listDisplayMessages(accountId: string, now = Date.now()): Promise<Message[]> {
+  const rows = await query<Row>(
+    `WITH active AS (SELECT * FROM messages WHERE account_id = ? AND (expires_at IS NULL OR expires_at > ?)),
+          pinned AS (SELECT * FROM active WHERE pinned = 1 ORDER BY created_at DESC, id DESC LIMIT 20),
+          recent AS (SELECT * FROM active ORDER BY created_at DESC, id DESC LIMIT 20)
+     SELECT * FROM pinned UNION SELECT * FROM recent ORDER BY pinned DESC, created_at DESC, id DESC`,
+    [accountId, now],
+  );
+  return rows.map(toMessage);
+}
+
 /** Posts from the wall when a messages widget allows it (Melvin, 2026-11-23). No expiry; kitchen link uses the device id. */
 export async function postMessageFromWall(
   accountId: string,
@@ -85,6 +98,7 @@ export async function postMessage(
   );
   // Expired notes are cleared out as new ones arrive, so the table stays small without a cron job.
   await run("DELETE FROM messages WHERE account_id = ? AND expires_at IS NOT NULL AND expires_at <= ?", [accountId, now]);
+  await markChanged(accountId, "messages");
   return {
     id,
     author: input.author,
@@ -109,11 +123,14 @@ export async function removeMessage(
   // A note from before authors were recorded (posted_by null) can be deleted by anyone in the family.
   if (!by.admin && row.posted_by !== null && row.posted_by !== by.email) return "forbidden";
   await run("DELETE FROM messages WHERE account_id = ? AND id = ?", [accountId, id]);
+  await markChanged(accountId, "messages");
   return "ok";
 }
 
 export async function pinMessage(accountId: string, id: string, pinned: boolean): Promise<boolean> {
-  return (await run("UPDATE messages SET pinned = ? WHERE account_id = ? AND id = ?", [pinned ? 1 : 0, accountId, id])) === 1;
+  const ok = (await run("UPDATE messages SET pinned = ? WHERE account_id = ? AND id = ?", [pinned ? 1 : 0, accountId, id])) === 1;
+  if (ok) await markChanged(accountId, "messages");
+  return ok;
 }
 
 /** What a display shows: no emails, no expiry times. */

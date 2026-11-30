@@ -17,8 +17,15 @@ const NAV = [
   { href: "/blog/", label: "Blog" },
 ] as const;
 
-/** Friendly label + initials from an email (no separate profile name stored). */
-function accountNavLabel(email: string): { name: string; initials: string } {
+/** Label + initials for the header: the profile name when there is one, else a guess from the email (Melvin, 2026-11-27). */
+function accountNavLabel(email: string, profileName?: string): { name: string; initials: string } {
+  if (profileName) {
+    const words = profileName.split(/\s+/).filter(Boolean);
+    const initials = (
+      words.length >= 2 ? `${words[0]?.charAt(0) ?? ""}${words.at(-1)?.charAt(0) ?? ""}` : profileName.slice(0, 2)
+    ).toUpperCase();
+    return { name: profileName, initials: initials || "?" };
+  }
   const local = (email.split("@")[0] ?? email).trim();
   const parts = local.split(/[._+\-]+/).filter(Boolean);
   const name = parts.map((p) => p.charAt(0).toUpperCase() + p.slice(1).toLowerCase()).join(" ") || email;
@@ -32,7 +39,7 @@ export function JsonLd({ data }: { data: object | object[] }) {
 
 export async function SiteHeader() {
   const session = await sessionFor((await cookies()).get(SESSION_COOKIE)?.value);
-  const account = session ? accountNavLabel(session.email) : null;
+  const account = session ? accountNavLabel(session.email, session.name) : null;
   const home = session?.role === "admin" ? APP_PATH : FAMILY_PATH;
 
   return (
@@ -85,10 +92,11 @@ export async function SiteHeader() {
                 href={SIGN_IN_PATH}
                 className="hidden min-[380px]:inline-flex rounded-lg px-3 py-2 text-soft hover:bg-panel hover:text-ink"
               >
-                Sign in
+                Sign In
               </Link>
               <Link href={SIGNUP_PATH} className="btn-primary ml-1 rounded-xl px-3.5 text-sm sm:px-4" data-cta="nav-start-free">
-                Start free
+                <span className="sm:hidden">Try Free</span>
+                <span className="max-sm:hidden">Start Free Trial</span>
               </Link>
             </>
           )}
@@ -115,15 +123,15 @@ export function SiteFooter() {
             { href: "/features/", label: "Features" },
             { href: "/pricing/", label: "Pricing" },
             { href: "/compare/", label: "Compare" },
-            { href: APP_PATH, label: "Open household" },
-            { href: DISPLAY_PATH, label: "Connect a display" },
-            { href: FAMILY_PATH, label: "Family board" },
+            { href: APP_PATH, label: "Open Household" },
+            { href: DISPLAY_PATH, label: "Connect a Display" },
+            { href: FAMILY_PATH, label: "Family Board" },
           ]}
         />
         <FooterCol
           title="Learn"
           links={[
-            { href: "/blog/", label: "Blog & updates" },
+            { href: "/blog/", label: "Blog & Updates" },
             { href: "/compare/dakboard/", label: "vs DAKboard" },
             { href: "/compare/homescreens/", label: "vs Home Screens" },
             { href: "/compare/skylight/", label: "vs Skylight" },
@@ -199,8 +207,9 @@ export function CtaBanner({ title, body, cta }: { title: string; body: string; c
         data-track="start_free"
         className="relative mt-6 inline-flex min-h-12 items-center rounded-2xl bg-white px-6 font-semibold text-brand shadow-md"
       >
-        Start free
+        Start Your 14-Day Free Trial
       </Link>
+      <p className="relative mt-3 text-sm text-white/85">No card needed. Free forever after, unless you subscribe.</p>
     </section>
   );
 }

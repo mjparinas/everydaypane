@@ -47,6 +47,25 @@ export function isFreeWidgetType(type: string): type is FreeWidgetType {
   return (FREE_WIDGET_TYPES as readonly string[]).includes(type);
 }
 
+/**
+ * Household trial (Melvin, 2026-11-28: "can do you all 5", after the coordinator's 14-day trial idea): every new
+ * household gets Household for 14 days with no card, and drops back to Free by itself when it ends. A Free household
+ * that never had one can start it from any "Try Household" button. Stored as `accounts.trial_ends_at`; the stored
+ * plan stays what Stripe or staff set, and the plan everything reads is worked out from both.
+ */
+export const TRIAL_DAYS = 14;
+export const TRIAL_MS = TRIAL_DAYS * 86_400_000;
+
+/** The plan a household has right now: Household while it pays (or staff granted it) or while its trial runs. */
+export function effectivePlan(stored: PlanId, trialEndsAt: number | null, now = Date.now()): PlanId {
+  return stored === "paid" || (trialEndsAt !== null && trialEndsAt > now) ? "paid" : "free";
+}
+
+/** Whole days left in a trial, rounded up (the last afternoon still reads "1 day left"); 0 once it's over. */
+export function trialDaysLeft(trialEndsAt: number | null, now = Date.now()): number {
+  return trialEndsAt === null || trialEndsAt <= now ? 0 : Math.ceil((trialEndsAt - now) / 86_400_000);
+}
+
 export function planLabel(plan: PlanId): string {
   return plan === "paid" ? "Household" : "Free";
 }
@@ -84,10 +103,11 @@ export const UPGRADE_REASONS = {
   icals: "iCal calendar links need Household.",
   music: "Spotify, Sonos and Home Assistant music need Household.",
   ha: "Home Assistant, cameras and smart devices need Household.",
-  smartHome: "Nest, ecobee, SmartThings, Govee and weather stations need Household.",
+  smartHome: "Nest, ecobee, SmartThings, Govee, Hue, LIFX and weather stations need Household.",
   family: "Garbage day, commute, chores, sports and school status need Household.",
   content: "News, finance, Fitbit, Oura, Slack and similar connections need Household.",
   screenSaver: "The screen saver is on Household.",
+  messagePopups: "Message pop-ups on the wall are on Household.",
   backup: "Settings backup and restore need Household.",
   alertEmail: "Emailing new red-strip alerts needs Household.",
   refresh: "Instant display refresh is on Household.",

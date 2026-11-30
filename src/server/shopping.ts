@@ -6,7 +6,10 @@ import { localDate } from "@/lib/calendar";
 import type { DashboardConfig } from "@/lib/config/schema";
 import type { ShoppingData, ShoppingItem } from "@/lib/display/types";
 import { MEAL_SLOTS } from "@/lib/meals";
+import { isShoppingCategory, type ShoppingCategory } from "@/lib/shopping";
+import { guessCategory } from "@/lib/shoppingGuess";
 
+import { markChanged } from "./changes";
 import { randomToken } from "./crypto";
 import { query, run } from "./db";
 import { mealsBetween } from "./meals";
@@ -14,6 +17,8 @@ import { mealsBetween } from "./meals";
 // The family shopping list (Melvin, 2026-11-22): items added from phones, shown on the wall, and ticked off there only
 // when a shopping widget allows taps, because anyone in the kitchen can reach the screen. Bought items stay for a week
 // so they can be cleared or shown, then they're deleted as the list is read or written, so no cron job is needed.
+// Each item has an aisle and can be marked "running low" (Melvin, 2026-11-26): the aisle is guessed from the words
+// until someone picks one on a phone, and a picked aisle is reused the next time the same item is added.
 
 export const ITEM_MAX = 80;
 /** Open items, not bought ones. A hundred lines is a long grocery run; past that, tick some off or remove them. */
@@ -28,10 +33,23 @@ type Row = {
   sort: number | bigint;
   added_at: number | bigint;
   done_at: number | bigint | null;
+  category: string | null;
+  low: number | bigint | null;
 };
 
+const categoryOf = (r: { text: string; category: string | null }): ShoppingCategory =>
+  isShoppingCategory(r.category) ? r.category : guessCategory(r.text);
+
+const itemOf = (r: Row): ShoppingItem => ({
+  id: r.id,
+  text: r.text,
+  done: Number(r.done) === 1,
+  category: categoryOf(r),
+  low: Number(r.low ?? 0) === 1,
+});
+
 const norm = (text: string) => text.trim().replace(/\s+/g, " ");
-const keyOf = (text: string) => norm(text).toLocaleLowerCase("en-CA");
+const keyOf = (text: string) => norm(text).toLocaleLowerCase("en-CA").normalize("NFC");
 
 async function prune(accountId: string, now: number): Promise<void> {
   await run("DELETE FROM shopping WHERE account_id = ? AND done = 1 AND done_at IS NOT NULL AND done_at < ?", [
@@ -47,20 +65,20 @@ async function prune(accountId: string, now: number): Promise<void> {
 export async function listShopping(accountId: string, now = Date.now()): Promise<ShoppingData> {
   await prune(accountId, now);
   const rows = await query<Row>(
-    "SELECT id, text, done, sort, added_at, done_at FROM shopping WHERE account_id = ? ORDER BY done ASC, sort ASC",
+    "SELECT id, text, done, sort, added_at, done_at, category, low FROM shopping WHERE account_id = ? ORDER BY done ASC, sort ASC",
     [accountId],
   );
   let updatedAt = 0;
   const items = rows.map((r) => {
     updatedAt = Math.max(updatedAt, Number(r.added_at), r.done_at == null ? 0 : Number(r.done_at));
-    return { id: r.id, text: r.text, done: Number(r.done) === 1 };
+    return itemOf(r);
   });
   return { updatedAt, items };
 }
 
 export async function addShoppingItem(
   accountId: string,
-  input: { text: string; by: string },
+  input: { text: string; by: string; category?: ShoppingCategory | undefined; low?: boolean | undefined },
   now = Date.now(),
 ): Promise<{ ok: true; item: ShoppingItem } | { ok: false; error: "empty" | "long" | "full" }> {
   const text = norm(input.text);
@@ -71,15 +89,52 @@ export async function addShoppingItem(
   if (Number(open[0]?.n ?? 0) >= OPEN_MAX) return { ok: false, error: "full" };
   const max = await query<{ n: number | bigint }>("SELECT COALESCE(MAX(sort), 0) AS n FROM shopping WHERE account_id = ?", [accountId]);
   const id = randomToken(9);
-  await run("INSERT INTO shopping (id, account_id, text, done, sort, added_at, done_at, added_by) VALUES (?, ?, ?, 0, ?, ?, NULL, ?)", [
-    id,
+  // An aisle someone picked for this item before (still in the last week's list) beats the guess.
+  const category = input.category ?? (await pickedCategory(accountId, text));
+  const low = input.low === true;
+  await run(
+    "INSERT INTO shopping (id, account_id, text, done, sort, added_at, done_at, added_by, category, low) VALUES (?, ?, ?, 0, ?, ?, NULL, ?, ?, ?)",
+    [id, accountId, text, Number(max[0]?.n ?? 0) + 1, now, input.by, category ?? null, low ? 1 : 0],
+  );
+  await markChanged(accountId, "shopping");
+  return { ok: true, item: { id, text, done: false, category: category ?? guessCategory(text), low } };
+}
+
+async function pickedCategory(accountId: string, text: string): Promise<ShoppingCategory | undefined> {
+  const rows = await query<Pick<Row, "text" | "category">>(
+    "SELECT text, category FROM shopping WHERE account_id = ? AND category IS NOT NULL ORDER BY added_at DESC, sort DESC",
+    [accountId],
+  );
+  // SQLite lower() only folds ASCII. Apply the same normalization to both grocery names.
+  const key = keyOf(text);
+  const picked = rows.find((row) => keyOf(row.text) === key)?.category;
+  return isShoppingCategory(picked) ? picked : undefined;
+}
+
+/**
+ * Moves an item to another aisle or marks it running low, from a phone. Moving it also moves every other row with the
+ * same words, so a bought "oat milk" put back later stays where it was put.
+ */
+export async function updateShoppingItem(
+  accountId: string,
+  input: { id: string; category?: ShoppingCategory | undefined; low?: boolean | undefined },
+): Promise<"ok" | "not-found"> {
+  const rows = await query<Pick<Row, "id" | "text">>("SELECT id, text FROM shopping WHERE account_id = ? AND (id = ? OR ?)", [
     accountId,
-    text,
-    Number(max[0]?.n ?? 0) + 1,
-    now,
-    input.by,
+    input.id,
+    input.category ? 1 : 0,
   ]);
-  return { ok: true, item: { id, text, done: false } };
+  const row = rows.find((item) => item.id === input.id);
+  if (!row) return "not-found";
+  const key = keyOf(row.text);
+  const ids = rows.filter((item) => keyOf(item.text) === key).map((item) => item.id);
+  await run(
+    `UPDATE shopping SET category = COALESCE(?, category), low = CASE WHEN id = ? THEN COALESCE(?, low) ELSE low END
+     WHERE account_id = ? AND id IN (SELECT value FROM json_each(?))`,
+    [input.category ?? null, input.id, input.low === undefined ? null : Number(input.low), accountId, JSON.stringify(ids)],
+  );
+  await markChanged(accountId, "shopping");
+  return "ok";
 }
 
 async function writeDone(accountId: string, id: string, done: boolean, now: number): Promise<"ok" | "not-found"> {
@@ -88,6 +143,7 @@ async function writeDone(accountId: string, id: string, done: boolean, now: numb
   if (!rows[0]) return "not-found";
   if (done) await run("UPDATE shopping SET done = 1, done_at = ? WHERE account_id = ? AND id = ?", [now, accountId, id]);
   else await run("UPDATE shopping SET done = 0, done_at = NULL WHERE account_id = ? AND id = ?", [accountId, id]);
+  await markChanged(accountId, "shopping");
   return "ok";
 }
 
@@ -110,13 +166,13 @@ export async function setShoppingDone(
 export async function addShoppingFromWall(
   accountId: string,
   config: DashboardConfig,
-  input: { text: string },
+  input: { text: string; low?: boolean | undefined },
   by = "wall",
   now = Date.now(),
 ): Promise<{ ok: true; item: ShoppingItem } | { ok: false; error: "forbidden" | "empty" | "long" | "full" }> {
   const allowed = config.views.some((v) => v.widgets.some((w) => w.type === "shopping" && w.allowAdd));
   if (!allowed) return { ok: false, error: "forbidden" };
-  const result = await addShoppingItem(accountId, { text: input.text, by }, now);
+  const result = await addShoppingItem(accountId, { text: input.text, by, low: input.low }, now);
   if (!result.ok) return { ok: false, error: result.error };
   return result;
 }
@@ -131,11 +187,15 @@ export async function setShoppingDoneFromPhone(
 }
 
 export async function removeShoppingItem(accountId: string, id: string): Promise<boolean> {
-  return (await run("DELETE FROM shopping WHERE account_id = ? AND id = ?", [accountId, id])) > 0;
+  const removed = (await run("DELETE FROM shopping WHERE account_id = ? AND id = ?", [accountId, id])) > 0;
+  if (removed) await markChanged(accountId, "shopping");
+  return removed;
 }
 
 export async function clearDoneShopping(accountId: string): Promise<number> {
-  return run("DELETE FROM shopping WHERE account_id = ? AND done = 1", [accountId]);
+  const removed = await run("DELETE FROM shopping WHERE account_id = ? AND done = 1", [accountId]);
+  if (removed > 0) await markChanged(accountId, "shopping");
+  return removed;
 }
 
 /**

@@ -7,6 +7,7 @@ import { WIDGET_GROUPS, WIDGET_TYPES, WIDGETS } from "@/lib/config/widgets";
 import { isFreeWidgetType } from "@/lib/plans";
 
 import { Text } from "./fields";
+import { useFlags } from "./flags";
 import { HouseholdBadge, usePlan } from "./plan";
 import { SlideDrawer } from "./SlideDrawer";
 
@@ -87,6 +88,8 @@ function GroupGrid({
 
 export function AddWidgetDrawer({ onClose, onPick }: { onClose: () => void; onPick: (type: WidgetType) => void }) {
   const { isPaid, openUpgrade } = usePlan();
+  // Widgets staff have switched off (platform feature flags) aren't offered at all.
+  const { widgetOn } = useFlags();
   const [query, setQuery] = useState("");
   const [browseAll, setBrowseAll] = useState(false);
   const [intent, setIntent] = useState<(typeof INTENTS)[number]["id"]>("today");
@@ -95,23 +98,23 @@ export function AddWidgetDrawer({ onClose, onPick }: { onClose: () => void; onPi
   const filteredTypes = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return null;
-    return WIDGET_TYPES.filter((t) => {
+    return WIDGET_TYPES.filter(widgetOn).filter((t) => {
       const info = WIDGETS[t];
       return info.label.toLowerCase().includes(q) || info.description.toLowerCase().includes(q);
     });
-  }, [query]);
+  }, [query, widgetOn]);
 
   const freeGroups = useMemo(
     (): CatalogueGroup[] =>
       WIDGET_GROUPS.map((g) => ({
         id: g.id,
         label: g.label,
-        types: (isPaid ? [...g.types] : g.types.filter((t) => isFreeWidgetType(t))) as WidgetType[],
+        types: (isPaid ? g.types.filter(widgetOn) : g.types.filter((t) => widgetOn(t) && isFreeWidgetType(t))) as WidgetType[],
       })).filter((g) => g.types.length > 0),
-    [isPaid],
+    [isPaid, widgetOn],
   );
 
-  const householdTypes = useMemo(() => (isPaid ? [] : WIDGET_TYPES.filter((t) => !isFreeWidgetType(t))), [isPaid]);
+  const householdTypes = useMemo(() => (isPaid ? [] : WIDGET_TYPES.filter((t) => widgetOn(t) && !isFreeWidgetType(t))), [isPaid, widgetOn]);
 
   const intentGroups = useMemo(() => {
     const chip = INTENTS.find((i) => i.id === intent) ?? INTENTS[0]!;
@@ -123,8 +126,8 @@ export function AddWidgetDrawer({ onClose, onPick }: { onClose: () => void; onPi
   const showCatalogue = searching || browseAll;
 
   return (
-    <SlideDrawer title="Add a widget" openKey="add-widget" onClose={onClose} testId="add-widget-drawer" closeLabel="Close widget picker">
-      <Text label="Search widgets" value={query} maxLength={40} placeholder="Clock, weather…" onChange={setQuery} />
+    <SlideDrawer title="Add a Widget" openKey="add-widget" onClose={onClose} testId="add-widget-drawer" closeLabel="Close widget picker">
+      <Text label="Search Widgets" value={query} maxLength={40} placeholder="Clock, weather…" onChange={setQuery} />
       {!isPaid && (
         <p className="rounded-xl bg-bg p-3 text-xs text-soft">
           Core widgets are free. Household widgets open upgrade details instead of adding.
@@ -133,14 +136,14 @@ export function AddWidgetDrawer({ onClose, onPick }: { onClose: () => void; onPi
 
       {showRecommended && (
         <div className="grid gap-2">
-          <h3 className="text-sm font-semibold text-soft">Recommended for this view</h3>
+          <h3 className="text-sm font-semibold text-soft">Recommended for This View</h3>
           <div className="grid grid-cols-2 gap-2">
-            {RECOMMENDED.map((t) => (
+            {RECOMMENDED.filter(widgetOn).map((t) => (
               <WidgetCard key={t} type={t} locked={false} onPick={onPick} onUpgrade={() => openUpgrade("widget")} />
             ))}
           </div>
           <button type="button" className="btn-ghost mt-1 justify-self-start" onClick={() => setBrowseAll(true)}>
-            Browse all widgets
+            Browse All Widgets
           </button>
         </div>
       )}
@@ -176,12 +179,12 @@ export function AddWidgetDrawer({ onClose, onPick }: { onClose: () => void; onPi
           {!isPaid && householdTypes.length > 0 ? (
             <div className="grid gap-2 border-t border-line pt-3">
               <button type="button" className="btn-ghost justify-self-start" onClick={() => setShowHousehold((v) => !v)}>
-                {showHousehold ? "Hide" : "Show"} {householdTypes.length} Household widgets
+                {showHousehold ? "Hide" : "Show"} {householdTypes.length} Household Widgets
                 <HouseholdBadge className="ml-1.5" />
               </button>
               {showHousehold ? (
                 <GroupGrid
-                  group={{ id: "household", label: "Household widgets", types: householdTypes }}
+                  group={{ id: "household", label: "Household Widgets", types: householdTypes }}
                   isPaid={false}
                   onPick={onPick}
                   openUpgrade={() => openUpgrade("widget")}
@@ -190,7 +193,7 @@ export function AddWidgetDrawer({ onClose, onPick }: { onClose: () => void; onPi
             </div>
           ) : null}
           <button type="button" className="btn-ghost justify-self-start text-soft" onClick={() => setBrowseAll(false)}>
-            Show recommended only
+            Show Recommended Only
           </button>
         </div>
       )}

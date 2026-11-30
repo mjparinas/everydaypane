@@ -5,13 +5,18 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { MealPlanner } from "@/components/MealPlanner";
 import { MessageBoard } from "@/components/MessageBoard";
+import { NativeAppBridge, signOutThisPhone } from "@/components/NativeApp";
 import { ShoppingList } from "@/components/ShoppingList";
+import { Bone } from "@/components/Skeleton";
 import { Mark } from "@/components/Wordmark";
 import type { DashboardConfig } from "@/lib/config/schema";
+import { notifyWallSignOut } from "@/lib/display/wallSignOut";
 import type { PlanId } from "@/lib/plans";
 import { signInHref } from "@/lib/site";
 
 import { DisplaysPanel } from "./DisplaysPanel";
+import { FlagsProvider } from "./flags";
+import { TrialBanner } from "./GettingStarted";
 import { HouseholdFeaturePrompt, PlanProvider, SaveNeedsUpgrade, UpgradeDialog, usePlan } from "./plan";
 import { SchedulePanel } from "./SchedulePanel";
 import { SettingsPanel } from "./SettingsPanel";
@@ -132,10 +137,10 @@ function SaveBar({ compact }: { compact?: boolean }) {
       {status.kind === "conflict" ? (
         <>
           <button className="btn-ghost" onClick={() => void clearConflict()}>
-            Keep editing
+            Keep Editing
           </button>
           <button className="btn-primary" onClick={() => void reload()}>
-            Load their changes
+            Load Their Changes
           </button>
         </>
       ) : (
@@ -143,16 +148,16 @@ function SaveBar({ compact }: { compact?: boolean }) {
           {showUpgradeCta && status.message ? <SaveNeedsUpgrade message={status.message} /> : null}
           {isPaid && !dirty && (
             <button type="button" className="btn-ghost" onClick={() => void refreshDisplays()}>
-              Refresh displays
+              Refresh Displays
             </button>
           )}
           {dirty && (
             <button className="btn-ghost" onClick={discard}>
-              Undo all
+              Undo All
             </button>
           )}
           <button className="btn-primary" disabled={!dirty || status.kind === "saving"} onClick={() => void save()}>
-            {status.kind === "saving" ? "Publishing…" : "Publish to wall"}
+            {status.kind === "saving" ? "Publishing…" : "Publish to Wall"}
           </button>
         </>
       )}
@@ -192,8 +197,22 @@ function MobileStatus() {
 }
 
 function PlanChip() {
-  const { isPaid, planLabel, openUpgrade, openPortal, hasCustomer, loading } = usePlan();
-  if (loading) return null;
+  const { isPaid, planLabel, openUpgrade, openPortal, hasCustomer, loading, trialing, trialDaysLeft } = usePlan();
+  // Hold the chip's place while the plan loads, so the header doesn't shift when it appears.
+  if (loading) return <Bone className={`h-6 w-12 rounded-full ${isPaid ? "max-sm:hidden" : ""}`} />;
+  if (trialing) {
+    // The trial's days left live here all trial long (Melvin, 2026-11-28); the banner only joins in the last four.
+    return (
+      <button
+        type="button"
+        className="inline-flex items-center gap-1.5 rounded-full border border-brand/30 bg-brand/10 px-2.5 py-1 text-xs font-semibold text-brand"
+        onClick={() => openUpgrade("default")}
+        aria-label={`Household trial, ${trialDaysLeft} days left`}
+      >
+        Trial · {trialDaysLeft} {trialDaysLeft === 1 ? "Day" : "Days"} Left
+      </button>
+    );
+  }
   if (isPaid) {
     return (
       <button
@@ -249,25 +268,36 @@ export function Admin({
   initial,
   version,
   email,
+  personName,
   staff = false,
   initialPlan = "free",
+  flagsOff = [],
+  unconfigured = [],
 }: {
   initial: DashboardConfig;
   version: number;
   email: string;
+  /** The signed-in person's name from their profile; the email shows only when there is none (Melvin, 2026-11-27). */
+  personName?: string | undefined;
   staff?: boolean;
   initialPlan?: PlanId;
+  /** Platform feature flags that are off for this household (Melvin, 2026-11-26). */
+  flagsOff?: readonly string[];
+  /** Widgets and providers whose Everydaypane API key is missing on this deploy (Melvin, 2026-11-26). */
+  unconfigured?: readonly string[];
 }) {
   return (
     <AdminProvider config={initial} version={version}>
       <PlanProvider initialPlan={initialPlan}>
-        <AdminPanel email={email} staff={staff} />
+        <FlagsProvider off={flagsOff} unconfigured={unconfigured}>
+          <AdminPanel email={email} personName={personName} staff={staff} />
+        </FlagsProvider>
       </PlanProvider>
     </AdminProvider>
   );
 }
 
-function AdminPanel({ email, staff }: { email: string; staff: boolean }) {
+function AdminPanel({ email, personName, staff }: { email: string; personName?: string | undefined; staff: boolean }) {
   const name = useAdmin((s) => s.config.name);
   const tab = useSyncExternalStore(subscribeHash, hashTab, () => "views" as Tab);
   const dirty = useDirty();
@@ -291,7 +321,10 @@ function AdminPanel({ email, staff }: { email: string; staff: boolean }) {
   }
 
   async function signOut() {
-    await fetch("/api/auth/signout/", { method: "POST" });
+    await signOutThisPhone();
+    const response = await fetch("/api/auth/signout/", { method: "POST" });
+    if (!response.ok) throw new Error("Couldn't sign out");
+    notifyWallSignOut();
     // ClerkProvider mounts window.Clerk; revoke the browser session when present.
     const clerk = (window as unknown as { Clerk?: { signOut: (opts?: { redirectUrl?: string }) => Promise<void> } }).Clerk;
     if (clerk?.signOut) {
@@ -303,13 +336,16 @@ function AdminPanel({ email, staff }: { email: string; staff: boolean }) {
 
   return (
     <div className={`min-h-dvh md:pb-8 ${dockUp ? "pb-36" : "pb-24"}`}>
+      <NativeAppBridge />
       <header className="sticky top-0 z-20 border-b border-line bg-panel/95 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2">
           <div className="flex min-w-0 items-center gap-3">
             <Mark size={36} />
             <div className="min-w-0">
               <h1 className="truncate text-lg font-bold">{name}</h1>
-              <p className="truncate text-xs text-soft">{email}</p>
+              <p className="truncate text-xs text-soft" title={email}>
+                {personName || email}
+              </p>
             </div>
             <PlanChip />
           </div>
@@ -339,10 +375,11 @@ function AdminPanel({ email, staff }: { email: string; staff: boolean }) {
             </a>
           )}
           <button className={`px-3 py-2 text-sm text-soft hover:text-ink ${staff ? "" : "ml-auto"}`} onClick={() => void signOut()}>
-            Sign out
+            Sign Out
           </button>
         </nav>
       </header>
+      <TrialBanner />
       <MobileStatus />
 
       <main className="mx-auto max-w-7xl p-4">
@@ -355,7 +392,7 @@ function AdminPanel({ email, staff }: { email: string; staff: boolean }) {
           ) : (
             <HouseholdFeaturePrompt
               reason="schedule"
-              title="Schedule through the day"
+              title="Schedule Through the Day"
               blurb="Morning, afternoon, evening and overnight views, with sunrise or sunset starts — on Household."
             />
           ))}
@@ -369,7 +406,7 @@ function AdminPanel({ email, staff }: { email: string; staff: boolean }) {
           ) : (
             <HouseholdFeaturePrompt
               reason="messages"
-              title="Family message board"
+              title="Family Message Board"
               blurb="Notes from phones show on the wall. Pin important ones — on Household."
             />
           ))}
@@ -382,7 +419,7 @@ function AdminPanel({ email, staff }: { email: string; staff: boolean }) {
           ) : (
             <HouseholdFeaturePrompt
               reason="meals"
-              title="Meal planning"
+              title="Meal Planning"
               blurb="Breakfast, lunch and dinner for the week, planned from a phone and shown in the kitchen — on Household."
             />
           ))}
@@ -395,7 +432,7 @@ function AdminPanel({ email, staff }: { email: string; staff: boolean }) {
           ) : (
             <HouseholdFeaturePrompt
               reason="shopping"
-              title="Shopping list"
+              title="Shopping List"
               blurb="Groceries from phones, ticked off on the wall — on Household."
             />
           ))}
@@ -403,7 +440,7 @@ function AdminPanel({ email, staff }: { email: string; staff: boolean }) {
           <div className="grid gap-4">
             <SettingsPanel />
             <button className="btn-ghost justify-self-start md:hidden" onClick={() => void signOut()}>
-              Sign out
+              Sign Out
             </button>
           </div>
         )}

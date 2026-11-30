@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import type { Block } from "@/content/posts";
+import type { Block, Figure } from "@/content/posts";
 import { SIGNUP_PATH } from "@/lib/site";
 
 /** Renders blog blocks. Inline **bold** and [label](/path/) links. */
@@ -44,12 +44,21 @@ export function ArticleBody({ blocks }: { blocks: Block[] }) {
               <span dangerouslySetInnerHTML={{ __html: inline(b.tip) }} />
             </p>
           );
+        if ("img" in b) return <Picture key={i} figure={b.img} />;
+        if ("gallery" in b)
+          return (
+            <div key={i} className="!my-8 grid gap-4 sm:grid-cols-2">
+              {b.gallery.map((f) => (
+                <Picture key={f.src} figure={f} inGallery />
+              ))}
+            </div>
+          );
         if ("cta" in b)
           return (
             <p key={i} className="rounded-2xl border border-line bg-panel px-5 py-4">
               <span className="font-semibold">Ready to try it? </span>
               <Link href={SIGNUP_PATH} className="font-semibold text-brand hover:underline">
-                Start free on Everydaypane
+                Start Free on Everydaypane
               </Link>
               .
             </p>
@@ -60,11 +69,48 @@ export function ArticleBody({ blocks }: { blocks: Block[] }) {
   );
 }
 
+const WIDTH: Record<NonNullable<Figure["size"]>, string> = {
+  full: "w-full",
+  narrow: "mx-auto w-full max-w-md",
+  phone: "mx-auto w-full max-w-[18rem]",
+};
+
+/** One captioned screenshot. Lazy-loaded, with its real size so the text doesn't jump as it arrives. */
+function Picture({ figure, inGallery = false }: { figure: Figure; inGallery?: boolean }) {
+  const width = inGallery ? "w-full" : WIDTH[figure.size ?? "full"];
+  return (
+    <figure className={`${inGallery ? "" : "!my-8"} ${width}`}>
+      <div className="overflow-hidden rounded-2xl border border-line bg-panel">
+        {/* eslint-disable-next-line @next/next/no-img-element -- static screenshots in /public, already sized */}
+        <img
+          src={figure.src}
+          alt={figure.alt}
+          width={figure.w}
+          height={figure.h}
+          loading="lazy"
+          decoding="async"
+          className="h-auto w-full"
+        />
+      </div>
+      {figure.caption ? (
+        <figcaption className="mt-2 text-center text-sm text-soft" dangerouslySetInnerHTML={{ __html: inline(figure.caption) }} />
+      ) : null}
+    </figure>
+  );
+}
+
 function inline(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/\*\*(.+?)\*\*/g, '<strong class="text-ink">$1</strong>')
-    .replace(/\[(.+?)\]\((\/[^)]+)\)/g, '<a class="font-semibold text-brand underline-offset-2 hover:underline" href="$2">$1</a>');
+  return (
+    text
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      // Commands and paths in backticks (the Raspberry Pi guide, 2026-11-27), kept on one line so they read as typed.
+      .replace(
+        /`([^`]+)`/g,
+        '<code class="rounded border border-line bg-panel px-1.5 py-0.5 font-mono text-[0.9em] text-ink break-all">$1</code>',
+      )
+      .replace(/\*\*(.+?)\*\*/g, '<strong class="text-ink">$1</strong>')
+      .replace(/\[(.+?)\]\((\/[^)]+)\)/g, '<a class="font-semibold text-brand underline-offset-2 hover:underline" href="$2">$1</a>')
+  );
 }

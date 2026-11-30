@@ -43,6 +43,16 @@ Users have no passwords; they sign in with an email code after import.
 
 Set `AUTH_TEST_MODE=1` and leave Clerk keys empty. Sign-in uses `/api/auth/test-signin/` and an `ep_test_session` cookie. Playwright (`scripts/e2e.mjs`) does this automatically. Never enable `AUTH_TEST_MODE` in production.
 
+## People's names
+
+The household header and the marketing site's account chip show the person's name from their Clerk profile (full
+name, else first and last, else username) and fall back to the email only when there is none (Melvin, 2026-11-27).
+Email-code sign-in doesn't ask for a name unless **First and last name** is turned on under User & authentication in
+the Clerk Dashboard; anyone can add theirs on the Account Portal's profile page (`accounts.everydaypane.com/user`).
+
 ## Capacitor companion
 
-The phone remote (`docs/mobile-app.md`) uses the same Clerk application. The Cap WebView on `https://www.everydaypane.com/m/` keeps cookies. Cross-origin Cap HTTP may send `Authorization: Bearer <session JWT>`; `requestSession` verifies it with `@clerk/backend`. In `AUTH_TEST_MODE`, Bearer may carry the same signed test-session payload as the cookie.
+The Everydaypane app (`docs/mobile-app.md`) uses the same Clerk application. The Cap WebView on
+`https://www.everydaypane.com/app/` keeps cookies. Cross-origin Cap HTTP may send `Authorization: Bearer <session JWT>`;
+`requestSession` verifies it with `@clerk/backend`. In `AUTH_TEST_MODE`, Bearer may carry the same signed test-session
+payload as the cookie.

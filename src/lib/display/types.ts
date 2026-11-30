@@ -1,9 +1,14 @@
+import type { BriefSource } from "@/lib/briefSources";
 import type { DashboardConfig, Theme, View } from "@/lib/config/schema";
+import type { PlanId } from "@/lib/plans";
+import type { SchoolDayOff } from "@/lib/schoolCalendar";
+import type { ShoppingCategory } from "@/lib/shopping";
 
 // What a display receives: the parts of the settings document it needs, nothing secret. Built by
 // src/lib/display/payload.ts, read by src/display/. Types only, so the display bundle carries no schema code.
 
 export interface DisplayPayload {
+  plan: PlanId;
   version: number;
   device: { id: string; name: string } | null; // null: an admin's preview
   name: string;
@@ -20,8 +25,11 @@ export interface DisplayPayload {
   alerts: Pick<DashboardConfig["alerts"], "enabled" | "banner">;
   doorbell: { enabled: boolean; seconds: number; entityId: string; cameraEntityId: string };
   screenSaver: DashboardConfig["screenSaver"];
+  messagePopups: DashboardConfig["messagePopups"];
   /** Household plans watch for settings changes; Free keeps the 30-second poll only. */
   instantRefresh: boolean;
+  /** Free walls carry a faint Everydaypane mark and Free label in the upper-left corner. */
+  brandMark?: boolean;
 }
 
 export interface WeatherDay {
@@ -127,9 +135,9 @@ export interface TasksData {
   todoist: { connected: boolean; lists: { id: string; name: string; tasks: TaskItem[] }[] };
 }
 
-export type PackageCarrier = "ups" | "fedex" | "canadaPost" | "usps" | "other";
+export type PackageCarrier = "ups" | "fedex" | "canadaPost" | "purolator" | "dhl" | "usps" | "other";
 
-export type PackageStatus = "unknown" | "preTransit" | "inTransit" | "outForDelivery" | "delivered" | "exception";
+export type PackageStatus = "unknown" | "preTransit" | "inTransit" | "outForDelivery" | "pickup" | "delivered" | "exception";
 
 export interface PackageTrack {
   id: string;
@@ -137,15 +145,26 @@ export interface PackageTrack {
   trackingNumber: string;
   label?: string;
   status: PackageStatus;
+  /** The latest scan, as the carrier words it ("Out for delivery"). */
   summary: string;
-  eta?: string;
+  /** Where that scan was, when the carrier says. */
+  where?: string;
+  /** When that scan was (ms). */
+  eventAt?: number;
+  /** The carrier's expected delivery window (ms); `etaTo` only when it gives a range. */
+  etaFrom?: number;
+  etaTo?: number;
+  /** When it was delivered (ms), for "Delivered 2:14 PM". */
+  deliveredAt?: number;
   updatedAt?: number;
 }
 
 export interface PackagesData {
   updatedAt: number;
-  /** False when PACKAGE_TRACK_API_KEY is not set; numbers still show. */
+  /** False until the household saves a 17TRACK API key in Settings › Packages; numbers still show. */
   trackingConfigured: boolean;
+  /** Set when 17TRACK refused the saved key or couldn't be reached. */
+  error?: string;
   packages: PackageTrack[];
 }
 
@@ -162,6 +181,16 @@ export interface TidesData {
   events: TideEvent[];
   units: "m" | "ft";
   byStation?: Record<string, TideEvent[]>;
+  /** Predicted water level every `stepMinutes` from `start`, for stations on a widget with the day curve on. */
+  curves?: Record<string, TideCurve>;
+}
+
+export interface TideCurve {
+  /** ISO time of the first point. */
+  start: string;
+  stepMinutes: number;
+  /** Metres; the widget converts to feet. */
+  heights: number[];
 }
 
 export type BinKind = "garbage" | "recycling" | "organics" | "glass" | "other";
@@ -276,7 +305,8 @@ export interface SportsData {
 }
 
 export type AlertSeverity = "extreme" | "severe" | "moderate" | "minor";
-export type AlertSource = "alertReady" | "weather" | "roads" | "earthquakes" | "power" | "evacuations" | "indoorAir";
+export type AlertSource =
+  "alertReady" | "weather" | "roads" | "earthquakes" | "power" | "evacuations" | "indoorAir" | "pool" | "laundry" | "smart";
 
 /** One emergency alert for the area, from any source (src/server/alerts.ts). */
 export interface EmergencyAlert {
@@ -289,6 +319,11 @@ export interface EmergencyAlert {
   /** Epoch ms. */
   sent: number;
   expires: number | null;
+  /**
+   * A household notice (a washer or dryer done), not an emergency: on the strip whatever `alerts.banner` is, in blue
+   * rather than red, never emailed and left out of the alerts widget.
+   */
+  notice?: boolean;
 }
 
 export interface AlertData {
@@ -322,7 +357,7 @@ export interface HaEntity {
   max?: number;
   step?: number;
   action?: string;
-  /** Colour lights (Govee): the colour now as #rrggbb, present only when the light can change colour. */
+  /** Colour lights (Govee, Hue, LIFX): the colour now as #rrggbb, present only when the light can change colour. */
   color?: string;
   /** Scenes the light offers (Govee), by name; the server keeps what each name sends. */
   scenes?: string[];
@@ -462,6 +497,10 @@ export interface ShoppingItem {
   id: string;
   text: string;
   done: boolean;
+  /** The aisle: picked on a phone, or guessed from the words (src/lib/shoppingGuess.ts). */
+  category: ShoppingCategory;
+  /** "Running low": we still have some, pick it up if you're there. An item without it means we're out. */
+  low: boolean;
 }
 
 export interface ShoppingData {
@@ -483,6 +522,19 @@ export interface SchoolData {
   /** The notice text when the district posted one. */
   detail: string;
   districtName: string;
+}
+
+/** The school year for the School days widget (src/server/schoolDays.ts); the wall works out today itself. */
+export interface SchoolDaysData {
+  updatedAt: number;
+  calendarName: string;
+  firstDay: string;
+  lastDay: string;
+  daysOff: SchoolDayOff[];
+  /** Monday to Friday. */
+  lunches: string[];
+  /** A school calendar link that couldn't be read (its days are missing). */
+  error?: string;
 }
 
 /** One person on the who's-home strip (drawn from the shared HA feed). */
@@ -510,10 +562,12 @@ export interface TransitDeparture {
 
 export interface TransitData {
   updatedAt: number;
-  /** False until TRANSLINK_API_KEY is set in Vercel. */
+  /** False until TRANSLINK_API_KEY is set in Vercel. Only TransLink widgets look at it: the other agencies need no key. */
   configured: boolean;
-  /** Stop id → its next departures, soonest first. */
+  /** stopKey(agency, stop id) → its next departures, soonest first (TransLink's stops keep their bare id). */
   stops: Record<string, TransitDeparture[]>;
+  /** Agencies whose feed couldn't be read on the last try; the others still show. */
+  failed?: string[];
 }
 
 /** WeatherFlow Tempest / AIR observation (src/server/tempest.ts). */
@@ -527,6 +581,25 @@ export interface TempestData {
   pressure?: number;
   units: { temp: string; wind: string; rain: string };
   stale?: boolean;
+}
+
+/** One DriveBC highway camera as a display gets it (src/server/drivebc.ts). */
+export interface DriveBcCamera {
+  id: string;
+  name: string;
+  caption: string;
+  /** Epoch ms of the camera's last new picture, or null when DriveBC didn't say. */
+  updated: number | null;
+  /** DriveBC has switched the camera off, or marked its picture delayed or stale. */
+  state: "ok" | "late" | "off";
+}
+
+export interface DriveBcData {
+  updatedAt: number;
+  /** Cameras on this household's widgets that DriveBC's list knows; a camera missing here still shows its picture. */
+  cameras: DriveBcCamera[];
+  /** DriveBC's camera list didn't answer, so there is no status this time. */
+  down: boolean;
 }
 
 /** One Airthings reading as a display gets it (src/server/airthings.ts): already in the dashboard's units. */
@@ -551,6 +624,64 @@ export interface AirthingsData {
   /** False until the household saves an Airthings API client. */
   configured: boolean;
   devices: AirthingsDevice[];
+  error?: string;
+  stale?: boolean;
+}
+
+/** One Blue Riiot pool reading as a display gets it (src/server/blueRiiot.ts): already in the dashboard's units. */
+export interface PoolReading {
+  kind: "temp" | "ph" | "orp" | "chlorine" | "salinity";
+  value: number;
+  unit: string;
+  level: "ok" | "warn" | "bad" | "none";
+  trend?: "up" | "down";
+  /** Blue Riiot's ideal range in the same units, when the reading is coloured. */
+  ideal?: { min: number | null; max: number | null };
+}
+
+export interface PoolInfo {
+  id: string;
+  name: string;
+  /** Epoch ms of the newest reading, or null when Blue Riiot has none. */
+  recorded: number | null;
+  readings: PoolReading[];
+}
+
+export interface PoolData {
+  updatedAt: number;
+  /** False until the household saves its Blue Riiot sign-in. */
+  configured: boolean;
+  pools: PoolInfo[];
+  error?: string;
+  stale?: boolean;
+}
+
+/** The next watering on one Rachio controller (src/server/rachio.ts). */
+export interface RachioWatering {
+  /** Epoch ms it starts. */
+  start: number;
+  /** The schedule's name in the Rachio app ("Lawn mornings"). */
+  name: string;
+  minutes: number;
+  zones: string[];
+}
+
+export interface RachioController {
+  id: string;
+  name: string;
+  online: boolean;
+  /** Epoch ms a rain delay ends, when one is on. */
+  rainDelayUntil: number | null;
+  next: RachioWatering | null;
+  /** Rachio doesn't list upcoming waterings for this controller (no schedules, or the read failed). */
+  noSchedule?: boolean;
+}
+
+export interface RachioData {
+  updatedAt: number;
+  /** False until the household saves a Rachio API key. */
+  configured: boolean;
+  controllers: RachioController[];
   error?: string;
   stale?: boolean;
 }
@@ -723,6 +854,40 @@ export interface RssData {
   items: RssItem[];
 }
 
+/** Tonight's aurora outlook at home (src/server/aurora.ts); no coordinates, only the answer. */
+export interface AuroraData {
+  updatedAt: number;
+  stale?: boolean;
+  error?: string;
+  /** The latest observed or estimated Kp, and the start of its three-hour block. */
+  kpNow?: number;
+  kpNowAt?: string;
+  /** The highest Kp forecast for tonight's dark hours, and when that block starts. */
+  tonightKp?: number;
+  tonightAt?: string;
+  chance: "good" | "possible" | "slim" | "unlikely";
+  /** Kp that would bring it low into home's northern sky. */
+  kpForHorizon: number;
+  /** NOAA G scale for tonight's peak, 0 when no storm. */
+  storm: number;
+  /** Three-hour blocks from the current one, about a day ahead. */
+  blocks: { start: string; kp: number; predicted: boolean }[];
+}
+
+export interface OnThisDayItem {
+  year: number;
+  text: string;
+}
+
+export interface OnThisDayData {
+  updatedAt: number;
+  stale?: boolean;
+  error?: string;
+  /** Today in the dashboard's time zone, YYYY-MM-DD. */
+  date: string;
+  items: OnThisDayItem[];
+}
+
 export interface DadJokeData {
   updatedAt: number;
   stale?: boolean;
@@ -829,4 +994,123 @@ export interface UnifiData {
   /** Short reason when UniFi refused or failed, for the empty state. */
   error?: string;
   stale?: boolean;
+}
+
+/** One mountain in the snow report (src/server/snow.ts). Amounts are centimetres; the wall converts for `unit`. */
+export interface SnowMountain {
+  id: string;
+  name: string;
+  /** Snow that fell in the last 24 hours. */
+  newSnow?: number;
+  /** Modelled snow on the ground now. */
+  depth?: number;
+  /** °C or °F, as the dashboard's units say. */
+  temperature?: number;
+  /** Today and the next two days: forecast snowfall for each local day. */
+  forecast: { day: string; snow: number }[];
+}
+
+export interface SnowData {
+  updatedAt: number;
+  unit: "cm" | "in";
+  mountains: SnowMountain[];
+  error?: string;
+}
+
+/** One direction at one border crossing (src/server/border.ts). */
+export interface BorderWait {
+  /** Minutes for regular cars; 0 is no delay; null when the agency has no reading right now. */
+  minutes: number | null;
+  /** NEXUS lane minutes, when the agency reports them. */
+  nexus?: number;
+  closed: boolean;
+  /** Epoch ms of the agency's reading; 0 when it gave no time. */
+  at: number;
+}
+
+export interface BorderCrossingData {
+  id: string;
+  name: string;
+  /** Into the U.S., from U.S. CBP. */
+  toUS: BorderWait | null;
+  /** Into Canada, from CBSA. */
+  toCanada: BorderWait | null;
+}
+
+export interface BorderData {
+  updatedAt: number;
+  crossings: BorderCrossingData[];
+  /** Which agency's feed couldn't be read (and had no last good copy). */
+  down: { cbsa: boolean; cbp: boolean };
+}
+
+/** One river gauge as a display gets it (src/server/rivers.ts): metres and m³/s; the wall converts for imperial. */
+export interface RiverStationData {
+  id: string;
+  name: string;
+  level: number | null;
+  discharge: number | null;
+  at: number | null;
+  change6h: number | null;
+  change24h: number | null;
+  trend: "rising" | "falling" | "steady" | null;
+  spark: (number | null)[];
+  error?: string;
+}
+
+export interface RiversData {
+  updatedAt: number;
+  units: "metric" | "imperial";
+  stations: RiverStationData[];
+}
+
+/** One washer or dryer as a display gets it (src/server/laundry.ts). */
+export interface LaundryAppliance {
+  id: string;
+  name: string;
+  kind: "washer" | "dryer" | "combo";
+  state: "running" | "paused" | "done" | "idle" | "off" | "error";
+  phase?: string;
+  /** Epoch ms the cycle should end, while running or paused. */
+  endsAt?: number;
+  /** 0–100 through the cycle, when the machine says how long it is. */
+  progress?: number;
+  /** Epoch ms the last cycle ended, while it shows as done. */
+  doneAt?: number;
+}
+
+export interface LaundryData {
+  updatedAt: number;
+  /** False until an LG token is saved or SmartThings is connected. */
+  configured: boolean;
+  appliances: LaundryAppliance[];
+  error?: string;
+  stale?: boolean;
+}
+
+/** How a brief phrase is coloured on the wall: alerts red, delays and closures amber. */
+export type BriefTone = "alert" | "warn" | "";
+
+export interface BriefItem {
+  source: BriefSource;
+  icon: string;
+  /** The phrase as it reads in the sentence: "Rain at 3 PM", "Dentist at 4 PM". */
+  text: string;
+  /** Extra words for the list layout only: "High of 9°". */
+  detail?: string;
+  tone: BriefTone;
+}
+
+/** The morning brief for one widget (src/server/brief.ts, phrased by src/lib/brief.ts). */
+export interface BriefData {
+  updatedAt: number;
+  /** "Good morning" / "Good afternoon" / "Good evening", by the dashboard's clock. */
+  greeting: string;
+  /** Which day the brief reads: today, or tomorrow from BRIEF_EVENING_HOUR. */
+  day: "today" | "tomorrow";
+  /** YYYY-MM-DD of that day. */
+  date: string;
+  /** Every phrase as one sentence: "Rain at 3 PM, ferry delays, garbage out tonight, Sam's dentist at 4 PM." */
+  summary: string;
+  items: BriefItem[];
 }

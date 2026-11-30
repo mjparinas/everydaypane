@@ -18,17 +18,5 @@ export default defineConfig([
       "@typescript-eslint/consistent-type-imports": ["error", { fixStyle: "inline-type-imports" }],
     },
   },
-  globalIgnores([
-    "**/.next/**",
-    "out/**",
-    "public/display/**",
-    "coverage/**",
-    "next-env.d.ts",
-    "reports/**",
-    // Capacitor native trees and sync output (Melvin, 2026-11-30).
-    "apps/mobile/android/**",
-    "apps/mobile/ios/**",
-    "apps/mobile/www/**",
-    "apps/mobile/node_modules/**",
-  ]),
+globalIgnores([".claude/**", "**/.next/**", "out/**", "public/display/**", "coverage/**", "next-env.d.ts", "reports/**", "mobile/**"]),
 ]);

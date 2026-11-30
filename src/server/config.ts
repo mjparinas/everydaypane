@@ -4,9 +4,11 @@ import { defaultConfig, defaultConfigForPlan } from "@/lib/config/defaults";
 import { configSchema, type DashboardConfig } from "@/lib/config/schema";
 
 import { accountById, ensureAccountsSeeded, LEGACY_ACCOUNT_ID } from "./accounts";
+import { pruneCountdownPhotos } from "./countdownPhotos";
 import { query, run } from "./db";
 import { publicHaUrl, sameHaUrl } from "./haUrl";
 import { removePhotos } from "./library";
+import { resetPopups } from "./popups";
 import { setSecret } from "./secrets";
 
 export interface StoredConfig {
@@ -99,6 +101,10 @@ export async function saveConfig(accountId: string, input: unknown, baseVersion:
   for (const source of previous.config.integrations.photos.sources) {
     if (source.kind === "library" && !kept.has(source.id)) await removePhotos(accountId, source.id);
   }
+  // Message pop-ups switched off: every screen forgets its place, so switching them on again pops nothing old.
+  if (previous.config.messagePopups.enabled && !parsed.data.messagePopups.enabled) await resetPopups(accountId);
+  // Birthday and anniversary photos no countdown date uses any more; a storage hiccup never fails the save.
+  await pruneCountdownPhotos(accountId, parsed.data, now).catch(() => 0);
   return { ok: true, version };
 }
 
@@ -176,6 +182,7 @@ export function upgrade(stored: unknown): unknown {
           if (w.type === "shopping") {
             if (!("allowAdd" in w)) w.allowAdd = false;
             if (!("allowCheck" in w)) w.allowCheck = false;
+            if (!("groupByCategory" in w)) w.groupByCategory = false;
           }
           if (w.type === "messages" && !("allowAdd" in w)) w.allowAdd = false;
           if (w.type === "tasks" && !("provider" in w)) w.provider = "google";

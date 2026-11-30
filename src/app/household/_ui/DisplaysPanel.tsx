@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 
+import { DisplaysSkeleton } from "@/components/Skeleton";
 import type { DashboardConfig } from "@/lib/config/schema";
 import { FREE_LIMITS } from "@/lib/plans";
 import { DISPLAY_PATH } from "@/lib/site";
@@ -24,10 +25,11 @@ interface Device {
   editUrl: string | null;
 }
 
-function seen(at: number | null): string {
+export function seen(at: number | null, now = Date.now()): string {
   if (at === null) return "Never opened";
-  const ms = Date.now() - at;
-  if (ms < 120_000) return "Online";
+  const ms = now - at;
+  // `last_seen_at` writes at most once every 5 minutes (`LAST_SEEN_THROTTLE_MS`), plus 1 minute of poll headroom.
+  if (ms < 360_000) return "Online";
   const min = Math.floor(ms / 60_000);
   if (min < 60) return min <= 1 ? "Seen 1 min ago" : `Seen ${min} min ago`;
   const hr = Math.floor(min / 60);
@@ -78,7 +80,7 @@ export function DisplaysPanel() {
     };
   }, []);
 
-  const viewOptions = [{ value: "", label: "Follow the schedule" }, ...views.map((v) => ({ value: v.id, label: v.name }))];
+  const viewOptions = [{ value: "", label: "Follow the Schedule" }, ...views.map((v) => ({ value: v.id, label: v.name }))];
 
   async function add(e: React.FormEvent) {
     e.preventDefault();
@@ -115,7 +117,7 @@ export function DisplaysPanel() {
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
-      <Section title="Add a display">
+      <Section title="Add a Display">
         {!isPaid && (
           <p className="text-sm text-soft">
             Free includes {FREE_LIMITS.displays} displays
@@ -132,7 +134,7 @@ export function DisplaysPanel() {
           <Text label="Name" value={name} maxLength={40} onChange={setName} placeholder="Kitchen" />
           <Select label="Shows" value={viewId} options={viewOptions} onChange={setViewId} />
           <button className="btn-primary" disabled={!name.trim()}>
-            Add display
+            Add Display
           </button>
         </form>
         {added && <GetKitchenOnline name={added.name} wallUrl={added.url} editUrl={added.editUrl} />}
@@ -150,7 +152,7 @@ export function DisplaysPanel() {
 
       <Section title="Displays">
         {devices === null ? (
-          <p className="text-sm text-soft">Loading…</p>
+          <DisplaysSkeleton />
         ) : devices.length === 0 ? (
           <div className="grid gap-2 text-sm text-soft">
             <p className="font-medium text-ink">First screen</p>
@@ -222,11 +224,11 @@ function GetKitchenOnline({ name, wallUrl, editUrl }: { name: string; wallUrl: s
         <li>Unlock with your phone — scan the QR on the wall, or sign in and pick this display.</li>
       </ol>
       <button type="button" className="btn-ghost justify-self-start text-sm" aria-expanded={more} onClick={() => setMore((v) => !v)}>
-        {more ? "Hide phone edit & casting" : "Phone edit & casting tips"}
+        {more ? "Hide Phone Edit & Casting" : "Phone Edit & Casting Tips"}
       </button>
       {more ? (
         <div className="grid gap-2 border-t border-line pt-2">
-          <Address url={editUrl} label="Phone edit (meals, shopping, messages — no sign-in)" />
+          <Address url={editUrl} label="Phone Edit (Meals, Shopping, Messages — No Sign-In)" />
           <p className="text-xs text-soft">Anyone with the phone-edit link can change those lists. Keep the QR on the wall, not online.</p>
           <CastHints />
         </div>
@@ -251,16 +253,16 @@ function DisplaySetupDetails({
   const [open, setOpen] = useState(false);
   return (
     <div className="grid gap-2">
-      <Address url={wallUrl} label="Wall address" />
+      <Address url={wallUrl} label="Wall Address" />
       <button type="button" className="btn-ghost justify-self-start text-sm" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-        {open ? "Hide setup extras" : "Phone edit, QR & casting"}
+        {open ? "Hide Setup Extras" : "Phone Edit, QR & Casting"}
       </button>
       {open ? (
         <div className="grid gap-2 rounded-lg border border-line bg-bg p-3">
           <CastHints />
           {editUrl ? (
             <>
-              <Address url={editUrl} label="Phone edit" />
+              <Address url={editUrl} label="Phone Edit" />
               <div className="flex items-start gap-3">
                 {/* eslint-disable-next-line @next/next/no-img-element -- admin SVG from our own route */}
                 <img
@@ -282,11 +284,11 @@ function DisplaySetupDetails({
       ) : null}
       <div className="flex flex-wrap gap-2">
         <ConfirmButton
-          label="New link"
+          label="New Link"
           confirm="Tap again: signs this display out and refreshes the phone-edit address"
           onConfirm={onNewLink}
         />
-        <ConfirmButton label="Delete display" confirm="Tap again: this signs the screen out" onConfirm={onDelete} />
+        <ConfirmButton label="Delete Display" confirm="Tap again: this signs the screen out" onConfirm={onDelete} />
       </div>
     </div>
   );

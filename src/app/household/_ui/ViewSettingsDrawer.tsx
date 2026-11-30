@@ -3,13 +3,17 @@
 import { useState } from "react";
 
 import type { DashboardConfig, View } from "@/lib/config/schema";
+import { featureFlag } from "@/lib/featureFlags";
 
-import { ConfirmButton, Range, Segmented, Select, Stepper, Text } from "./fields";
+import { ConfirmButton, Range, Segmented, Select, Stepper, Text, Toggle } from "./fields";
+import { useFlags } from "./flags";
+import { HouseholdBadge, usePlan } from "./plan";
 import { SlideDrawer } from "./SlideDrawer";
+import { useAdmin } from "./store";
 
 const GRID_PRESETS = [
   { value: "12x8", label: "12×8 (1080p)", cols: 12, rows: 8 },
-  { value: "8x12", label: "8×12 (portrait)", cols: 8, rows: 12 },
+  { value: "8x12", label: "8×12 (Portrait)", cols: 8, rows: 12 },
   { value: "10x6", label: "10×6", cols: 10, rows: 6 },
   { value: "16x9", label: "16×9", cols: 16, rows: 9 },
 ] as const;
@@ -26,6 +30,7 @@ export function ViewSettingsDrawer({
   view,
   config,
   usedBySchedule,
+  usedBySaver = false,
   canDelete,
   onClose,
   onEdit,
@@ -36,6 +41,7 @@ export function ViewSettingsDrawer({
   view: View;
   config: DashboardConfig;
   usedBySchedule: string[];
+  usedBySaver?: boolean;
   canDelete: boolean;
   onClose: () => void;
   onEdit: (change: (v: View) => void) => void;
@@ -51,7 +57,7 @@ export function ViewSettingsDrawer({
 
   return (
     <SlideDrawer
-      title={view.name || "This view"}
+      title={view.name || "This View"}
       openKey={view.id}
       onClose={onClose}
       testId="view-settings-drawer"
@@ -59,7 +65,7 @@ export function ViewSettingsDrawer({
     >
       <Text label="Name" value={view.name} maxLength={40} onChange={(v) => onEdit((x) => void (x.name = v))} />
       <Segmented
-        label="Grid size"
+        label="Grid Size"
         value={gridPreset}
         options={[
           ...GRID_PRESETS.map((p) => ({ value: p.value as GridPreset, label: p.label })),
@@ -83,7 +89,7 @@ export function ViewSettingsDrawer({
         </div>
       )}
       <Range
-        label="Gap between tiles"
+        label="Gap Between Tiles"
         value={view.gap}
         min={0}
         max={48}
@@ -93,7 +99,7 @@ export function ViewSettingsDrawer({
         onChange={(n) => onEdit((x) => void (x.gap = n))}
       />
       <Range
-        label="Edge inset"
+        label="Edge Inset"
         value={view.padding}
         min={0}
         max={96}
@@ -103,7 +109,7 @@ export function ViewSettingsDrawer({
         onChange={(n) => onEdit((x) => void (x.padding = n))}
       />
       <Range
-        label="Padding inside tiles"
+        label="Padding Inside Tiles"
         value={view.tilePadding}
         min={0}
         max={48}
@@ -113,22 +119,78 @@ export function ViewSettingsDrawer({
         onChange={(n) => onEdit((x) => void (x.tilePadding = n))}
       />
       <Select
-        label="Colour scheme"
+        label="Colour Scheme"
         value={view.themeId ?? ""}
-        options={[{ value: "", label: "Use the dashboard default" }, ...config.themes.map((t) => ({ value: t.id, label: t.name }))]}
+        options={[{ value: "", label: "Use the Dashboard Default" }, ...config.themes.map((t) => ({ value: t.id, label: t.name }))]}
         onChange={(v) => onEdit((x) => void (x.themeId = v || null))}
       />
+      <IdleViewToggle viewId={view.id} />
       <div className="flex flex-wrap gap-2 border-t border-line pt-4">
         <button type="button" className="btn-ghost" onClick={onDuplicate} disabled={config.views.length >= 30}>
-          Duplicate view
+          Duplicate View
         </button>
         {canDelete &&
           (usedBySchedule.length ? (
             <p className="text-xs text-soft">The {usedBySchedule.join(" and ")} schedule uses this view, so it can&rsquo;t be deleted.</p>
+          ) : usedBySaver ? (
+            <p className="text-xs text-soft">
+              The screen saver shows this view when nobody&rsquo;s using the screen, so it can&rsquo;t be deleted. Pick another in Settings
+              › Screen saver first.
+            </p>
           ) : (
-            <ConfirmButton label="Delete view" onConfirm={onDelete} />
+            <ConfirmButton label="Delete View" onConfirm={onDelete} />
           ))}
       </div>
     </SlideDrawer>
+  );
+}
+
+// Make this view the screen saver's idle screen straight from the view it is (Melvin, 2026-11-26: the screen saver
+// "needs to be more prominent"). Same settings as Settings › Screen saver; one idle view per household.
+function IdleViewToggle({ viewId }: { viewId: string }) {
+  const saver = useAdmin((st) => st.config.screenSaver);
+  const edit = useAdmin((st) => st.edit);
+  const { isPaid, openUpgrade } = usePlan();
+  const isIdle = saver.idle && saver.shows === "view" && saver.viewId === viewId;
+  const idleViewOn = useFlags().on(featureFlag("idleView"));
+
+  if (!idleViewOn) return null;
+
+  if (!isPaid) {
+    return (
+      <div className="grid gap-2 border-t border-line pt-4">
+        <p className="flex items-center gap-2 text-sm font-semibold">
+          Screen saver <HouseholdBadge />
+        </p>
+        <p className="text-xs text-soft">On Household, any view can be the photo frame the wall shows when nobody&rsquo;s using it.</p>
+        <button type="button" className="btn-ghost justify-self-start" onClick={() => openUpgrade("screenSaver")}>
+          See Why Household
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="border-t border-line pt-4">
+      <Toggle
+        label="Show When Nobody's Using the Screen"
+        checked={isIdle}
+        hint={
+          isIdle
+            ? `The screen saver shows this view after ${saver.minutes} min without a touch. A tap goes back to the dashboard.`
+            : "Makes this the screen saver's idle view, like a photo frame. Timing and night hours are in Settings › Screen saver."
+        }
+        onChange={(on) =>
+          edit((c) => {
+            if (on) {
+              c.screenSaver.idle = true;
+              c.screenSaver.shows = "view";
+              c.screenSaver.viewId = viewId;
+            } else {
+              c.screenSaver.shows = "photos";
+            }
+          })
+        }
+      />
+    </div>
   );
 }

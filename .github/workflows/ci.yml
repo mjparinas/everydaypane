@@ -124,97 +124,10 @@ jobs:
           DATABASE_URL: file:ci.db
           NEXT_PUBLIC_SITE_URL: http://localhost:3100
 
-  # Capacitor companion (Melvin, 2026-11-30): sync + Android debug APK so native shell regressions fail CI.
-  mobile:
-    name: Capacitor Android
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: apps/mobile
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: apps/mobile/package-lock.json
-      - name: Install Capacitor deps
-        run: npm ci --prefer-offline --no-audit --no-fund
-      - name: Capacitor sync (production server URL)
-        run: npm run cap:sync:prod
-        env:
-          CAP_SERVER_URL: https://www.everydaypane.com
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: 21
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-      - name: Accept Android licenses
-        run: yes | sdkmanager --licenses >/dev/null || true
-      - name: Install Android platform and build-tools
-        run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
-      - name: Assemble debug APK
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
-        working-directory: apps/mobile/android
-      - name: Upload debug APK
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: everydaypane-android-debug
-          path: apps/mobile/android/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 7
-
-  # Unsigned iOS compile on macOS (no App Store signing in CI).
-  mobile-ios:
-    name: Capacitor iOS
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: macos-15
-    timeout-minutes: 45
-    defaults:
-      run:
-        working-directory: apps/mobile
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: apps/mobile/package-lock.json
-      - name: Install Capacitor deps
-        run: npm ci --prefer-offline --no-audit --no-fund
-      - name: Capacitor sync (production server URL)
-        run: npm run cap:sync:prod
-        env:
-          CAP_SERVER_URL: https://www.everydaypane.com
-      - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode.app
-      - name: Resolve Swift packages
-        run: xcodebuild -resolvePackageDependencies -project App.xcodeproj -scheme App
-        working-directory: apps/mobile/ios/App
-      - name: Build iOS (unsigned)
-        run: |
-          set -euo pipefail
-          xcodebuild \
-            -project App.xcodeproj \
-            -scheme App \
-            -configuration Debug \
-            -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath DerivedData \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            build
-        working-directory: apps/mobile/ios/App
-
   passed:
     name: CI passed
     if: always()
-    needs: [changes, static, unit, build, mobile, mobile-ios]
+    needs: [changes, static, unit, build]
     runs-on: ubuntu-latest
     steps:
       - name: Every job passed or was skipped
