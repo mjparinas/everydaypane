@@ -41,8 +41,11 @@ interface EverydaypanePlugin {
   startHomeGeofence(opts: { latitude: number; longitude: number; radius: number }): Promise<LocationState>;
   stopHomeGeofence(): Promise<void>;
   openSettings(): Promise<void>;
-  /** System browser OAuth (Custom Tabs / ASWebAuthenticationSession). Resolves with the deep-link callback URL. */
-  openAuthSession(opts: { url: string; callbackScheme: string }): Promise<{ callbackUrl: string }>;
+  /**
+   * Opens system-browser OAuth. Resolves when the browser opens (Android) or when the auth session ends (iOS).
+   * The native side also loads `finishUrl` in the WebView after the deep link returns.
+   */
+  openAuthSession(opts: { url: string; callbackScheme: string; finishUrl: string }): Promise<{ opened?: boolean; callbackUrl?: string }>;
   addListener(event: "shareReceived", fn: () => void): Promise<Listener>;
 }
 

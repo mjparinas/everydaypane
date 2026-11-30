@@ -1,10 +1,9 @@
 "use client";
 
 import { ClerkProvider as ClerkRoot } from "@clerk/nextjs";
-import { useMemo, useSyncExternalStore, type ReactNode } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 
 import { inNativeApp } from "@/lib/nativeApp";
-import { NATIVE_SSO_HTTPS_BRIDGE, openNativeAuthSession } from "@/lib/nativeAuth";
 import { SITE_URL } from "@/lib/site";
 
 const subscribeNoop = () => () => undefined;
@@ -17,21 +16,6 @@ export function AppClerkProvider({ children, nonce }: { children: ReactNode; non
     subscribeNoop,
     () => inNativeApp(),
     () => false,
-  );
-
-  const oauthTransport = useMemo(
-    () =>
-      native
-        ? {
-            getRedirectUrl: () => NATIVE_SSO_HTTPS_BRIDGE,
-            open: async (url: URL) => {
-              const callbackUrl = await openNativeAuthSession(url.toString(), "clerk");
-              if (!callbackUrl) throw new Error("cancelled");
-              return { callbackUrl };
-            },
-          }
-        : undefined,
-    [native],
   );
 
   if (!key?.startsWith("pk_")) return <>{children}</>;
@@ -50,8 +34,6 @@ export function AppClerkProvider({ children, nonce }: { children: ReactNode; non
       signUpUrl={signUpUrl}
       signInFallbackRedirectUrl={after}
       signUpFallbackRedirectUrl={after}
-      // Cap / Electron-style OAuth: open the provider outside the WebView (Clerk internal transport).
-      {...(oauthTransport ? { __internal_oauthTransport: oauthTransport } : {})}
       appearance={{
         variables: {
           colorPrimary: "#3b5bdb",

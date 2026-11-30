@@ -31,8 +31,8 @@ import org.json.JSONException;
 )
 public class EverydaypanePlugin extends Plugin {
     private static EverydaypanePlugin instance;
-    private PluginCall pendingAuthCall;
-    private String pendingAuthScheme;
+    /** Where the WebView should finish OAuth after the system browser returns (set by openAuthSession). */
+    private String pendingAuthFinishUrl = "https://www.everydaypane.com/signin/sso-callback/";
 
     @Override
     public void load() {
@@ -44,21 +44,25 @@ public class EverydaypanePlugin extends Plugin {
         if (instance != null) instance.notifyListeners("shareReceived", new JSObject());
     }
 
-    /** MainActivity delivers `everydaypane://sso-callback?…` from Chrome Custom Tabs. */
+    /**
+     * Deep-link return from Chrome. Do not rely on a pending JS PluginCall — the WebView may have
+     * been backgrounded and the awaiting promise lost. Always load the HTTPS SSO finish page.
+     */
     static void authCallback(Uri uri) {
         if (instance == null) return;
         instance.handleAuthCallback(uri);
     }
 
     private void handleAuthCallback(Uri uri) {
-        PluginCall call = pendingAuthCall;
-        pendingAuthCall = null;
-        pendingAuthScheme = null;
-        if (call == null) return;
-        bridge.releaseCall(call);
-        JSObject r = new JSObject();
-        r.put("callbackUrl", uri.toString());
-        call.resolve(r);
+        String q = uri.getEncodedQuery();
+        String finish = pendingAuthFinishUrl;
+        if (q != null && !q.isEmpty()) {
+            finish = finish + (finish.contains("?") ? "&" : "?") + q;
+        }
+        final String url = finish;
+        if (bridge != null && bridge.getWebView() != null) {
+            bridge.getWebView().post(() -> bridge.getWebView().loadUrl(url));
+        }
     }
 
     @PluginMethod
@@ -206,28 +210,22 @@ public class EverydaypanePlugin extends Plugin {
     }
 
     /**
-     * Google OAuth in the real Chrome browser (not the Cap WebView, not Custom Tabs).
-     * Google rejects OAuth in WebViews (`authorization_invalid`); a full browser + deep-link return is reliable
-     * (Melvin, 2026-11-30).
+     * Opens Google OAuth in full Chrome (not the Cap WebView). Resolves as soon as Chrome opens; the
+     * deep-link return loads `/signin/sso-callback/` in the WebView so a lost JS promise cannot break
+     * sign-in (Melvin, 2026-11-30).
      */
     @PluginMethod
     public void openAuthSession(PluginCall call) {
         String url = call.getString("url");
-        String scheme = call.getString("callbackScheme", "everydaypane");
+        String finishUrl = call.getString("finishUrl", "https://www.everydaypane.com/signin/sso-callback/");
         if (url == null || url.isEmpty()) {
             call.reject("url is needed");
             return;
         }
-        if (pendingAuthCall != null) pendingAuthCall.reject("cancelled");
-        pendingAuthCall = call;
-        pendingAuthScheme = scheme;
-        // Keep the bridge call across the browser activity; otherwise JS sees a cancel mid-flow.
-        call.setKeepAlive(true);
-        bridge.saveCall(call);
+        if (finishUrl != null && !finishUrl.isEmpty()) pendingAuthFinishUrl = finishUrl;
         try {
             Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
             intent.addCategory(Intent.CATEGORY_BROWSABLE);
-            // Prefer full Chrome so Google never sees the WebView user agent.
             intent.setPackage("com.android.chrome");
             try {
                 getActivity().startActivity(intent);
@@ -235,35 +233,20 @@ public class EverydaypanePlugin extends Plugin {
                 intent.setPackage(null);
                 getActivity().startActivity(intent);
             }
+            JSObject r = new JSObject();
+            r.put("opened", true);
+            call.resolve(r);
         } catch (Exception e) {
-            bridge.releaseCall(call);
-            pendingAuthCall = null;
-            pendingAuthScheme = null;
             call.reject("Couldn't open the sign-in browser");
         }
-    }
-
-    private static boolean isAuthScheme(String scheme) {
-        return "clerk".equals(scheme) || "everydaypane".equals(scheme);
     }
 
     @Override
     protected void handleOnNewIntent(Intent intent) {
         super.handleOnNewIntent(intent);
-        if (intent == null || pendingAuthCall == null) return;
+        if (intent == null || intent.getData() == null) return;
         Uri data = intent.getData();
-        if (data == null || !isAuthScheme(data.getScheme())) return;
-        handleAuthCallback(data);
-    }
-
-    @Override
-    protected void handleOnDestroy() {
-        if (pendingAuthCall != null) {
-            bridge.releaseCall(pendingAuthCall);
-            pendingAuthCall.reject("cancelled");
-            pendingAuthCall = null;
-            pendingAuthScheme = null;
-        }
-        super.handleOnDestroy();
+        String scheme = data.getScheme();
+        if ("clerk".equals(scheme) || "everydaypane".equals(scheme)) handleAuthCallback(data);
     }
 }

@@ -1,11 +1,11 @@
 "use client";
 
-import { useAuth, useClerk, useSignIn, useSignUp } from "@clerk/nextjs";
+import { useAuth, useSignIn, useSignUp } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { inNativeApp } from "@/lib/nativeApp";
-import { callbackSearch, NATIVE_SSO_HTTPS_BRIDGE, openNativeAuthSession } from "@/lib/nativeAuth";
+import { NATIVE_SSO_HTTPS_BRIDGE, openNativeAuthSession } from "@/lib/nativeAuth";
 
 const NEXT_KEY = "ep_signin_next";
 
@@ -98,7 +98,6 @@ type Phase = "email" | "code" | "sending" | "error";
 /** Clerk Core 3 / Future API: email one-time codes. */
 function ClerkSignInForm({ next: forcedNext, intent = "signin" }: { next?: string; intent?: SignInIntent }) {
   const router = useRouter();
-  const clerk = useClerk();
   const { isLoaded: authLoaded, isSignedIn } = useAuth();
   const { signIn, fetchStatus: signInFetch } = useSignIn();
   const { signUp, fetchStatus: signUpFetch } = useSignUp();
@@ -209,12 +208,12 @@ function ClerkSignInForm({ next: forcedNext, intent = "signin" }: { next?: strin
   }
 
   /**
-   * Google blocks OAuth in the Cap WebView. Same pattern as Clerk Expo `useSSO`: create → system
-   * browser → reload with `rotating_token_nonce` → finalize. The HTTPS bridge is the FAPI redirect
-   * (Custom Tabs-friendly); it bounces into `clerk://…` for the shell (Melvin, 2026-11-30).
+   * Google blocks OAuth in the Cap WebView. Create the attempt, open Chrome/Safari, then the native
+   * shell loads `/signin/sso-callback/` when the deep link returns (HandleSSOCallback). We do not
+   * await the callback in JS — backgrounding Chrome often drops that promise (Melvin, 2026-11-30).
    */
   async function continueWithGoogle() {
-    if (!signIn || !signUp || !clerk.client || !inNativeApp()) return;
+    if (!signIn || !inNativeApp()) return;
     rememberNext(forcedNext);
     setPhase("sending");
     setMessage(undefined);
@@ -226,54 +225,18 @@ function ClerkSignInForm({ next: forcedNext, intent = "signin" }: { next?: strin
       if (error) throw new Error(error.message);
       const authUrl = signIn.firstFactorVerification.externalVerificationRedirectURL?.toString();
       if (!authUrl) throw new Error("Couldn't start Google sign-in. Try email instead.");
-      const callbackUrl = await openNativeAuthSession(authUrl, "clerk");
-      if (!callbackUrl) {
+      const opened = await openNativeAuthSession(authUrl, "clerk");
+      if (!opened) {
         setPhase("email");
         setMessage("Google sign-in was cancelled.");
         return;
       }
-      const nonce = new URLSearchParams(callbackSearch(callbackUrl)).get("rotating_token_nonce");
-      if (!nonce) {
-        throw new Error(
-          "Google sign-in didn't return a session token. In Clerk › Native applications, allowlist " +
-            NATIVE_SSO_HTTPS_BRIDGE +
-            " under SSO redirect.",
-        );
-      }
-      const reloaded = await clerk.client.signIn.reload({ rotatingTokenNonce: nonce });
-      const future = reloaded.__internal_future;
-      const transferable = future.firstFactorVerification.status === "transferable";
-      if (transferable) {
-        const created = await signUp.create({ transfer: true });
-        if (created.error) throw new Error(created.error.message);
-        if (signUp.createdSessionId) {
-          const done = await signUp.finalize({
-            navigate: () => {
-              navigateHome(router);
-            },
-          });
-          if (done.error) throw new Error(done.error.message);
-          return;
-        }
-      }
-      if (future.createdSessionId) {
-        const done = await future.finalize({
-          navigate: () => {
-            navigateHome(router);
-          },
-        });
-        if (done.error) throw new Error(done.error.message);
-        return;
-      }
-      if (future.existingSession) {
-        await clerk.setActive({ session: future.existingSession.sessionId });
-        navigateHome(router);
-        return;
-      }
-      throw new Error("Google sign-in didn't finish. Try email instead.");
+      setPhase("email");
+      setMessage("Finish Google in Chrome, then you'll return here automatically.");
     } catch (err) {
       setPhase("error");
-      setMessage(err instanceof Error ? err.message : "Google sign-in failed. Try email instead.");
+      const raw = err instanceof Error ? err.message : "Google sign-in failed. Try email instead.";
+      setMessage(raw);
     }
   }
 
