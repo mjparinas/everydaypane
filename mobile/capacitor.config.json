@@ -4,7 +4,7 @@
   "webDir": "www",
   "server": {
     "url": "https://www.everydaypane.com/app/",
-    "allowNavigation": ["everydaypane.com", "www.everydaypane.com", "accounts.everydaypane.com", "clerk.everydaypane.com"],
+    "allowNavigation": ["everydaypane.com", "www.everydaypane.com", "clerk.everydaypane.com"],
     "errorPath": "offline.html"
   },
   "ios": {
