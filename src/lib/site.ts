@@ -1,4 +1,5 @@
 import { BRAND } from "./brand";
+import { inNativeApp } from "./nativeApp";
 
 /** Canonical site URL (set `NEXT_PUBLIC_SITE_URL` in Vercel / local env; baked into the client at build). */
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.everydaypane.com").replace(/\/$/, "");
@@ -14,6 +15,7 @@ export const DISPLAY_PATH = "/display/";
 /**
  * Sign-in and sign-up targets. Production sets the Clerk Account Portal
  * (`https://accounts.everydaypane.com/sign-in` and `/sign-up`). Unset, local and CI stay on `/signin/`.
+ * The Everydaypane Cap app always uses `/signin/` so Google can run in the system browser (Melvin, 2026-11-30).
  */
 export function authHref(base: string, next?: string): string {
   if (!next) return base;
@@ -27,11 +29,24 @@ export function authHref(base: string, next?: string): string {
   return `${url.pathname}${url.search}`;
 }
 
-export function signInHref(next?: string): string {
+/** In-app sign-in (email code + native Google), never the Account Portal. */
+export function appSignInHref(next = "/app/"): string {
+  const path = next.startsWith("/") ? next : `/${next}`;
+  return `/signin/?next=${encodeURIComponent(path)}`;
+}
+
+export function signInHref(next?: string, ua?: string): string {
+  if (ua !== undefined ? inNativeApp(ua) : typeof navigator !== "undefined" && inNativeApp()) {
+    return appSignInHref(next ?? "/app/");
+  }
   return authHref(process.env.NEXT_PUBLIC_CLERK_SIGN_IN_URL?.trim() || "/signin/", next);
 }
 
-export function signUpHref(next?: string): string {
+export function signUpHref(next?: string, ua?: string): string {
+  if (ua !== undefined ? inNativeApp(ua) : typeof navigator !== "undefined" && inNativeApp()) {
+    const path = next?.startsWith("/") ? next : next ? `/${next}` : "/app/";
+    return `/signin/?intent=signup&next=${encodeURIComponent(path)}`;
+  }
   return authHref(process.env.NEXT_PUBLIC_CLERK_SIGN_UP_URL?.trim() || "/signin/?intent=signup", next);
 }
 

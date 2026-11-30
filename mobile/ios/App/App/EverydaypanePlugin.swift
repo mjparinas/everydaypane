@@ -1,3 +1,4 @@
+import AuthenticationServices
 import Capacitor
 import CoreLocation
 import Foundation
@@ -7,7 +8,7 @@ import WidgetKit
 /// The Everydaypane app's own native bridge (`window.Capacitor` › "Everydaypane", called from src/lib/nativeApp.ts):
 /// the app token for widgets and the geofence, the share inbox, widget refreshes and the home geofence.
 @objc(EverydaypanePlugin)
-public class EverydaypanePlugin: CAPPlugin, CAPBridgedPlugin {
+public class EverydaypanePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPresentationContextProviding {
     public let identifier = "EverydaypanePlugin"
     public let jsName = "Everydaypane"
     public let pluginMethods: [CAPPluginMethod] = [
@@ -23,11 +24,13 @@ public class EverydaypanePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "startHomeGeofence", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stopHomeGeofence", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "openAuthSession", returnType: CAPPluginReturnPromise),
     ]
 
     static let shareNotification = Notification.Name("EverydaypaneShareReceived")
 
     private var pendingLocationCalls: [CAPPluginCall] = []
+    private var authSession: ASWebAuthenticationSession?
 
     override public func load() {
         NotificationCenter.default.addObserver(forName: Self.shareNotification, object: nil, queue: .main) { [weak self] _ in
@@ -159,6 +162,47 @@ public class EverydaypanePlugin: CAPPlugin, CAPBridgedPlugin {
             if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
             call.resolve()
         }
+    }
+
+    /// Google (and other OAuth) in ASWebAuthenticationSession — Google blocks the Cap WebView (Melvin, 2026-11-30).
+    @objc func openAuthSession(_ call: CAPPluginCall) {
+        guard let urlString = call.getString("url"), let url = URL(string: urlString) else {
+            return call.reject("url is needed")
+        }
+        let scheme = call.getString("callbackScheme") ?? "everydaypane"
+        DispatchQueue.main.async {
+            self.authSession?.cancel()
+            let session = ASWebAuthenticationSession(url: url, callbackURLScheme: scheme) { callbackURL, error in
+                self.authSession = nil
+                if let error = error as? ASWebAuthenticationSessionError, error.code == .canceledLogin {
+                    call.reject("cancelled")
+                    return
+                }
+                if let error {
+                    call.reject(error.localizedDescription)
+                    return
+                }
+                guard let callbackURL else {
+                    call.reject("No callback URL")
+                    return
+                }
+                call.resolve(["callbackUrl": callbackURL.absoluteString])
+            }
+            session.presentationContextProvider = self
+            session.prefersEphemeralWebBrowserSession = false
+            self.authSession = session
+            if !session.start() {
+                self.authSession = nil
+                call.reject("Couldn't start the sign-in browser")
+            }
+        }
+    }
+
+    public func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .first { $0.isKeyWindow } ?? ASPresentationAnchor()
     }
 }
 

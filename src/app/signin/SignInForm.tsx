@@ -4,10 +4,13 @@ import { useAuth, useSignIn, useSignUp } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { inNativeApp } from "@/lib/nativeApp";
+import { captureOAuthPopup, NATIVE_SSO_CALLBACK, openNativeAuthSession, ssoCallbackPath } from "@/lib/nativeAuth";
+
 const NEXT_KEY = "ep_signin_next";
 
 /** Same-origin relative path only (open redirect guard). */
-function safeNext(raw: string | null): string | null {
+export function safeNext(raw: string | null): string | null {
   if (!raw || !raw.startsWith("/") || raw.startsWith("//") || raw.includes("://")) return null;
   return raw;
 }
@@ -204,6 +207,43 @@ function ClerkSignInForm({ next: forcedNext, intent = "signin" }: { next?: strin
     }
   }
 
+  /** Google in the Cap WebView is blocked; open ASWebAuthenticationSession / Custom Tabs instead. */
+  async function continueWithGoogle() {
+    if (!signIn || !inNativeApp()) return;
+    rememberNext(forcedNext);
+    setPhase("sending");
+    setMessage(undefined);
+    try {
+      let authUrl = "";
+      const popup = captureOAuthPopup((url) => {
+        authUrl = url;
+      });
+      const sso = signIn.sso({
+        strategy: "oauth_google",
+        redirectUrl: NATIVE_SSO_CALLBACK,
+        redirectCallbackUrl: NATIVE_SSO_CALLBACK,
+        popup,
+      });
+      for (let i = 0; i < 40 && !authUrl; i++) await new Promise((r) => setTimeout(r, 50));
+      if (!authUrl) {
+        popup.close();
+        throw new Error("Couldn't start Google sign-in. Try email instead.");
+      }
+      const callbackUrl = await openNativeAuthSession(authUrl);
+      popup.close();
+      void sso.catch(() => undefined);
+      if (!callbackUrl) {
+        setPhase("email");
+        setMessage("Google sign-in was cancelled.");
+        return;
+      }
+      window.location.assign(ssoCallbackPath(callbackUrl));
+    } catch (err) {
+      setPhase("error");
+      setMessage(err instanceof Error ? err.message : "Google sign-in failed. Try email instead.");
+    }
+  }
+
   if (phase === "code") {
     return (
       <form onSubmit={(e) => void verifyCode(e)} className="mt-6 grid gap-3">
@@ -231,6 +271,8 @@ function ClerkSignInForm({ next: forcedNext, intent = "signin" }: { next?: strin
     );
   }
 
+  const showNativeGoogle = inNativeApp();
+
   return (
     <form onSubmit={(e) => void sendCode(e)} className="mt-6 grid gap-3">
       {signup ? (
@@ -247,6 +289,14 @@ function ClerkSignInForm({ next: forcedNext, intent = "signin" }: { next?: strin
             onChange={(e) => setName(e.target.value)}
           />
         </label>
+      ) : null}
+      {showNativeGoogle ? (
+        <>
+          <button type="button" className="btn-primary" disabled={busy} onClick={() => void continueWithGoogle()}>
+            {busy ? "Opening Google…" : "Continue with Google"}
+          </button>
+          <p className="text-center text-xs text-soft">or use email</p>
+        </>
       ) : null}
       <label className="grid gap-1 text-sm font-medium">
         Email
@@ -272,4 +322,4 @@ export function SignInForm(props: { next?: string; intent?: SignInIntent } = {})
   return clerkReady ? <ClerkSignInForm {...props} /> : <TestSignInForm {...props} />;
 }
 
-export { NEXT_KEY, safeNext };
+export { NEXT_KEY };

@@ -150,6 +150,11 @@ unlock it with the phone QR as usual. The app keeps it awake and full screen. Fo
 Changing the site address (`NEXT_PUBLIC_SITE_URL`) means changing `server.url` and `allowNavigation` in
 `capacitor.config.json` and shipping a new app version.
 
+### Google sign-in
+
+Google OAuth cannot run in the WebView. The shell opens a system auth browser (`openAuthSession` on the Everydaypane
+plugin) and Clerk finishes on `everydaypane://sso-callback` → `/signin/sso-callback/`. Allowlist that deep link in
+Clerk (see `docs/clerk.md`). Rebuild the APK/IPA after changing native code under `mobile/`.
 
 ## Phone remote extras (timers and GPS presence)
 

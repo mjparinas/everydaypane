@@ -6,6 +6,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
 
+import androidx.browser.customtabs.CustomTabsIntent;
+
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
@@ -31,6 +33,8 @@ import org.json.JSONException;
 )
 public class EverydaypanePlugin extends Plugin {
     private static EverydaypanePlugin instance;
+    private PluginCall pendingAuthCall;
+    private String pendingAuthScheme;
 
     @Override
     public void load() {
@@ -40,6 +44,22 @@ public class EverydaypanePlugin extends Plugin {
     /** MainActivity calls this when a share arrives while the app is open. */
     static void shareArrived() {
         if (instance != null) instance.notifyListeners("shareReceived", new JSObject());
+    }
+
+    /** MainActivity delivers `everydaypane://sso-callback?…` from Chrome Custom Tabs. */
+    static void authCallback(Uri uri) {
+        if (instance == null) return;
+        instance.handleAuthCallback(uri);
+    }
+
+    private void handleAuthCallback(Uri uri) {
+        PluginCall call = pendingAuthCall;
+        pendingAuthCall = null;
+        pendingAuthScheme = null;
+        if (call == null) return;
+        JSObject r = new JSObject();
+        r.put("callbackUrl", uri.toString());
+        call.resolve(r);
     }
 
     @PluginMethod
@@ -184,5 +204,47 @@ public class EverydaypanePlugin extends Plugin {
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         getContext().startActivity(i);
         call.resolve();
+    }
+
+    /** Google OAuth in Chrome Custom Tabs — Google blocks the Cap WebView (Melvin, 2026-11-30). */
+    @PluginMethod
+    public void openAuthSession(PluginCall call) {
+        String url = call.getString("url");
+        String scheme = call.getString("callbackScheme", "everydaypane");
+        if (url == null || url.isEmpty()) {
+            call.reject("url is needed");
+            return;
+        }
+        if (pendingAuthCall != null) pendingAuthCall.reject("cancelled");
+        pendingAuthCall = call;
+        pendingAuthScheme = scheme;
+        try {
+            CustomTabsIntent tabs = new CustomTabsIntent.Builder().setShowTitle(true).build();
+            tabs.intent.addFlags(Intent.FLAG_ACTIVITY_NO_HISTORY);
+            tabs.launchUrl(getActivity(), Uri.parse(url));
+        } catch (Exception e) {
+            pendingAuthCall = null;
+            pendingAuthScheme = null;
+            call.reject("Couldn't open the sign-in browser");
+        }
+    }
+
+    @Override
+    protected void handleOnNewIntent(Intent intent) {
+        super.handleOnNewIntent(intent);
+        if (intent == null || pendingAuthCall == null) return;
+        Uri data = intent.getData();
+        if (data == null || pendingAuthScheme == null) return;
+        if (!pendingAuthScheme.equals(data.getScheme())) return;
+        handleAuthCallback(data);
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        if (pendingAuthCall != null) {
+            pendingAuthCall.reject("cancelled");
+            pendingAuthCall = null;
+        }
+        super.handleOnDestroy();
     }
 }
