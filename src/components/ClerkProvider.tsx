@@ -4,7 +4,7 @@ import { ClerkProvider as ClerkRoot } from "@clerk/nextjs";
 import { useMemo, useSyncExternalStore, type ReactNode } from "react";
 
 import { inNativeApp } from "@/lib/nativeApp";
-import { NATIVE_SSO_CALLBACK, openNativeAuthSession } from "@/lib/nativeAuth";
+import { NATIVE_SSO_HTTPS_BRIDGE, openNativeAuthSession } from "@/lib/nativeAuth";
 import { SITE_URL } from "@/lib/site";
 
 const subscribeNoop = () => () => undefined;
@@ -23,9 +23,9 @@ export function AppClerkProvider({ children, nonce }: { children: ReactNode; non
     () =>
       native
         ? {
-            getRedirectUrl: () => NATIVE_SSO_CALLBACK,
+            getRedirectUrl: () => NATIVE_SSO_HTTPS_BRIDGE,
             open: async (url: URL) => {
-              const callbackUrl = await openNativeAuthSession(url.toString());
+              const callbackUrl = await openNativeAuthSession(url.toString(), "clerk");
               if (!callbackUrl) throw new Error("cancelled");
               return { callbackUrl };
             },

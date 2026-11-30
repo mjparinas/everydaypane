@@ -223,8 +223,8 @@ public class EverydaypanePlugin extends Plugin {
         call.setKeepAlive(true);
         bridge.saveCall(call);
         try {
+            // Do not use FLAG_ACTIVITY_NO_HISTORY — it drops the deep-link return on some devices.
             CustomTabsIntent tabs = new CustomTabsIntent.Builder().setShowTitle(true).build();
-            tabs.intent.addFlags(Intent.FLAG_ACTIVITY_NO_HISTORY);
             tabs.launchUrl(getActivity(), Uri.parse(url));
         } catch (Exception e) {
             bridge.releaseCall(call);
@@ -234,13 +234,16 @@ public class EverydaypanePlugin extends Plugin {
         }
     }
 
+    private static boolean isAuthScheme(String scheme) {
+        return "clerk".equals(scheme) || "everydaypane".equals(scheme);
+    }
+
     @Override
     protected void handleOnNewIntent(Intent intent) {
         super.handleOnNewIntent(intent);
         if (intent == null || pendingAuthCall == null) return;
         Uri data = intent.getData();
-        if (data == null || pendingAuthScheme == null) return;
-        if (!pendingAuthScheme.equals(data.getScheme())) return;
+        if (data == null || !isAuthScheme(data.getScheme())) return;
         handleAuthCallback(data);
     }
 

@@ -46,6 +46,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="everydaypane" android:host="sso-callback" />
             </intent-filter>
+            <!-- Clerk's default native callback (Dashboard allowlist: clerk://com.everydaypane.app.callback). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="clerk" android:host="com.everydaypane.app.callback" />
+            </intent-filter>
 
         </activity>
 
