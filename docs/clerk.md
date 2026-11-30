@@ -56,3 +56,14 @@ The Everydaypane app (`docs/mobile-app.md`) uses the same Clerk application. The
 `https://www.everydaypane.com/app/` keeps cookies. Cross-origin Cap HTTP may send `Authorization: Bearer <session JWT>`;
 `requestSession` verifies it with `@clerk/backend`. In `AUTH_TEST_MODE`, Bearer may carry the same signed test-session
 payload as the cookie.
+
+### Google sign-in (system browser)
+
+Google blocks OAuth inside the Cap WebView. The app opens Google in **ASWebAuthenticationSession** (iOS) or **Chrome
+Custom Tabs** (Android) and returns through `everydaypane://sso-callback`.
+
+**You (once) in the Clerk Dashboard:** Native applications → **Allowlist for mobile SSO redirect** → add
+`everydaypane://sso-callback`. Without that entry, Google still fails with `authorization_invalid`.
+
+Native phones always land on `/signin/` (not the Account Portal) so **Continue with Google** can run that flow;
+email codes keep working there too.

@@ -5,6 +5,8 @@ import { appRedirect } from "@/lib/nativeApp";
 import { contentSecurityPolicy } from "@/lib/securityHeaders";
 import { signInHref } from "@/lib/site";
 
+// signInHref(next, ua) sends Cap app users to /signin/ for system-browser Google.
+
 // Clerk session attach + CSP nonce. Protects /household, /admin and /family with a fast cookie/session check;
 // every page and API still re-checks membership itself. Wall `/display/` unlock stays outside this gate.
 
@@ -38,7 +40,7 @@ function hasTestSession(req: NextRequest): boolean {
 }
 
 function redirectToSignIn(req: NextRequest): NextResponse {
-  const target = signInHref(req.nextUrl.pathname);
+  const target = signInHref(req.nextUrl.pathname, req.headers.get("user-agent") ?? "");
   if (target.startsWith("http")) return withCsp(req, () => NextResponse.redirect(target));
   const url = req.nextUrl.clone();
   const parsed = new URL(target, req.nextUrl.origin);

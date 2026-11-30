@@ -49,12 +49,21 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent != null && intent.getData() != null && "everydaypane".equals(intent.getData().getScheme())) {
+            EverydaypanePlugin.authCallback(intent.getData());
+        }
         if (ShareInbox.take(this, intent)) EverydaypanePlugin.shareArrived();
     }
 
     @Override
     public void onResume() {
         super.onResume();
+        Intent intent = getIntent();
+        if (intent != null && intent.getData() != null && "everydaypane".equals(intent.getData().getScheme())) {
+            EverydaypanePlugin.authCallback(intent.getData());
+            intent.setData(null);
+        }
         // System bars come back after a dialog or the notification shade; hide them again on the wall.
         if (wallMode) hideBars(true);
     }

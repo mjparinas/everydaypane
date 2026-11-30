@@ -41,6 +41,8 @@ interface EverydaypanePlugin {
   startHomeGeofence(opts: { latitude: number; longitude: number; radius: number }): Promise<LocationState>;
   stopHomeGeofence(): Promise<void>;
   openSettings(): Promise<void>;
+  /** System browser OAuth (Custom Tabs / ASWebAuthenticationSession). Resolves with the deep-link callback URL. */
+  openAuthSession(opts: { url: string; callbackScheme: string }): Promise<{ callbackUrl: string }>;
   addListener(event: "shareReceived", fn: () => void): Promise<Listener>;
 }
 

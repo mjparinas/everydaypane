@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { AppHome } from "@/components/AppHome";
@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "Everydaypane", robots: { index: fals
 // tap away; a phone that isn't signed in goes to sign-in and comes back here.
 export default async function AppStart() {
   const session = await currentHouseholdSession((await cookies()).get(SESSION_COOKIE)?.value);
-  if (!session) redirect(signInHref("/app/"));
+  if (!session) redirect(signInHref("/app/", (await headers()).get("user-agent") ?? ""));
   const first = session.name?.trim().split(/\s+/)[0];
   return <AppHome isAdmin={session.role === "admin"} name={first ? nameCase(first) : null} />;
 }
