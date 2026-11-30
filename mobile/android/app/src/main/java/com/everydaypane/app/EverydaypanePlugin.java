@@ -6,8 +6,6 @@ import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
 
-import androidx.browser.customtabs.CustomTabsIntent;
-
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
@@ -207,7 +205,11 @@ public class EverydaypanePlugin extends Plugin {
         call.resolve();
     }
 
-    /** Google OAuth in Chrome Custom Tabs — Google blocks the Cap WebView (Melvin, 2026-11-30). */
+    /**
+     * Google OAuth in the real Chrome browser (not the Cap WebView, not Custom Tabs).
+     * Google rejects OAuth in WebViews (`authorization_invalid`); a full browser + deep-link return is reliable
+     * (Melvin, 2026-11-30).
+     */
     @PluginMethod
     public void openAuthSession(PluginCall call) {
         String url = call.getString("url");
@@ -219,13 +221,20 @@ public class EverydaypanePlugin extends Plugin {
         if (pendingAuthCall != null) pendingAuthCall.reject("cancelled");
         pendingAuthCall = call;
         pendingAuthScheme = scheme;
-        // Keep the bridge call across Custom Tabs (activity pause); otherwise JS sees a cancel mid-flow.
+        // Keep the bridge call across the browser activity; otherwise JS sees a cancel mid-flow.
         call.setKeepAlive(true);
         bridge.saveCall(call);
         try {
-            // Do not use FLAG_ACTIVITY_NO_HISTORY — it drops the deep-link return on some devices.
-            CustomTabsIntent tabs = new CustomTabsIntent.Builder().setShowTitle(true).build();
-            tabs.launchUrl(getActivity(), Uri.parse(url));
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            intent.addCategory(Intent.CATEGORY_BROWSABLE);
+            // Prefer full Chrome so Google never sees the WebView user agent.
+            intent.setPackage("com.android.chrome");
+            try {
+                getActivity().startActivity(intent);
+            } catch (Exception chromeMissing) {
+                intent.setPackage(null);
+                getActivity().startActivity(intent);
+            }
         } catch (Exception e) {
             bridge.releaseCall(call);
             pendingAuthCall = null;

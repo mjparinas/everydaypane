@@ -26,12 +26,16 @@ export function isNativeCallbackUrl(url: string): boolean {
 export async function openNativeAuthSession(url: string, callbackScheme = "clerk"): Promise<string | null> {
   if (!inNativeApp()) return null;
   const plugin = nativePlugin();
-  if (!plugin?.openAuthSession) return null;
+  if (!plugin?.openAuthSession) {
+    throw new Error("This app build can't open the system browser for Google. Install the latest Everydaypane APK.");
+  }
   try {
     const result = await plugin.openAuthSession({ url, callbackScheme });
     return typeof result.callbackUrl === "string" && isNativeCallbackUrl(result.callbackUrl) ? result.callbackUrl : null;
-  } catch {
-    return null;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (/cancel/i.test(msg)) return null;
+    throw new Error(msg || "Couldn't open the sign-in browser.");
   }
 }
 

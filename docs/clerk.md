@@ -59,10 +59,10 @@ payload as the cookie.
 
 ### Google sign-in (system browser)
 
-Google blocks OAuth inside the Cap WebView. The app follows Clerk Expo's `useSSO` pattern: `signIn.create` →
-system browser (ASWebAuthenticationSession / Chrome Custom Tabs) → `client.signIn.reload({ rotatingTokenNonce })` →
-`finalize`. Do not use Clerk's `sso({ popup })` path in Cap — it targets a postMessage popup-callback Custom Tabs
-cannot complete.
+Google blocks OAuth inside the Cap WebView (`authorization_invalid`). The app follows Clerk Expo's `useSSO`
+pattern: `signIn.create` → **full system browser** (ASWebAuthenticationSession on iOS, Chrome via `ACTION_VIEW` on
+Android — not Custom Tabs, not the WebView) → `client.signIn.reload({ rotatingTokenNonce })` → `finalize`. Cap
+`allowNavigation` is only `everydaypane.com` / `www` so a Clerk OAuth URL can never stay in the WebView.
 
 **You (once) in the Clerk Dashboard:** Native applications → **Allowlist for mobile SSO redirect** → add both:
 
