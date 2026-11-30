@@ -64,24 +64,20 @@ export const timer: Mount<"timer"> = (el, w) => {
 
   const start = (label: string, seconds: number) => {
     unlockAudio();
-    void (async () => {
-      const ok = await send("timers", { label, seconds });
-      if (ok) {
-        refresh("timers");
-        return;
-      }
-      // Offline wall: keep a local-only timer until the network returns.
-      const now = Date.now();
-      const t: KitchenTimer = {
-        id: `${now.toString(36)}${seq++}`,
-        label,
-        totalMs: seconds * 1000,
-        endsAt: now + seconds * 1000,
-        leftMs: 0,
-      };
-      setAlarm(alarmFor(t, t.endsAt!));
-      change([...list, t].slice(-MAX_TIMERS));
-    })();
+    // Start on the wall at once; sync to the household feed when the network answers.
+    const now = Date.now();
+    const t: KitchenTimer = {
+      id: `${now.toString(36)}${seq++}`,
+      label,
+      totalMs: seconds * 1000,
+      endsAt: now + seconds * 1000,
+      leftMs: 0,
+    };
+    setAlarm(alarmFor(t, t.endsAt!));
+    change([...list, t].slice(-MAX_TIMERS));
+    void send("timers", { label, seconds }).then((ok) => {
+      if (ok) refresh("timers");
+    });
   };
 
   const remove = (t: KitchenTimer) => {
@@ -224,17 +220,15 @@ export const timer: Mount<"timer"> = (el, w) => {
   saveTimers(w.id, list);
   draw();
 
-  // Merge shared household timers from the phone remote (ids from the server replace local-only copies).
+  // Household feed is source of truth when it has timers (phone remote + other walls). Empty leaves local offline ones.
   const stopShared = subscribe<{ timers: KitchenTimer[] }>("timers", 5_000, (data) => {
     if (!Array.isArray(data.timers)) return;
     const remote = data.timers.filter((t) => typeof t.id === "string" && typeof t.totalMs === "number");
-    if (!remote.length && !list.length) return;
-    const byId = new Map(list.map((t) => [t.id, t]));
+    if (!remote.length) return;
     for (const t of remote) {
-      byId.set(t.id, t);
       if (t.endsAt !== null && !isDone(t, Date.now())) setAlarm(alarmFor(t, t.endsAt));
     }
-    const next = [...byId.values()].slice(0, MAX_TIMERS);
+    const next = remote.slice(0, MAX_TIMERS);
     const same =
       next.length === list.length &&
       next.every((t, i) => t.id === list[i]?.id && t.endsAt === list[i]?.endsAt && t.leftMs === list[i]?.leftMs);

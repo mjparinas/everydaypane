@@ -22,6 +22,19 @@ describe("mutation policy", () => {
     expect(allowSessionMutation(req, { email: "a@example.com" })).toBe(true);
   });
 
+  it("allows Bearer clients with a session, but not arbitrary cross-site cookie posts", () => {
+    const bearer = new Request("https://www.everydaypane.com/api/shopping/", {
+      method: "POST",
+      headers: { origin: "https://evil.example", authorization: "Bearer tok" },
+    });
+    expect(allowSessionMutation(bearer, { email: "a@example.com" })).toBe(true);
+    const cookieOnly = new Request("https://www.everydaypane.com/api/shopping/", {
+      method: "POST",
+      headers: { origin: "https://evil.example" },
+    });
+    expect(allowSessionMutation(cookieOnly, { email: "a@example.com" })).toBe(false);
+  });
+
   it("does not treat capacitor://localhost as same-origin with http://localhost", () => {
     const req = new Request("http://localhost/api/shopping/", {
       headers: { origin: "capacitor://localhost" },

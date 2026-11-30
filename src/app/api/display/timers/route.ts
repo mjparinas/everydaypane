@@ -16,7 +16,11 @@ export async function GET(req: Request) {
 
 const startBody = z.object({
   label: z.string().trim().max(40).optional(),
-  seconds: z.number().int().min(1).max(24 * 3600),
+  seconds: z
+    .number()
+    .int()
+    .min(1)
+    .max(24 * 3600),
 });
 
 const patchBody = z.object({
