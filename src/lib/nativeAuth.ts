@@ -6,12 +6,15 @@ export const NATIVE_AUTH_SCHEME = "everydaypane";
 
 /**
  * Clerk's default native callback for this Android/iOS app (already on the Native SSO allowlist as
- * `clerk://com.everydaypane.app.callback`). Prefer this over a custom scheme so the rotating token nonce is issued.
+ * `clerk://com.everydaypane.app.callback`).
  */
 export const NATIVE_SSO_CALLBACK = "clerk://com.everydaypane.app.callback";
 
-/** HTTPS bridge Custom Tabs can load, then bounce into the app scheme (also allowlist this in Clerk Native SSO). */
+/** HTTPS bridge Custom Tabs / Chrome can load, then bounce into the app scheme. */
 export const NATIVE_SSO_HTTPS_BRIDGE = `${SITE_URL}/signin/native-sso/`;
+
+/** WebView page that runs Clerk's HandleSSOCallback after the system browser returns. */
+export const NATIVE_SSO_FINISH = `${SITE_URL}/signin/sso-callback/`;
 
 const CALLBACK_SCHEMES = ["clerk", NATIVE_AUTH_SCHEME] as const;
 
@@ -20,21 +23,22 @@ export function isNativeCallbackUrl(url: string): boolean {
 }
 
 /**
- * Opens the OAuth provider in ASWebAuthenticationSession / Chrome Custom Tabs and returns the deep-link
- * callback URL. Does not navigate the Cap WebView (Melvin, 2026-11-30).
+ * Opens the OAuth provider in the system browser. On Android the call resolves once Chrome opens; the
+ * deep-link return loads {@link NATIVE_SSO_FINISH} in the WebView (so a lost JS promise cannot break
+ * sign-in). On iOS ASWebAuthenticationSession also loads that finish URL when the session ends.
  */
-export async function openNativeAuthSession(url: string, callbackScheme = "clerk"): Promise<string | null> {
-  if (!inNativeApp()) return null;
+export async function openNativeAuthSession(url: string, callbackScheme = "clerk"): Promise<boolean> {
+  if (!inNativeApp()) return false;
   const plugin = nativePlugin();
   if (!plugin?.openAuthSession) {
     throw new Error("This app build can't open the system browser for Google. Install the latest Everydaypane APK.");
   }
   try {
-    const result = await plugin.openAuthSession({ url, callbackScheme });
-    return typeof result.callbackUrl === "string" && isNativeCallbackUrl(result.callbackUrl) ? result.callbackUrl : null;
+    await plugin.openAuthSession({ url, callbackScheme, finishUrl: NATIVE_SSO_FINISH });
+    return true;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    if (/cancel/i.test(msg)) return null;
+    if (/cancel/i.test(msg)) return false;
     throw new Error(msg || "Couldn't open the sign-in browser.");
   }
 }
@@ -48,7 +52,7 @@ export function callbackSearch(callbackUrl: string): string {
   }
 }
 
-/** Path Clerk's HandleSSOCallback page expects (fallback when reload isn't available). */
+/** Path Clerk's HandleSSOCallback page expects. */
 export function ssoCallbackPath(callbackUrl: string): string {
   return `/signin/sso-callback/${callbackSearch(callbackUrl)}`.replace("/?", "?") || "/signin/sso-callback/";
 }

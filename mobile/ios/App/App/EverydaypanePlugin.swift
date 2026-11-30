@@ -164,12 +164,14 @@ public class EverydaypanePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticatio
         }
     }
 
-    /// Google (and other OAuth) in ASWebAuthenticationSession — Google blocks the Cap WebView (Melvin, 2026-11-30).
+    /// Google OAuth in ASWebAuthenticationSession. On return, load `/signin/sso-callback/` in the WebView so a
+    /// lost JS promise cannot break sign-in (Melvin, 2026-11-30).
     @objc func openAuthSession(_ call: CAPPluginCall) {
         guard let urlString = call.getString("url"), let url = URL(string: urlString) else {
             return call.reject("url is needed")
         }
-        let scheme = call.getString("callbackScheme") ?? "everydaypane"
+        let scheme = call.getString("callbackScheme") ?? "clerk"
+        let finishBase = call.getString("finishUrl") ?? "https://www.everydaypane.com/signin/sso-callback/"
         DispatchQueue.main.async {
             self.authSession?.cancel()
             let session = ASWebAuthenticationSession(url: url, callbackURLScheme: scheme) { callbackURL, error in
@@ -186,7 +188,14 @@ public class EverydaypanePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticatio
                     call.reject("No callback URL")
                     return
                 }
-                call.resolve(["callbackUrl": callbackURL.absoluteString])
+                var finish = finishBase
+                if let q = callbackURL.query, !q.isEmpty {
+                    finish += finish.contains("?") ? "&\(q)" : "?\(q)"
+                }
+                if let finishURL = URL(string: finish) {
+                    self.bridge?.webView?.load(URLRequest(url: finishURL))
+                }
+                call.resolve(["opened": true, "callbackUrl": callbackURL.absoluteString])
             }
             session.presentationContextProvider = self
             session.prefersEphemeralWebBrowserSession = false
