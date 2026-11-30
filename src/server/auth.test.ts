@@ -4,6 +4,8 @@ import { useTestServer } from "@/test/server";
 
 import { createAccount } from "./accounts";
 import { decodeTestSession, encodeTestSession, issueTestSession, requestSession, sessionFromEmail, testSessionCookie } from "./auth";
+import { allowFamilyMutation, familyEditorFor } from "./familyAuth";
+import { allowSessionMutation, sameOrigin } from "./http";
 
 describe("Clerk-backed household sessions (test cookie)", () => {
   useTestServer();
@@ -41,5 +43,41 @@ describe("Clerk-backed household sessions (test cookie)", () => {
 
   it("returns null for strangers", async () => {
     expect(await issueTestSession("stranger@example.com")).toBeNull();
+  });
+
+  it("accepts a Bearer test session for the Capacitor companion", async () => {
+    const session = await issueTestSession("admin@example.com");
+    expect(session).toBeTruthy();
+    const token = encodeTestSession(session!);
+    const resolved = await requestSession(
+      new Request("http://localhost/api/shopping/", {
+        headers: { authorization: `Bearer ${token}`, origin: "capacitor://localhost" },
+      }),
+    );
+    expect(resolved?.email).toBe("admin@example.com");
+    expect(resolved?.role).toBe("admin");
+  });
+
+  it("allows session mutations from a cross-origin companion when signed in", async () => {
+    const session = await issueTestSession("kid@example.com");
+    const token = encodeTestSession(session!);
+    const req = new Request("http://localhost/api/shopping/", {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, origin: "capacitor://localhost", "content-type": "application/json" },
+      body: "{}",
+    });
+    expect(sameOrigin(req)).toBe(false);
+    expect(allowSessionMutation(req, session)).toBe(true);
+    const editor = await familyEditorFor(req);
+    expect(editor?.kind).toBe("session");
+    expect(editor && allowFamilyMutation(req, editor)).toBe(true);
+  });
+
+  it("still refuses cross-origin mutations without a session", () => {
+    const req = new Request("http://localhost/api/shopping/", {
+      method: "POST",
+      headers: { origin: "capacitor://localhost" },
+    });
+    expect(allowSessionMutation(req, null)).toBe(false);
   });
 });

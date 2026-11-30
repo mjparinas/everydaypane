@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { rateLimit } from "@/server/db";
 import { createFamilyEvent, listFamilyEvents } from "@/server/familyEvents";
-import { json, readJson, sameOrigin, unauthorized } from "@/server/http";
+import { allowSessionMutation, json, readJson, unauthorized } from "@/server/http";
 import { requestSession } from "@/server/viewer";
 
 // Family calendar events from phones (admins and FAMILY_EMAILS), merged into the display calendar feed.
@@ -37,9 +37,9 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  if (!sameOrigin(req)) return json({ error: "Not allowed" }, 403);
   const session = await requestSession(req);
   if (!session) return unauthorized();
+  if (!allowSessionMutation(req, session)) return json({ error: "Not allowed" }, 403);
   const accountId = session.accountId;
   if (!(await rateLimit(`family-event:${session.email}`, 60, 60 * 60_000)))
     return json({ error: "That's a lot of events. Try again later." }, 429);

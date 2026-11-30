@@ -7,3 +7,8 @@ next-env.d.ts
 reports
 public/display
 public/fonts
+# Capacitor sync output and native projects (Melvin, 2026-11-30).
+apps/mobile/android
+apps/mobile/ios
+apps/mobile/www
+apps/mobile/node_modules

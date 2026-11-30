@@ -14,7 +14,7 @@ for widgets). Don't suggest anything listed there as new; if an idea extends som
 and what it adds. Every pull request that adds a widget, an integration or a display behaviour updates this list in the
 same change, and moves it out of **In progress** when it merges.
 
-## What already exists (checked against the code, 2026-11-25)
+## What already exists (checked against the code, 2026-11-29)
 
 **Widgets** (`widgetSchema`, drawn by `src/display/widgets/`):
 
@@ -88,6 +88,8 @@ same change, and moves it out of **In progress** when it merges.
 | Google Maps (`maps`) | Map for a place query | google.com/maps embed iframe |
 | Internet (`internet`) | Ping every 10 s to 5 min with Online / Slow / Offline, a graph of the last 60 checks and the share that failed; download and upload speed every 1 to 24 h or on a tap | The screen's own browser against Cloudflare's speed test servers |
 
+**Capacitor companion** (Melvin, 2026-11-29: wall is the OS, phone is the remote): [`apps/mobile/`](apps/mobile/) (iOS + Android) loads [`/m/`](src/app/m/) — shopping, meals, messages, chores, family events, tasks, whiteboard, shared kitchen timers, GPS presence, wall unlock, displays list. APIs under `/api/family/` (timers, presence, push, whiteboard, tasks) plus existing meals/shopping/messages; wall sync via `/api/display/timers/` and `/api/display/presence/`. Clerk Bearer auth for Cap clients; setup [`docs/mobile-app.md`](docs/mobile-app.md).
+
 **Display behaviour:** several views on a drag-and-drop grid (chosen rows and columns, gap, edge padding and **tile padding**; presets include **12×8 landscape** and **8×12 portrait**, with portrait stages letterboxed on a landscape panel), **per-widget visibility by part of day** (`visiblePeriods`), optional **view loop** on schedule followers (`schedule.loopSeconds`), **widgets layered on top of a photos widget**
 (photos as the backdrop), **per-widget background** (on/off and opacity; theme surface opacity is the default; clocks and dates start with no panel), **per-widget font size** (`fontScale`, 70–150 %, text widgets only — not photos, radar, wildfires, camera, earth, Windy, embeds or the whiteboard), **per-widget outer padding** (`outerPadding`, 0–48 px, omitted means none; insets the panel in its grid cell), a time-of-day schedule
 (morning, afternoon, evening, overnight) choosing the view, theme, day or night mode and dimming — each period can start at a **fixed time, sunrise or sunset** (sunrise/sunset from today's Open-Meteo weather at the dashboard location); themes with colour
@@ -150,6 +152,7 @@ zone lookup, sports teams to follow, TransLink, commute places (TomTom geocoding
 ## In progress
 
 - **Launch & growth** (Melvin, 2026-11-23): public Free signup, Household billing UI, marketing/legal copy, SEO polish and GTM checklist — see [`docs/launch.md`](docs/launch.md).
+- **Companion store release** (Melvin, 2026-11-29): TestFlight / Play internal track, push gateway (`PUSH_DISPATCH_URL`), App Store / Play listing — see [`docs/mobile-app.md`](docs/mobile-app.md).
 
 ## Commands
 
@@ -334,6 +337,7 @@ npm run templates:previews  # regenerate public/templates/*.png from real widget
   through Home Assistant, nothing running at home): a `unifi` widget with the gateway's own view of the internet from
   UniFi Site Manager. It sits beside the browser-side internet ping widget rather than replacing it (see Architecture).
 - **Canadian English** in everything a person reads (colour, centre, favourite), as in Liftsmith.
+- **Wall OS / phone remote** (Melvin, 2026-11-29): the landscape wall display stays the household operating system (views, widgets, schedule, alerts). The Capacitor iOS/Android app (`apps/mobile`, UI at `/m/`) is a remote with bidirectional data — not Expo, matching Melvin's other Capacitor apps. Views layout editing stays on web `/household/`. Native plugins (GPS, push, camera QR, offline preferences, optional biometrics) are required for App Store review; do not ship a thin WebView of `/family/` alone.
 
 ## Display: super lightweight (rule, Melvin, 2026-11-17)
 
@@ -818,11 +822,13 @@ panel can be complex if you need it to be."
 
 - `.github/workflows/ci.yml` runs on every pull request and every push to `main`: types, lint, formatting and
   dependency audit; Vitest with coverage; the production build; and the Playwright browser tests against that build
-  (`scripts/e2e.mjs`, which signs in with `AUTH_TEST_MODE` and fails on any console error). **"CI passed"** is the
-  one check to require. A new push to a pull request cancels its stale run, but runs on `main` are never cancelled:
-  each merge commit gets its own full run, because merges land minutes apart and a cancelled run left them unchecked.
-  Markdown-only changes still get a green "CI passed" (so branch protection is happy), but types, tests and the build
-  are skipped (Melvin, 2026-11-23: document changes shouldn't trigger CI tests).
+  (`scripts/e2e.mjs`, which signs in with `AUTH_TEST_MODE` and fails on any console error); plus **Capacitor Android**
+  (`cap sync` + `assembleDebug`, APK artifact) and **Capacitor iOS** (unsigned Simulator build on `macos-15`) for
+  `apps/mobile` (Melvin, 2026-11-30). **"CI passed"** is the one check to require. A new push to a pull request cancels
+  its stale run, but runs on `main` are never cancelled: each merge commit gets its own full run, because merges land
+  minutes apart and a cancelled run left them unchecked. Markdown-only changes still get a green "CI passed" (so branch
+  protection is happy), but types, tests and the build are skipped (Melvin, 2026-11-23: document changes shouldn't
+  trigger CI tests).
 - A bug fix comes with a test that fails without it. Flaky tests are fixed at the cause, never retried.
 - Test data is plain and readable; nothing random.
 - **Agents fix and merge their own pull requests** (Melvin, 2026-11-17: "auto fix and merge prs please"). An agent

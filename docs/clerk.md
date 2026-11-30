@@ -42,3 +42,7 @@ Users have no passwords; they sign in with an email code after import.
 ## Local / CI without Clerk
 
 Set `AUTH_TEST_MODE=1` and leave Clerk keys empty. Sign-in uses `/api/auth/test-signin/` and an `ep_test_session` cookie. Playwright (`scripts/e2e.mjs`) does this automatically. Never enable `AUTH_TEST_MODE` in production.
+
+## Capacitor companion
+
+The phone remote (`docs/mobile-app.md`) uses the same Clerk application. The Cap WebView on `https://www.everydaypane.com/m/` keeps cookies. Cross-origin Cap HTTP may send `Authorization: Bearer <session JWT>`; `requestSession` verifies it with `@clerk/backend`. In `AUTH_TEST_MODE`, Bearer may carry the same signed test-session payload as the cookie.

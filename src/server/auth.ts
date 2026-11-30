@@ -89,25 +89,94 @@ export async function sessionFromEmail(email: string): Promise<Session | null> {
   return { email: membership.email, role: membership.role, accountId: membership.accountId };
 }
 
+function emailFromClerkUser(user: {
+  primaryEmailAddress?: { emailAddress?: string | null } | null;
+  primaryEmailAddressId?: string | null;
+  emailAddresses: { id: string; emailAddress: string }[];
+}): string | null {
+  const email =
+    user.primaryEmailAddress?.emailAddress?.toLowerCase() ??
+    user.emailAddresses.find((a) => a.id === user.primaryEmailAddressId)?.emailAddress?.toLowerCase() ??
+    user.emailAddresses[0]?.emailAddress?.toLowerCase();
+  return email ?? null;
+}
+
 async function clerkSession(): Promise<Session | null> {
   if (!clerkConfigured()) return null;
   const { auth, currentUser } = await import("@clerk/nextjs/server");
   const { userId } = await auth();
   if (!userId) return null;
   const user = await currentUser();
-  const email =
-    user?.primaryEmailAddress?.emailAddress?.toLowerCase() ??
-    user?.emailAddresses.find((a) => a.id === user.primaryEmailAddressId)?.emailAddress?.toLowerCase() ??
-    user?.emailAddresses[0]?.emailAddress?.toLowerCase();
+  if (!user) return null;
+  const email = emailFromClerkUser(user);
   if (!email) return null;
   return sessionFromEmail(email);
 }
 
 /**
+ * Capacitor / mobile clients send `Authorization: Bearer <session JWT>` (or the signed test payload in AUTH_TEST_MODE).
+ * Melvin, 2026-11-29: phone remote.
+ */
+async function bearerSession(req: Request): Promise<Session | null> {
+  const header = req.headers.get("authorization");
+  if (!header) return null;
+  const match = /^Bearer\s+(.+)$/i.exec(header.trim());
+  if (!match?.[1]) return null;
+  const token = match[1].trim();
+  if (!token) return null;
+
+  if (authTestMode()) {
+    const fromTest = decodeTestSession(token);
+    if (fromTest) return sessionFromEmail(fromTest.email);
+  }
+
+  if (!clerkConfigured()) return null;
+  try {
+    const { createClerkClient, verifyToken } = await import("@clerk/backend");
+    const secretKey = env.clerkSecretKey();
+    const publishableKey = env.clerkPublishableKey();
+    if (!secretKey || !publishableKey) return null;
+
+    // Prefer authenticateRequest when the full Request is available (handles session cookies + Bearer).
+    const clerk = createClerkClient({ secretKey });
+    try {
+      const state = await clerk.authenticateRequest(req, { publishableKey });
+      if (state.isAuthenticated) {
+        const auth = state.toAuth();
+        const userId = auth.userId;
+        if (userId) {
+          const user = await clerk.users.getUser(userId);
+          const email = emailFromClerkUser(user);
+          if (email) return sessionFromEmail(email);
+        }
+      }
+    } catch {
+      // Fall through to raw JWT verify for Cap HTTP clients that only send Bearer.
+    }
+
+    const payload = await verifyToken(token, { secretKey });
+    const userId = typeof payload.sub === "string" ? payload.sub : null;
+    if (!userId) return null;
+    const user = await clerk.users.getUser(userId);
+    const email = emailFromClerkUser(user);
+    if (!email) return null;
+    return sessionFromEmail(email);
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Resolves the household session for the current request.
  * Prefers Clerk when configured; in AUTH_TEST_MODE / Vitest accepts a signed test cookie.
+ * Capacitor companions may send Bearer (Melvin, 2026-11-29).
  */
 export async function requestSession(req?: Request): Promise<Session | null> {
+  if (req) {
+    const fromBearer = await bearerSession(req);
+    if (fromBearer) return fromBearer;
+  }
+
   if (authTestMode() && req) {
     const fromTest = decodeTestSession(readCookie(req, TEST_SESSION_COOKIE));
     if (fromTest) {

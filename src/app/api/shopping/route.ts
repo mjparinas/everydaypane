@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 import { rateLimit } from "@/server/db";
-import { familyEditorAccountId, familyEditorFor, familyEditorKey } from "@/server/familyAuth";
-import { json, readJson, sameOrigin, unauthorized } from "@/server/http";
+import { allowFamilyMutation, familyEditorAccountId, familyEditorFor, familyEditorKey } from "@/server/familyAuth";
+import { json, readJson, unauthorized } from "@/server/http";
 import { addShoppingItem, clearDoneShopping, ITEM_MAX, listShopping } from "@/server/shopping";
 
 // The family shopping list, for anyone signed in or a phone on `/d/<token>/edit/`.
@@ -23,9 +23,9 @@ const body = z.object({
 });
 
 export async function POST(req: Request) {
-  if (!sameOrigin(req)) return json({ error: "Not allowed" }, 403);
   const editor = await familyEditorFor(req);
   if (!editor) return unauthorized();
+  if (!allowFamilyMutation(req, editor)) return json({ error: "Not allowed" }, 403);
   const accountId = familyEditorAccountId(editor);
   const key = familyEditorKey(editor);
   if (!(await limited(key))) return tooMany();
@@ -41,9 +41,9 @@ export async function POST(req: Request) {
 
 /** Deletes bought items (`?done=1`). Open items stay. */
 export async function DELETE(req: Request) {
-  if (!sameOrigin(req)) return json({ error: "Not allowed" }, 403);
   const editor = await familyEditorFor(req);
   if (!editor) return unauthorized();
+  if (!allowFamilyMutation(req, editor)) return json({ error: "Not allowed" }, 403);
   if (new URL(req.url).searchParams.get("done") !== "1") return json({ error: "Bad request" }, 400);
   const accountId = familyEditorAccountId(editor);
   if (!(await limited(familyEditorKey(editor)))) return tooMany();

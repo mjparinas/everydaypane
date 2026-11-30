@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 import { rateLimit } from "@/server/db";
-import { familyEditorAccountId, familyEditorFor, familyEditorIsAdmin, familyEditorKey } from "@/server/familyAuth";
-import { json, readJson, sameOrigin, unauthorized } from "@/server/http";
+import { allowFamilyMutation, familyEditorAccountId, familyEditorFor, familyEditorIsAdmin, familyEditorKey } from "@/server/familyAuth";
+import { json, readJson, unauthorized } from "@/server/http";
 import { listMessages, MESSAGE_COLOURS, postMessage, type Message } from "@/server/messages";
 
 // The family message board, for signed-in phones and `/d/<token>/edit/` (no pin from the kitchen link).
@@ -35,9 +35,9 @@ const body = z.object({
 });
 
 export async function POST(req: Request) {
-  if (!sameOrigin(req)) return json({ error: "Not allowed" }, 403);
   const editor = await familyEditorFor(req);
   if (!editor) return unauthorized();
+  if (!allowFamilyMutation(req, editor)) return json({ error: "Not allowed" }, 403);
   const accountId = familyEditorAccountId(editor);
   const actor = familyEditorKey(editor);
   if (!(await rateLimit(`message:${actor}`, 30, 60 * 60_000))) return json({ error: "That's a lot of notes. Try again later." }, 429);

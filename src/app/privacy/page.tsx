@@ -74,6 +74,15 @@ export default function PrivacyPage() {
         so we can unlock the plan and open the customer portal. See Stripe&rsquo;s privacy policy for how they process payments.
       </p>
 
+      <h2 className="mt-10 text-xl font-bold">Phone companion app</h2>
+      <p className="mt-3 text-soft">
+        The optional Everydaypane iOS and Android app (Capacitor) is a remote for your wall. If you turn on location sharing, the app sends
+        approximate coordinates to our servers so Who&rsquo;s home can show Home, School, work or a nearby street label — not a live map trail
+        for others. You can stop sharing anytime; we drop your presence row. Push notification tokens are stored so we can alert you when a
+        kitchen timer finishes or (if you leave the categories on) when family lists update. Camera access is only for scanning a wall unlock
+        QR. Biometric unlock, when you enable it, stays on the device.
+      </p>
+
       <h2 className="mt-10 text-xl font-bold">Everything else</h2>
       <ul className="mt-3 list-disc space-y-1 pl-6 text-soft">
         <li>Integration tokens (Google, Amazon cookies, Home Assistant, music and smart-home OAuth) are encrypted at rest.</li>
@@ -97,7 +106,7 @@ export default function PrivacyPage() {
         </Link>
         .
       </p>
-      <p className="mt-8 text-sm text-soft">Last updated November 23, 2026.</p>
+      <p className="mt-8 text-sm text-soft">Last updated November 29, 2026.</p>
     </SitePage>
   );
 }

@@ -98,6 +98,55 @@ const MIGRATIONS = [
   `CREATE TABLE IF NOT EXISTS admin_events (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, props TEXT, at INTEGER NOT NULL, account_id TEXT, device_id TEXT)`,
   `CREATE INDEX IF NOT EXISTS admin_events_by_name ON admin_events (name, at)`,
   `CREATE TABLE IF NOT EXISTS staff_sign_in_failures (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL, kind TEXT NOT NULL, at INTEGER NOT NULL)`,
+  // Shared kitchen timers for the wall + Capacitor companion (Melvin, 2026-11-29: phone remote).
+  `CREATE TABLE IF NOT EXISTS account_timers (
+    id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL,
+    label TEXT NOT NULL,
+    total_ms INTEGER NOT NULL,
+    ends_at INTEGER,
+    left_ms INTEGER NOT NULL,
+    created_by TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS account_timers_by_account ON account_timers (account_id, updated_at)`,
+  // Phone GPS presence for Who's home (Melvin, 2026-11-29). Additive to Home Assistant presence.
+  `CREATE TABLE IF NOT EXISTS account_presence (
+    account_id TEXT NOT NULL,
+    member_key TEXT NOT NULL,
+    display_name TEXT NOT NULL,
+    lat REAL NOT NULL,
+    lon REAL NOT NULL,
+    accuracy_m REAL,
+    place_id TEXT,
+    place_label TEXT NOT NULL,
+    home INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (account_id, member_key)
+  )`,
+  `CREATE TABLE IF NOT EXISTS account_presence_places (
+    id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL,
+    label TEXT NOT NULL,
+    lat REAL NOT NULL,
+    lon REAL NOT NULL,
+    radius_m INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS account_presence_places_by_account ON account_presence_places (account_id)`,
+  // Capacitor push tokens (APNs / FCM via Cap Push).
+  `CREATE TABLE IF NOT EXISTS account_push_tokens (
+    id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL,
+    member_key TEXT NOT NULL,
+    token TEXT NOT NULL,
+    platform TEXT NOT NULL,
+    categories TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS account_push_tokens_token ON account_push_tokens (token)`,
+  `CREATE INDEX IF NOT EXISTS account_push_tokens_by_account ON account_push_tokens (account_id, member_key)`,
 ];
 
 // Columns added after a table was first created. SQLite has no ADD COLUMN IF NOT EXISTS, so each one runs on its own

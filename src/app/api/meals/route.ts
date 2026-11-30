@@ -4,8 +4,8 @@ import { localDate } from "@/lib/calendar";
 import { MEAL_SLOTS, normalizeRepeat, type MealRepeat } from "@/lib/meals";
 import { loadConfig } from "@/server/config";
 import { rateLimit } from "@/server/db";
-import { familyEditorAccountId, familyEditorFor, familyEditorKey } from "@/server/familyAuth";
-import { json, readJson, sameOrigin, unauthorized } from "@/server/http";
+import { allowFamilyMutation, familyEditorAccountId, familyEditorFor, familyEditorKey } from "@/server/familyAuth";
+import { json, readJson, unauthorized } from "@/server/http";
 import { deleteMealRule, MEAL_MAX, mealPlan, recentMeals, setMeal, updateMealRuleText, upsertMealRule } from "@/server/meals";
 
 // The meal planner, for anyone signed in (admins and FAMILY_EMAILS) or a phone that opened `/d/<token>/edit/`.
@@ -45,9 +45,9 @@ const body = z.object({
 });
 
 export async function PUT(req: Request) {
-  if (!sameOrigin(req)) return json({ error: "Not allowed" }, 403);
   const editor = await familyEditorFor(req);
   if (!editor) return unauthorized();
+  if (!allowFamilyMutation(req, editor)) return json({ error: "Not allowed" }, 403);
   const accountId = familyEditorAccountId(editor);
   const key = familyEditorKey(editor);
   if (!(await rateLimit(`meals:${key}`, 300, 60 * 60_000))) return json({ error: "That's a lot of changes. Try again later." }, 429);

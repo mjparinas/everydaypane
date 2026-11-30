@@ -1,0 +1,31 @@
+import { describe, expect, it } from "vitest";
+
+import { allowSessionMutation, sameOrigin } from "./http";
+
+describe("mutation policy", () => {
+  it("allows same-origin browser posts", () => {
+    const req = new Request("http://localhost/api/shopping/", {
+      method: "POST",
+      headers: { origin: "http://localhost" },
+    });
+    expect(sameOrigin(req)).toBe(true);
+    expect(allowSessionMutation(req, null)).toBe(true);
+  });
+
+  it("allows Capacitor origins only with a session", () => {
+    const req = new Request("https://www.everydaypane.com/api/shopping/", {
+      method: "POST",
+      headers: { origin: "capacitor://localhost" },
+    });
+    expect(sameOrigin(req)).toBe(false);
+    expect(allowSessionMutation(req, null)).toBe(false);
+    expect(allowSessionMutation(req, { email: "a@example.com" })).toBe(true);
+  });
+
+  it("does not treat capacitor://localhost as same-origin with http://localhost", () => {
+    const req = new Request("http://localhost/api/shopping/", {
+      headers: { origin: "capacitor://localhost" },
+    });
+    expect(sameOrigin(req)).toBe(false);
+  });
+});
