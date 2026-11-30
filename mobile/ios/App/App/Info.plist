@@ -28,6 +28,7 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>everydaypane</string>
+				<string>clerk</string>
 			</array>
 		</dict>
 	</array>

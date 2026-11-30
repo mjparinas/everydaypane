@@ -50,17 +50,22 @@ public class MainActivity extends BridgeActivity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        if (intent != null && intent.getData() != null && "everydaypane".equals(intent.getData().getScheme())) {
+        if (intent != null && intent.getData() != null && isAuthCallback(intent.getData())) {
             EverydaypanePlugin.authCallback(intent.getData());
         }
         if (ShareInbox.take(this, intent)) EverydaypanePlugin.shareArrived();
+    }
+
+    private static boolean isAuthCallback(Uri data) {
+        String scheme = data.getScheme();
+        return "clerk".equals(scheme) || "everydaypane".equals(scheme);
     }
 
     @Override
     public void onResume() {
         super.onResume();
         Intent intent = getIntent();
-        if (intent != null && intent.getData() != null && "everydaypane".equals(intent.getData().getScheme())) {
+        if (intent != null && intent.getData() != null && isAuthCallback(intent.getData())) {
             EverydaypanePlugin.authCallback(intent.getData());
             intent.setData(null);
         }
