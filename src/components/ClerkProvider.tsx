@@ -1,19 +1,23 @@
 "use client";
 
 import { ClerkProvider as ClerkRoot } from "@clerk/nextjs";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useSyncExternalStore, type ReactNode } from "react";
 
 import { inNativeApp } from "@/lib/nativeApp";
 import { NATIVE_SSO_CALLBACK, openNativeAuthSession } from "@/lib/nativeAuth";
 import { SITE_URL } from "@/lib/site";
 
+const subscribeNoop = () => () => undefined;
+
 /** Wraps the app when Clerk publishable key is present; otherwise a no-op for AUTH_TEST_MODE builds. */
 export function AppClerkProvider({ children, nonce }: { children: ReactNode; nonce?: string }) {
   const key = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
-  const [native, setNative] = useState(false);
-  useEffect(() => {
-    setNative(inNativeApp());
-  }, []);
+  // Cap vs browser: server snapshot is false; client reads the EverydaypaneApp UA after hydrate.
+  const native = useSyncExternalStore(
+    subscribeNoop,
+    () => inNativeApp(),
+    () => false,
+  );
 
   const oauthTransport = useMemo(
     () =>
