@@ -1,16 +1,14 @@
 "use client";
 
-import { HandleSSOCallback, useClerk, useSignUp } from "@clerk/nextjs";
+import { HandleSSOCallback, useClerk, useSignIn, useSignUp } from "@clerk/nextjs";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { NEXT_KEY, safeNext } from "../SignInForm";
 
-// Finishes Google (and other OAuth) after the Cap system browser returns to clerk://com.everydaypane.app.callback
-// (or everydaypane://sso-callback) and the WebView loads this path with the same query (Melvin, 2026-11-30).
-// Because OAuth ran in Chrome/Safari (a different cookie jar from the WebView), we must redeem
-// `rotating_token_nonce` via `signIn.reload({ rotatingTokenNonce })` instead of relying on `<HandleSSOCallback />`.
+// Finishes sign-in after the Cap system browser returns to everydaypane://sso-callback?ticket=…
+// (minted by /signin/native-handoff/) or clerk://com.everydaypane.app.callback?rotating_token_nonce=….
 
 const subscribeNoop = () => () => undefined;
 
@@ -19,11 +17,60 @@ function dest(): string {
   return safeNext(sessionStorage.getItem(NEXT_KEY)) ?? safeNext(new URLSearchParams(window.location.search).get("next")) ?? "/app/";
 }
 
-function parseCallbackSearch(search: string): { nonce: string | null; oauthError: string | null } {
+function parseCallbackSearch(search: string): { ticket: string | null; nonce: string | null; oauthError: string | null } {
   const params = new URLSearchParams(search);
+  const ticket = params.get("ticket")?.trim() || null;
   const nonce = params.get("rotating_token_nonce")?.trim() || null;
   const oauthError = params.get("error_description")?.trim() || params.get("error")?.trim() || null;
-  return { nonce, oauthError };
+  return { ticket, nonce, oauthError };
+}
+
+function NativeTicketCallback({ ticket }: { ticket: string }) {
+  const clerk = useClerk();
+  const { signIn } = useSignIn();
+  const [error, setError] = useState<string | null>(null);
+  const started = useRef(false);
+
+  useEffect(() => {
+    if (!clerk.loaded || !signIn || started.current) return;
+    started.current = true;
+
+    const finishNav = () => {
+      const next = dest();
+      sessionStorage.removeItem(NEXT_KEY);
+      window.location.replace(next);
+    };
+
+    void (async () => {
+      try {
+        if (clerk.session) {
+          finishNav();
+          return;
+        }
+        const { error: ticketError } = await signIn.ticket({ ticket });
+        if (ticketError) throw new Error(ticketError.message);
+        const done = await signIn.finalize({ navigate: finishNav });
+        if (done.error) throw new Error(done.error.message);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Couldn't finish sign-in. Try again or use an email code.");
+      }
+    })();
+  }, [clerk, signIn, ticket]);
+
+  if (error) {
+    return (
+      <>
+        <p className="text-sm text-bad" role="alert">
+          {error}
+        </p>
+        <Link href="/signin/?next=%2Fapp%2F" className="btn-primary mt-2">
+          Back to Sign In
+        </Link>
+      </>
+    );
+  }
+
+  return <p className="text-sm text-soft">Finishing sign-in…</p>;
 }
 
 function NativeNonceCallback({ nonce }: { nonce: string }) {
@@ -120,7 +167,7 @@ export default function SsoCallbackPage() {
     );
   }
 
-  const { nonce, oauthError } = parseCallbackSearch(clientSearch);
+  const { ticket, nonce, oauthError } = parseCallbackSearch(clientSearch);
 
   if (oauthError) {
     return (
@@ -137,7 +184,9 @@ export default function SsoCallbackPage() {
 
   return (
     <main className="mx-auto flex min-h-[40vh] max-w-md flex-col items-center justify-center gap-3 px-6 py-16 text-center">
-      {nonce ? (
+      {ticket ? (
+        <NativeTicketCallback ticket={ticket} />
+      ) : nonce ? (
         <NativeNonceCallback nonce={nonce} />
       ) : (
         <>

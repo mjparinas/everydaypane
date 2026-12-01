@@ -6,9 +6,16 @@ const replaceMock = vi.fn();
 const handleSsoMock = vi.fn(() => <div data-testid="handle-sso-callback" />);
 const reloadMock = vi.fn();
 const finalizeSignInMock = vi.fn();
+const ticketMock = vi.fn();
+const ticketFinalizeMock = vi.fn();
 const setActiveMock = vi.fn();
 const signUpCreateMock = vi.fn();
 const signUpFinalizeMock = vi.fn();
+
+const mockSignIn = {
+  ticket: ticketMock,
+  finalize: ticketFinalizeMock,
+};
 
 const mockSignUp = {
   createdSessionId: null as string | null,
@@ -35,6 +42,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@clerk/nextjs", () => ({
   HandleSSOCallback: () => handleSsoMock(),
   useClerk: () => mockClerk,
+  useSignIn: () => ({ signIn: mockSignIn }),
   useSignUp: () => ({ signUp: mockSignUp }),
 }));
 
@@ -46,6 +54,23 @@ describe("SsoCallbackPage", () => {
     mockClerk.loaded = true;
     mockClerk.session = null;
     window.history.replaceState({}, "", "/signin/sso-callback/");
+  });
+
+  it("completes browser-handoff sign-in via signIn.ticket when ?ticket= is present", async () => {
+    window.history.replaceState({}, "", "/signin/sso-callback/?ticket=tok_abc123");
+    ticketMock.mockResolvedValue({ error: null });
+    ticketFinalizeMock.mockResolvedValue({ error: null });
+
+    const { default: SsoCallbackPage } = await import("./page");
+    render(<SsoCallbackPage />);
+
+    await waitFor(() => {
+      expect(ticketMock).toHaveBeenCalledTimes(1);
+      expect(ticketMock).toHaveBeenCalledWith({ ticket: "tok_abc123" });
+      expect(ticketFinalizeMock).toHaveBeenCalledTimes(1);
+    });
+    expect(handleSsoMock).not.toHaveBeenCalled();
+    expect(reloadMock).not.toHaveBeenCalled();
   });
 
   it("redeems rotating_token_nonce via signIn.reload instead of mounting HandleSSOCallback", async () => {
