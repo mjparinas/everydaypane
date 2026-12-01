@@ -4,8 +4,8 @@ import { useAuth, useSignIn, useSignUp } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { inNativeApp } from "@/lib/nativeApp";
-import { NATIVE_SSO_CALLBACK, openNativeAuthSession } from "@/lib/nativeAuth";
+import { inNativeApp, nativePlatform } from "@/lib/nativeApp";
+import { NATIVE_AUTH_SCHEME, NATIVE_SSO_HANDOFF, openNativeAuthSession } from "@/lib/nativeAuth";
 
 const NEXT_KEY = "ep_signin_next";
 
@@ -208,34 +208,31 @@ function ClerkSignInForm({ next: forcedNext, intent = "signin" }: { next?: strin
   }
 
   /**
-   * Google blocks OAuth in the Cap WebView. Create the attempt with Clerk's native callback scheme,
-   * open Chrome Custom Tabs / Safari, and let the native shell load `/signin/sso-callback/?…` in
-   * the WebView so that page can redeem `rotating_token_nonce` (Melvin, 2026-11-30).
+   * Google blocks OAuth in the Cap WebView, and Clerk's web SDK cannot reliably cross the
+   * WebView/browser cookie boundary with `clerk://` + `rotating_token_nonce`. Instead, open
+   * `/signin/native-handoff/` in Chrome Custom Tabs / Safari: Clerk's normal web Account Portal
+   * signs the user in there, our server mints a short-lived single-use Clerk sign-in ticket, and
+   * `everydaypane://sso-callback?ticket=…` brings them back to `/signin/sso-callback/` to finish.
    */
   async function continueWithGoogle() {
-    if (!signIn || !inNativeApp()) return;
+    if (!inNativeApp()) return;
     rememberNext(forcedNext);
     setPhase("sending");
     setMessage(undefined);
     try {
-      const { error } = await signIn.create({
-        strategy: "oauth_google",
-        redirectUrl: NATIVE_SSO_CALLBACK,
-      });
-      if (error) throw new Error(error.message);
-      const authUrl = signIn.firstFactorVerification.externalVerificationRedirectURL?.toString();
-      if (!authUrl) throw new Error("Couldn't start Google sign-in. Try email instead.");
-      const opened = await openNativeAuthSession(authUrl, "clerk");
+      const platform = nativePlatform();
+      const handoffUrl = platform ? `${NATIVE_SSO_HANDOFF}?platform=${platform}` : NATIVE_SSO_HANDOFF;
+      const opened = await openNativeAuthSession(handoffUrl, NATIVE_AUTH_SCHEME);
       if (!opened) {
         setPhase("email");
-        setMessage("Google sign-in was cancelled.");
+        setMessage("Sign-in was cancelled.");
         return;
       }
       setPhase("email");
-      setMessage("Finish Google in your browser, then you'll return here automatically.");
+      setMessage("Finish signing in in your browser, then tap Continue to Everydaypane.");
     } catch (err) {
       setPhase("error");
-      const raw = err instanceof Error ? err.message : "Google sign-in failed. Try email instead.";
+      const raw = err instanceof Error ? err.message : "Couldn't open the sign-in browser. Try email instead.";
       setMessage(raw);
     }
   }

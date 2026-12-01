@@ -57,14 +57,17 @@ The Everydaypane app (`docs/mobile-app.md`) uses the same Clerk application. The
 `requestSession` verifies it with `@clerk/backend`. In `AUTH_TEST_MODE`, Bearer may carry the same signed test-session
 payload as the cookie.
 
-### Google sign-in (system browser)
+### Google sign-in (system browser handoff)
 
-Google blocks OAuth inside the Cap WebView (`authorization_invalid`). Flow: `signIn.create` (with `redirectUrl: "clerk://com.everydaypane.app.callback"`) → **Chrome Custom Tabs / Safari (`ASWebAuthenticationSession`)** → Clerk redirects `302` to `clerk://com.everydaypane.app.callback?rotating_token_nonce=…` → native code loads `/signin/sso-callback/?rotating_token_nonce=…` once in the WebView → that page redeems `rotating_token_nonce` via `signIn.reload({ rotatingTokenNonce })` and finalizes the session. Completion does not depend on a JS promise that spans the browser — Android often drops it when the app is backgrounded. Cap `allowNavigation` is only `everydaypane.com` / `www`.
+Google blocks OAuth inside the Cap WebView (`authorization_invalid`). Flow: tapping **Continue with Google** opens
+`https://www.everydaypane.com/signin/native-handoff/` in **Chrome Custom Tabs / Safari (`ASWebAuthenticationSession`)**.
+If the browser isn't signed in yet, that page redirects to Clerk's Account Portal (`accounts.everydaypane.com/sign-in`,
+standard web Google/email/passkey OAuth — no Clerk Native SSO allowlist needed). Once signed in,
+`/signin/native-handoff/` mints a 120-second single-use Clerk sign-in token via `clerkClient.signInTokens.createSignInToken`
+and returns to the app via `everydaypane://sso-callback?ticket=…` (with an Android `intent://` **Continue to Everydaypane**
+button so Chrome can never get stuck). The native shell loads `/signin/sso-callback/?ticket=…` in the WebView, which
+calls `signIn.ticket({ ticket })` + `signIn.finalize()` to establish a first-party Clerk session cookie in the WebView.
 
-**You (once) in the Clerk Dashboard:** Native applications → **Allowlist for mobile SSO redirect** → make sure this is listed (Clerk usually adds it by default):
-
-1. `clerk://com.everydaypane.app.callback`
-
-Without that redirect URL on the allowlist, Clerk will not attach `rotating_token_nonce` and Google sign-in cannot finish. `/signin/native-sso/` remains as a fallback bridge with a tappable button for older app builds.
-
-Native phones always land on `/signin/` (not the Account Portal) so **Continue with Google** can run that flow; email codes keep working there too. The Cap shell does not allow-navigate `accounts.everydaypane.com`, so Account Portal Google cannot run in the WebView by mistake.
+Native phones always land on `/signin/` (not the Account Portal) so **Continue with Google** can launch that flow;
+email codes keep working there too. The Cap shell does not allow-navigate `accounts.everydaypane.com`, so Account
+Portal Google cannot run in the WebView by mistake.

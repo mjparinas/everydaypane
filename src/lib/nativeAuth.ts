@@ -4,22 +4,38 @@ import { SITE_URL } from "./site";
 /** Deep-link scheme for Everydaypane (Info.plist + Android intent). */
 export const NATIVE_AUTH_SCHEME = "everydaypane";
 
+/** App deep-link callback registered in AndroidManifest.xml and Info.plist. */
+export const NATIVE_APP_CALLBACK = `${NATIVE_AUTH_SCHEME}://sso-callback`;
+
 /**
  * Clerk's default native callback for this Android/iOS app (already on the Native SSO allowlist as
  * `clerk://com.everydaypane.app.callback`).
  */
 export const NATIVE_SSO_CALLBACK = "clerk://com.everydaypane.app.callback";
 
+/**
+ * Server-side browser handoff: signs the user in via Clerk's web flow in Custom Tabs / Safari,
+ * mints a short-lived single-use Clerk sign-in ticket, and hands it back to the app via deep link.
+ */
+export const NATIVE_SSO_HANDOFF = `${SITE_URL}/signin/native-handoff/`;
+
 /** HTTPS bridge Custom Tabs / Chrome can load, then bounce into the app scheme. */
 export const NATIVE_SSO_HTTPS_BRIDGE = `${SITE_URL}/signin/native-sso/`;
 
-/** WebView page that runs Clerk's HandleSSOCallback after the system browser returns. */
+/** WebView page that finishes sign-in after the system browser returns. */
 export const NATIVE_SSO_FINISH = `${SITE_URL}/signin/sso-callback/`;
 
 const CALLBACK_SCHEMES = ["clerk", NATIVE_AUTH_SCHEME] as const;
 
 export function isNativeCallbackUrl(url: string): boolean {
   return CALLBACK_SCHEMES.some((scheme) => url.startsWith(`${scheme}:`));
+}
+
+/** Android Chrome `intent://` URI targeting com.everydaypane.app so tapping the return button always opens the app. */
+export function androidIntentCallbackUrl(query: string): string {
+  const clean = query.startsWith("?") ? query.slice(1) : query;
+  const suffix = clean ? `?${clean}` : "";
+  return `intent://sso-callback${suffix}#Intent;scheme=${NATIVE_AUTH_SCHEME};package=com.everydaypane.app;end`;
 }
 
 /**
