@@ -95,8 +95,16 @@ function TestSignInForm({ next: forcedNext, intent = "signin" }: { next?: string
 
 type Phase = "email" | "code" | "sending" | "error";
 
-/** Clerk Core 3 / Future API: email one-time codes. */
-function ClerkSignInForm({ next: forcedNext, intent = "signin" }: { next?: string; intent?: SignInIntent }) {
+/** Clerk Core 3 / Future API: email one-time codes + mobile browser handoff. */
+function ClerkSignInForm({
+  next: forcedNext,
+  intent = "signin",
+  nativeLayout = false,
+}: {
+  next?: string;
+  intent?: SignInIntent;
+  nativeLayout?: boolean;
+}) {
   const router = useRouter();
   const { isLoaded: authLoaded, isSignedIn } = useAuth();
   const { signIn, fetchStatus: signInFetch } = useSignIn();
@@ -237,42 +245,103 @@ function ClerkSignInForm({ next: forcedNext, intent = "signin" }: { next?: strin
     }
   }
 
+  const dark = nativeLayout;
+  const inputClass = dark
+    ? "h-11 w-full rounded-lg border border-[#383842] bg-[#24242a] px-3.5 text-sm text-white placeholder:text-[#8b8b96] outline-none transition focus:border-[#7c5cff] focus:ring-2 focus:ring-[#7c5cff]/30"
+    : "field";
+  const primaryBtnClass = dark
+    ? "flex h-11 w-full items-center justify-center gap-1.5 rounded-lg bg-gradient-to-b from-[#7b4dff] to-[#6838f5] px-4 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] transition hover:brightness-110 disabled:opacity-60"
+    : "btn-primary";
+  const oauthBtnClass =
+    "flex h-11 items-center justify-center gap-2.5 rounded-lg border border-[#32323c] bg-[#212126] px-4 text-sm font-medium text-[#e4e4e7] transition hover:bg-[#2a2a31] disabled:opacity-60";
+
   if (phase === "code") {
     return (
-      <form onSubmit={(e) => void verifyCode(e)} className="mt-6 grid gap-3">
-        <p className="rounded-xl bg-bg p-4 text-sm" role="status">
+      <form onSubmit={(e) => void verifyCode(e)} className="mt-7 grid gap-4">
+        <p
+          className={dark ? "rounded-lg border border-[#32323c] bg-[#212126] p-3.5 text-sm text-[#d4d4d8]" : "rounded-xl bg-bg p-4 text-sm"}
+          role="status"
+        >
           {message ?? "Enter the code we emailed you."}
         </p>
-        <label className="grid gap-1 text-sm font-medium">
-          Code
+        <label className={dark ? "grid gap-1.5 text-sm font-medium text-white" : "grid gap-1 text-sm font-medium"}>
+          Verification code
           <input
-            className="field"
+            className={inputClass}
             inputMode="numeric"
             autoComplete="one-time-code"
+            placeholder="Enter the 6-digit code"
             required
             value={code}
             onChange={(e) => setCode(e.target.value)}
           />
         </label>
-        <button className="btn-primary" disabled={busy}>
-          Sign In
+        <button className={primaryBtnClass} disabled={busy}>
+          <span>{busy ? "Verifying…" : "Continue"}</span>
+          {dark && !busy ? (
+            <svg viewBox="0 0 12 12" className="size-2.5" fill="currentColor" aria-hidden>
+              <path d="M3 2l6 4-6 4V2z" />
+            </svg>
+          ) : null}
         </button>
-        <button type="button" className="text-sm font-semibold text-brand" onClick={() => setPhase("email")}>
-          Use a Different Email
+        <button
+          type="button"
+          className={dark ? "text-sm font-medium text-[#7c5cff] hover:underline" : "text-sm font-semibold text-brand"}
+          onClick={() => setPhase("email")}
+        >
+          Use a different email
         </button>
       </form>
     );
   }
 
-  const showNativeGoogle = inNativeApp();
+  const showNativeOAuth = dark || inNativeApp();
 
   return (
-    <form onSubmit={(e) => void sendCode(e)} className="mt-6 grid gap-3">
+    <form onSubmit={(e) => void sendCode(e)} className={dark ? "mt-7 grid gap-4" : "mt-6 grid gap-3"}>
+      {showNativeOAuth ? (
+        <>
+          <div className="grid grid-cols-2 gap-3">
+            <button type="button" className={oauthBtnClass} disabled={busy} onClick={() => void continueWithGoogle()}>
+              <svg viewBox="0 0 24 24" className="size-[18px] text-white" fill="currentColor" aria-hidden>
+                <path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z" />
+              </svg>
+              <span>Apple</span>
+            </button>
+            <button type="button" className={oauthBtnClass} disabled={busy} onClick={() => void continueWithGoogle()}>
+              <svg viewBox="0 0 24 24" className="size-[18px]" aria-hidden>
+                <path
+                  fill="#4285F4"
+                  d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29A11.99 11.99 0 0 0 0 12c0 1.94.46 3.77 1.29 5.38l3.98-3.09z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+                />
+              </svg>
+              <span>Google</span>
+            </button>
+          </div>
+          <div className="my-1 flex items-center gap-3">
+            <span className={dark ? "h-px flex-1 bg-[#2c2c35]" : "h-px flex-1 bg-line"} />
+            <span className={dark ? "text-xs text-[#9ca3af]" : "text-xs text-soft"}>or</span>
+            <span className={dark ? "h-px flex-1 bg-[#2c2c35]" : "h-px flex-1 bg-line"} />
+          </div>
+        </>
+      ) : null}
       {signup ? (
-        <label className="grid gap-1 text-sm font-medium">
+        <label className={dark ? "grid gap-1.5 text-sm font-medium text-white" : "grid gap-1 text-sm font-medium"}>
           Household Name
           <input
-            className="field"
+            className={inputClass}
             type="text"
             name="name"
             autoComplete="organization"
@@ -283,28 +352,43 @@ function ClerkSignInForm({ next: forcedNext, intent = "signin" }: { next?: strin
           />
         </label>
       ) : null}
-      {showNativeGoogle ? (
-        <>
-          <button type="button" className="btn-primary" disabled={busy} onClick={() => void continueWithGoogle()}>
-            {busy ? "Opening Google…" : "Continue with Google"}
-          </button>
-          <p className="text-center text-xs text-soft">or use email</p>
-        </>
-      ) : null}
-      <label className="grid gap-1 text-sm font-medium">
-        Email
-        <input className="field" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+      <label className={dark ? "grid gap-1.5 text-sm font-medium text-white" : "grid gap-1 text-sm font-medium"}>
+        {dark ? "Email address" : "Email"}
+        <input
+          className={inputClass}
+          type="email"
+          required
+          autoComplete="email"
+          placeholder={dark ? "Enter your email address" : undefined}
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
       </label>
       <div id="clerk-captcha" />
-      <button className="btn-primary" disabled={busy}>
-        {busy ? "Sending…" : signup ? "Create Free Household" : "Email Me a Code"}
+      <button className={primaryBtnClass} disabled={busy}>
+        {dark ? (
+          <>
+            <span>{busy ? "Sending…" : "Continue"}</span>
+            {!busy ? (
+              <svg viewBox="0 0 12 12" className="size-2.5" fill="currentColor" aria-hidden>
+                <path d="M3 2l6 4-6 4V2z" />
+              </svg>
+            ) : null}
+          </>
+        ) : busy ? (
+          "Sending…"
+        ) : signup ? (
+          "Create Free Household"
+        ) : (
+          "Email Me a Code"
+        )}
       </button>
       {phase === "error" && message ? (
-        <p className="text-sm text-bad" role="alert">
+        <p className={dark ? "text-sm text-[#f87171]" : "text-sm text-bad"} role="alert">
           {message}
         </p>
       ) : message ? (
-        <p className="text-sm text-soft" role="status">
+        <p className={dark ? "text-sm text-[#a1a1aa]" : "text-sm text-soft"} role="status">
           {message}
         </p>
       ) : null}
@@ -315,7 +399,7 @@ function ClerkSignInForm({ next: forcedNext, intent = "signin" }: { next?: strin
 /**
  * Clerk email one-time code when configured; otherwise the AUTH_TEST_MODE test cookie form.
  */
-export function SignInForm(props: { next?: string; intent?: SignInIntent } = {}) {
+export function SignInForm(props: { next?: string; intent?: SignInIntent; nativeLayout?: boolean } = {}) {
   const clerkReady = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY?.startsWith("pk_"));
   return clerkReady ? <ClerkSignInForm {...props} /> : <TestSignInForm {...props} />;
 }
