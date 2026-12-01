@@ -152,11 +152,11 @@ Changing the site address (`NEXT_PUBLIC_SITE_URL`) means changing `server.url` a
 
 ### Google sign-in
 
-Google OAuth cannot run in the WebView. The shell opens **Chrome / Safari** (`openAuthSession` — full browser, not
-Custom Tabs), lands on `/signin/native-sso/` (HTTPS bridge), bounces to `clerk://com.everydaypane.app.callback`, then
-reloads with `rotating_token_nonce`. `clerk.everydaypane.com` is not in Cap `allowNavigation`, so OAuth never stays
-in the WebView. Allowlist both URLs in
-Clerk (see `docs/clerk.md`). Rebuild the APK/IPA after changing native code under `mobile/`.
+Google OAuth cannot run in the WebView. The shell opens **Chrome Custom Tabs / Safari** (`openAuthSession`), Clerk
+redirects straight to `clerk://com.everydaypane.app.callback?rotating_token_nonce=…`, and the shell loads
+`/signin/sso-callback/` in the WebView to redeem `rotating_token_nonce` and finish the session. `clerk.everydaypane.com`
+is not in Cap `allowNavigation`, so OAuth never stays in the WebView. Make sure `clerk://com.everydaypane.app.callback`
+is allowlisted in Clerk (see `docs/clerk.md`). Rebuild the APK/IPA after changing native code under `mobile/`.
 
 ## Phone remote extras (timers and GPS presence)
 

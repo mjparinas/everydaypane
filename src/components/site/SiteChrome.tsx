@@ -1,10 +1,10 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { Mark, Wordmark } from "@/components/Wordmark";
 import { BRAND } from "@/lib/brand";
-import { APP_PATH, CONTACT_EMAIL, DISPLAY_PATH, FAMILY_PATH, SIGN_IN_PATH, SIGNUP_PATH, SITE_URL } from "@/lib/site";
+import { APP_PATH, CONTACT_EMAIL, DISPLAY_PATH, FAMILY_PATH, signInHref, SIGNUP_PATH, signUpHref, SITE_URL } from "@/lib/site";
 import { SESSION_COOKIE, sessionFor } from "@/server/auth";
 
 import { BuildStamp } from "./BuildStamp";
@@ -39,8 +39,11 @@ export function JsonLd({ data }: { data: object | object[] }) {
 
 export async function SiteHeader() {
   const session = await sessionFor((await cookies()).get(SESSION_COOKIE)?.value);
+  const ua = (await headers()).get("user-agent") ?? "";
   const account = session ? accountNavLabel(session.email, session.name) : null;
   const home = session?.role === "admin" ? APP_PATH : FAMILY_PATH;
+  const signInUrl = signInHref("/household/", ua);
+  const signUpUrl = signUpHref("/household/", ua);
 
   return (
     <header className="site-header sticky top-0 z-30 border-b border-line/70 bg-bg/90 backdrop-blur-lg">
@@ -89,12 +92,12 @@ export async function SiteHeader() {
           ) : (
             <>
               <Link
-                href={SIGN_IN_PATH}
+                href={signInUrl}
                 className="hidden min-[380px]:inline-flex rounded-lg px-3 py-2 text-soft hover:bg-panel hover:text-ink"
               >
                 Sign In
               </Link>
-              <Link href={SIGNUP_PATH} className="btn-primary ml-1 rounded-xl px-3.5 text-sm sm:px-4" data-cta="nav-start-free">
+              <Link href={signUpUrl} className="btn-primary ml-1 rounded-xl px-3.5 text-sm sm:px-4" data-cta="nav-start-free">
                 <span className="sm:hidden">Try Free</span>
                 <span className="max-sm:hidden">Start Free Trial</span>
               </Link>
