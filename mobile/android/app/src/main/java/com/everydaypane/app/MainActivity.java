@@ -50,8 +50,10 @@ public class MainActivity extends BridgeActivity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        // super.onNewIntent already dispatches to EverydaypanePlugin.handleOnNewIntent.
+        // Clear the deep-link URI so onResume() does not load /signin/sso-callback/ a second time.
         if (intent != null && intent.getData() != null && isAuthCallback(intent.getData())) {
-            EverydaypanePlugin.authCallback(intent.getData());
+            intent.setData(null);
         }
         if (ShareInbox.take(this, intent)) EverydaypanePlugin.shareArrived();
     }
@@ -66,8 +68,9 @@ public class MainActivity extends BridgeActivity {
         super.onResume();
         Intent intent = getIntent();
         if (intent != null && intent.getData() != null && isAuthCallback(intent.getData())) {
-            EverydaypanePlugin.authCallback(intent.getData());
+            Uri data = intent.getData();
             intent.setData(null);
+            EverydaypanePlugin.authCallback(data);
         }
         // System bars come back after a dialog or the notification shade; hide them again on the wall.
         if (wallMode) hideBars(true);

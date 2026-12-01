@@ -6,6 +6,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
 
+import androidx.browser.customtabs.CustomTabsIntent;
+
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
@@ -33,6 +35,8 @@ public class EverydaypanePlugin extends Plugin {
     private static EverydaypanePlugin instance;
     /** Where the WebView should finish OAuth after the system browser returns (set by openAuthSession). */
     private String pendingAuthFinishUrl = "https://www.everydaypane.com/signin/sso-callback/";
+    /** Deduplicates repeated intent delivery for the same single-use rotating_token_nonce. */
+    private String lastAuthCallbackUri;
 
     @Override
     public void load() {
@@ -45,8 +49,9 @@ public class EverydaypanePlugin extends Plugin {
     }
 
     /**
-     * Deep-link return from Chrome. Do not rely on a pending JS PluginCall — the WebView may have
-     * been backgrounded and the awaiting promise lost. Always load the HTTPS SSO finish page.
+     * Deep-link return from Chrome Custom Tabs / browser. Do not rely on a pending JS PluginCall —
+     * the WebView may have been backgrounded and the awaiting promise lost. Always load the HTTPS
+     * SSO finish page once per callback URI.
      */
     static void authCallback(Uri uri) {
         if (instance == null) return;
@@ -54,6 +59,11 @@ public class EverydaypanePlugin extends Plugin {
     }
 
     private void handleAuthCallback(Uri uri) {
+        if (uri == null) return;
+        String raw = uri.toString();
+        if (raw.equals(lastAuthCallbackUri)) return;
+        lastAuthCallbackUri = raw;
+
         String q = uri.getEncodedQuery();
         String finish = pendingAuthFinishUrl;
         if (q != null && !q.isEmpty()) {
@@ -210,9 +220,9 @@ public class EverydaypanePlugin extends Plugin {
     }
 
     /**
-     * Opens Google OAuth in full Chrome (not the Cap WebView). Resolves as soon as Chrome opens; the
-     * deep-link return loads `/signin/sso-callback/` in the WebView so a lost JS promise cannot break
-     * sign-in (Melvin, 2026-11-30).
+     * Opens Google OAuth in Chrome Custom Tabs (falling back to the default browser). Resolves as
+     * soon as the browser opens; the `clerk://…` deep-link return loads `/signin/sso-callback/` in
+     * the WebView so a lost JS promise cannot break sign-in (Melvin, 2026-11-30).
      */
     @PluginMethod
     public void openAuthSession(PluginCall call) {
@@ -223,14 +233,15 @@ public class EverydaypanePlugin extends Plugin {
             return;
         }
         if (finishUrl != null && !finishUrl.isEmpty()) pendingAuthFinishUrl = finishUrl;
+        lastAuthCallbackUri = null;
+        Uri target = Uri.parse(url);
         try {
-            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-            intent.addCategory(Intent.CATEGORY_BROWSABLE);
-            intent.setPackage("com.android.chrome");
             try {
-                getActivity().startActivity(intent);
-            } catch (Exception chromeMissing) {
-                intent.setPackage(null);
+                CustomTabsIntent customTabs = new CustomTabsIntent.Builder().setShowTitle(true).build();
+                customTabs.launchUrl(getActivity(), target);
+            } catch (Exception customTabsUnavailable) {
+                Intent intent = new Intent(Intent.ACTION_VIEW, target);
+                intent.addCategory(Intent.CATEGORY_BROWSABLE);
                 getActivity().startActivity(intent);
             }
             JSObject r = new JSObject();

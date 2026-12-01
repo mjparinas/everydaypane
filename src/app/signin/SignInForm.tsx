@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { inNativeApp } from "@/lib/nativeApp";
-import { NATIVE_SSO_HTTPS_BRIDGE, openNativeAuthSession } from "@/lib/nativeAuth";
+import { NATIVE_SSO_CALLBACK, openNativeAuthSession } from "@/lib/nativeAuth";
 
 const NEXT_KEY = "ep_signin_next";
 
@@ -208,9 +208,9 @@ function ClerkSignInForm({ next: forcedNext, intent = "signin" }: { next?: strin
   }
 
   /**
-   * Google blocks OAuth in the Cap WebView. Create the attempt, open Chrome/Safari, then the native
-   * shell loads `/signin/sso-callback/` when the deep link returns (HandleSSOCallback). We do not
-   * await the callback in JS — backgrounding Chrome often drops that promise (Melvin, 2026-11-30).
+   * Google blocks OAuth in the Cap WebView. Create the attempt with Clerk's native callback scheme,
+   * open Chrome Custom Tabs / Safari, and let the native shell load `/signin/sso-callback/?…` in
+   * the WebView so that page can redeem `rotating_token_nonce` (Melvin, 2026-11-30).
    */
   async function continueWithGoogle() {
     if (!signIn || !inNativeApp()) return;
@@ -220,7 +220,7 @@ function ClerkSignInForm({ next: forcedNext, intent = "signin" }: { next?: strin
     try {
       const { error } = await signIn.create({
         strategy: "oauth_google",
-        redirectUrl: NATIVE_SSO_HTTPS_BRIDGE,
+        redirectUrl: NATIVE_SSO_CALLBACK,
       });
       if (error) throw new Error(error.message);
       const authUrl = signIn.firstFactorVerification.externalVerificationRedirectURL?.toString();
@@ -232,7 +232,7 @@ function ClerkSignInForm({ next: forcedNext, intent = "signin" }: { next?: strin
         return;
       }
       setPhase("email");
-      setMessage("Finish Google in Chrome, then you'll return here automatically.");
+      setMessage("Finish Google in your browser, then you'll return here automatically.");
     } catch (err) {
       setPhase("error");
       const raw = err instanceof Error ? err.message : "Google sign-in failed. Try email instead.";
@@ -298,14 +298,19 @@ function ClerkSignInForm({ next: forcedNext, intent = "signin" }: { next?: strin
         Email
         <input className="field" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
       </label>
+      <div id="clerk-captcha" />
       <button className="btn-primary" disabled={busy}>
         {busy ? "Sending…" : signup ? "Create Free Household" : "Email Me a Code"}
       </button>
-      {phase === "error" && (
+      {phase === "error" && message ? (
         <p className="text-sm text-bad" role="alert">
           {message}
         </p>
-      )}
+      ) : message ? (
+        <p className="text-sm text-soft" role="status">
+          {message}
+        </p>
+      ) : null}
     </form>
   );
 }

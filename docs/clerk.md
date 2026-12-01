@@ -59,19 +59,12 @@ payload as the cookie.
 
 ### Google sign-in (system browser)
 
-Google blocks OAuth inside the Cap WebView (`authorization_invalid`). Flow: `signIn.create` → **full Chrome /
-Safari** → HTTPS bridge `/signin/native-sso/` → `clerk://…` deep link → native code loads `/signin/sso-callback/`
-in the WebView (`HandleSSOCallback`). Completion must not depend on a JS promise that spans Chrome — Android
-often drops it when the app is backgrounded. Cap `allowNavigation` is only `everydaypane.com` / `www`.
+Google blocks OAuth inside the Cap WebView (`authorization_invalid`). Flow: `signIn.create` (with `redirectUrl: "clerk://com.everydaypane.app.callback"`) → **Chrome Custom Tabs / Safari (`ASWebAuthenticationSession`)** → Clerk redirects `302` to `clerk://com.everydaypane.app.callback?rotating_token_nonce=…` → native code loads `/signin/sso-callback/?rotating_token_nonce=…` once in the WebView → that page redeems `rotating_token_nonce` via `signIn.reload({ rotatingTokenNonce })` and finalizes the session. Completion does not depend on a JS promise that spans the browser — Android often drops it when the app is backgrounded. Cap `allowNavigation` is only `everydaypane.com` / `www`.
 
-**You (once) in the Clerk Dashboard:** Native applications → **Allowlist for mobile SSO redirect** → add both:
+**You (once) in the Clerk Dashboard:** Native applications → **Allowlist for mobile SSO redirect** → make sure this is listed (Clerk usually adds it by default):
 
-1. `https://www.everydaypane.com/signin/native-sso/` (HTTPS bridge Custom Tabs loads, then bounces into the app)
-2. `clerk://com.everydaypane.app.callback` (Clerk's default for this app; usually already listed)
+1. `clerk://com.everydaypane.app.callback`
 
-Without the HTTPS bridge on that allowlist, the callback has no `rotating_token_nonce` and Google sign-in cannot
-finish. `everydaypane://sso-callback` can stay listed but is no longer the primary redirect.
+Without that redirect URL on the allowlist, Clerk will not attach `rotating_token_nonce` and Google sign-in cannot finish. `/signin/native-sso/` remains as a fallback bridge with a tappable button for older app builds.
 
-Native phones always land on `/signin/` (not the Account Portal) so **Continue with Google** can run that flow;
-email codes keep working there too. The Cap shell does not allow-navigate `accounts.everydaypane.com`, so Account
-Portal Google cannot run in the WebView by mistake.
+Native phones always land on `/signin/` (not the Account Portal) so **Continue with Google** can run that flow; email codes keep working there too. The Cap shell does not allow-navigate `accounts.everydaypane.com`, so Account Portal Google cannot run in the WebView by mistake.
