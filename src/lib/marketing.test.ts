@@ -38,6 +38,17 @@ describe("marketing content", () => {
     expect(postBySlug("whats-new-0-5-0")).toBeTruthy();
     expect(postBySlug("kitchen-wall-dashboard-free")).toBeTruthy();
   });
+  it("gives every competitor comparison a unique real image with its stated size", () => {
+    const sources = new Set<string>();
+    for (const c of COMPETITORS) {
+      expect(c.image.alt.length, c.slug).toBeGreaterThan(10);
+      expect(c.image.caption.length, c.slug).toBeGreaterThan(10);
+      expect(imageSize(c.image.src), c.image.src).toEqual({ w: c.image.width, h: c.image.height });
+      sources.add(c.image.src);
+    }
+    expect(sources.size).toBe(COMPETITORS.length);
+  });
+
   it("lists competitors and two plans with Household highlighted", () => {
     expect(COMPETITORS.length).toBeGreaterThanOrEqual(5);
     const paid = MARKETING_PLANS.find((p) => p.id === "paid");
