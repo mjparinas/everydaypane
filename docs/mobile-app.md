@@ -146,6 +146,13 @@ unlock it with the phone QR as usual. The app keeps it awake and full screen. Fo
   project and is safe to re-run after `npx cap add ios`.
 - Android native: `mobile/android/app/src/main/java/com/everydaypane/app/`.
 - CI: `.github/workflows/mobile.yml` builds both (unsigned) on every change to `mobile/`.
+- Android APK releases: `.github/workflows/android-release.yml` builds and publishes a GitHub Release (`android-v<version>-b<build>`) with an installable APK and `.sha256` checksum whenever Android-affecting files (`mobile/android/**`, `mobile/www/**`, `mobile/capacitor.config.json`, `mobile/package*.json`) change on `main` (or on manual `workflow_dispatch`).
+  - **Signed release APKs (recommended for in-place upgrades):** generate a keystore once (`keytool -genkey -v -keystore everydaypane-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias everydaypane`, keep it outside the repo) and add four GitHub Actions repository secrets:
+    - `ANDROID_KEYSTORE_BASE64` (`base64 -i everydaypane-release.jks | tr -d '\n'`)
+    - `ANDROID_KEYSTORE_PASSWORD`
+    - `ANDROID_KEY_ALIAS`
+    - `ANDROID_KEY_PASSWORD`
+  - Without those secrets configured, the workflow falls back to a debug-signed APK (`*-debug.apk`) so sideloading still works immediately, though upgrading between CI debug builds requires uninstalling the previous build first.
 
 Changing the site address (`NEXT_PUBLIC_SITE_URL`) means changing `server.url` and `allowNavigation` in
 `capacitor.config.json` and shipping a new app version.

@@ -1,0 +1,236 @@
+name: Android APK release
+
+# Builds and publishes a GitHub Release with an installable Android APK whenever Android-affecting files change on
+# main (Melvin, 2026-12-02). Uses persistent release signing when all four ANDROID_KEYSTORE_* repository secrets are
+# configured, and falls back to a debug-signed APK otherwise (see docs/mobile-app.md).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "mobile/android/**"
+      - "mobile/www/**"
+      - "mobile/capacitor.config.json"
+      - "mobile/package.json"
+      - "mobile/package-lock.json"
+      - ".github/workflows/android-release.yml"
+  workflow_dispatch:
+
+# Queue releases rather than cancelling an in-flight publish when merges land back-to-back.
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and release Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - id: version
+        name: Compute release version and tag
+        run: |
+          set -euo pipefail
+          base_version="$(node -p "require('./mobile/package.json').version")"
+          build_num="${GITHUB_RUN_NUMBER}"
+          # Start above the local default versionCode (1) so CI APKs can upgrade local builds cleanly.
+          version_code=$((1 + build_num))
+          version_name="${base_version}+${build_num}"
+          tag="android-v${base_version}-b${build_num}"
+          if git rev-parse -q --verify "refs/tags/${tag}" >/dev/null; then
+            tag="${tag}-r${GITHUB_RUN_ATTEMPT}-${GITHUB_SHA:0:7}"
+          fi
+          prev_tag="$(git tag --merged HEAD -l 'android-v*' --sort=-version:refname | sed -n '1p')"
+
+          {
+            echo "base_version=${base_version}"
+            echo "build_num=${build_num}"
+            echo "version_code=${version_code}"
+            echo "version_name=${version_name}"
+            echo "tag=${tag}"
+            echo "prev_tag=${prev_tag}"
+          } >> "$GITHUB_OUTPUT"
+
+      - id: signing
+        name: Check Android signing configuration
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=()
+          present=0
+          for var in KEYSTORE_B64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -n "${!var}" ]; then
+              present=$((present + 1))
+            else
+              case "$var" in
+                KEYSTORE_B64) missing+=("ANDROID_KEYSTORE_BASE64") ;;
+                KEYSTORE_PASSWORD) missing+=("ANDROID_KEYSTORE_PASSWORD") ;;
+                KEY_ALIAS) missing+=("ANDROID_KEY_ALIAS") ;;
+                KEY_PASSWORD) missing+=("ANDROID_KEY_PASSWORD") ;;
+              esac
+            fi
+          done
+
+          if [ "$present" -eq 4 ]; then
+            keystore_path="$RUNNER_TEMP/everydaypane-release.keystore"
+            printf '%s' "$KEYSTORE_B64" | tr -d '\r\n' | base64 --decode > "$keystore_path"
+            chmod 600 "$keystore_path"
+            echo "mode=release" >> "$GITHUB_OUTPUT"
+            echo "keystore_path=${keystore_path}" >> "$GITHUB_OUTPUT"
+            echo "Release signing configured; building signed release APK."
+          elif [ "$present" -eq 0 ]; then
+            echo "mode=debug" >> "$GITHUB_OUTPUT"
+            echo "keystore_path=" >> "$GITHUB_OUTPUT"
+            echo "No Android signing secrets configured; falling back to debug-signed APK."
+          else
+            echo "::error::Incomplete Android signing secrets. Missing: ${missing[*]}"
+            exit 1
+          fi
+
+      - name: Install mobile dependencies and sync Capacitor Android
+        working-directory: mobile
+        run: |
+          npm ci --no-audit --no-fund
+          npx cap sync android
+
+      - id: build
+        name: Assemble and verify APK
+        working-directory: mobile/android
+        env:
+          ANDROID_VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          ANDROID_VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          ANDROID_KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          BUILD_MODE: ${{ steps.signing.outputs.mode }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ "$BUILD_MODE" = "release" ]; then
+            ./gradlew assembleRelease --no-daemon --stacktrace
+            src_apk="app/build/outputs/apk/release/app-release.apk"
+            apk_name="everydaypane-${TAG}.apk"
+          else
+            ./gradlew assembleDebug --no-daemon --stacktrace
+            src_apk="app/build/outputs/apk/debug/app-debug.apk"
+            apk_name="everydaypane-${TAG}-debug.apk"
+          fi
+
+          if [ ! -f "$src_apk" ]; then
+            echo "::error::Expected APK not found at $src_apk"
+            exit 1
+          fi
+
+          apksigner="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -name apksigner -type f 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -n "$apksigner" ]; then
+            "$apksigner" verify --verbose "$src_apk"
+          fi
+
+          out_dir="$RUNNER_TEMP/android-release"
+          mkdir -p "$out_dir"
+          cp "$src_apk" "$out_dir/$apk_name"
+          (cd "$out_dir" && sha256sum "$apk_name" > "${apk_name}.sha256")
+          sha256="$(cut -d' ' -f1 "$out_dir/${apk_name}.sha256")"
+
+          {
+            echo "apk_path=${out_dir}/${apk_name}"
+            echo "sha_path=${out_dir}/${apk_name}.sha256"
+            echo "apk_name=${apk_name}"
+            echo "sha256=${sha256}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Remove temporary keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/everydaypane-release.keystore"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: everydaypane-${{ steps.version.outputs.tag }}
+          path: |
+            ${{ steps.build.outputs.apk_path }}
+            ${{ steps.build.outputs.sha_path }}
+          retention-days: 14
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+          PREV_TAG: ${{ steps.version.outputs.prev_tag }}
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          BUILD_MODE: ${{ steps.signing.outputs.mode }}
+          APK_PATH: ${{ steps.build.outputs.apk_path }}
+          SHA_PATH: ${{ steps.build.outputs.sha_path }}
+          APK_NAME: ${{ steps.build.outputs.apk_name }}
+          SHA256: ${{ steps.build.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          android_paths=(
+            mobile/android
+            mobile/www
+            mobile/capacitor.config.json
+            mobile/package.json
+            mobile/package-lock.json
+            .github/workflows/android-release.yml
+          )
+
+          if [ -n "$PREV_TAG" ]; then
+            changes="$(git log "${PREV_TAG}..HEAD" --no-merges --pretty=format:'- %s (%h)' -- "${android_paths[@]}")"
+            if [ -z "$changes" ]; then
+              changes="- Manual rebuild (no new Android commits since \`${PREV_TAG}\`)."
+            fi
+          else
+            changes="$(git log -n 10 --no-merges --pretty=format:'- %s (%h)' -- "${android_paths[@]}")"
+          fi
+
+          notes_file="$RUNNER_TEMP/release-notes.md"
+          {
+            echo "## Everydaypane Android ${VERSION_NAME}"
+            echo ""
+            echo "- **APK:** \`${APK_NAME}\`"
+            echo "- **Version:** \`${VERSION_NAME}\` (versionCode \`${VERSION_CODE}\`)"
+            echo "- **Commit:** \`${GITHUB_SHA:0:7}\`"
+            echo "- **SHA-256:** \`${SHA256}\`"
+            if [ "$BUILD_MODE" = "release" ]; then
+              echo "- **Signing:** Release-signed APK (supports in-place upgrades over previous signed releases)."
+            else
+              echo "- **Signing:** Debug-signed APK (ephemeral CI debug key — uninstall any earlier debug build before installing). Configure \`ANDROID_KEYSTORE_BASE64\`, \`ANDROID_KEYSTORE_PASSWORD\`, \`ANDROID_KEY_ALIAS\`, and \`ANDROID_KEY_PASSWORD\` repository secrets to switch to persistent release signing (see \`docs/mobile-app.md\`)."
+            fi
+            echo ""
+            echo "### Android changes"
+            echo ""
+            echo "$changes"
+            if [ -n "$PREV_TAG" ]; then
+              echo ""
+              echo "**Full diff:** https://github.com/${GITHUB_REPOSITORY}/compare/${PREV_TAG}...${TAG}"
+            fi
+          } > "$notes_file"
+
+          gh release create "$TAG" "$APK_PATH" "$SHA_PATH" \
+            --target "$GITHUB_SHA" \
+            --title "Android ${VERSION_NAME}" \
+            --notes-file "$notes_file"

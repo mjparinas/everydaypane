@@ -1338,7 +1338,10 @@ panel can be complex if you need it to be."
 - `.github/workflows/ci.yml` runs on every pull request and every push to `main`: types, lint, formatting and
   dependency audit; Vitest with coverage; the production build; and the Playwright browser tests against that build
   (`scripts/e2e.mjs`, which signs in with `AUTH_TEST_MODE` and fails on any console error). Capacitor Android and iOS
-  unsigned builds run in `.github/workflows/mobile.yml` when `mobile/` changes (Melvin, 2026-11-27). **"CI passed"** is the
+  unsigned builds run in `.github/workflows/mobile.yml` when `mobile/` changes (Melvin, 2026-11-27), and
+  `.github/workflows/android-release.yml` publishes an Android APK GitHub Release (`android-v<version>-b<build>`) on
+  `main` whenever Android-affecting files change — release-signed when `ANDROID_KEYSTORE_*` secrets are set, otherwise
+  debug-signed (Melvin, 2026-12-02). **"CI passed"** is the
   one check to require. A new push to a pull request cancels
   its stale run, but runs on `main` are never cancelled: each merge commit gets its own full run, because merges land
   minutes apart and a cancelled run left them unchecked. Markdown-only changes still get a green "CI passed" (so branch
