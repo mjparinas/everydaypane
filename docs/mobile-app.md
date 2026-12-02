@@ -64,12 +64,22 @@ Everything below is a one-time setup. Steps marked **(you)** need your accounts;
 Needs a Mac with Xcode 26 (App Store) and Android Studio, plus Node 22.
 
 ```bash
+# From the repo root: refresh web + native icons/splashes from public/brand/
+npm run build:icons
+
 cd mobile
 npm ci
 npx cap sync            # copies config into both native projects
 npx cap open ios        # opens Xcode
 npx cap open android    # opens Android Studio
 ```
+
+App icons, splash screens and the Android notification glyph are generated from
+`public/brand/` by `npm run build:icons` (`scripts/build-icons.mjs`): iOS
+`AppIcon` (1024) and `Splash` imageset, Android adaptive / legacy launchers at
+every density, portrait and landscape splashes, and `ic_stat_everydaypane` for
+the status bar. Re-run that after any brand SVG change, then `npx cap sync` if
+you need the web `www/` copy refreshed too.
 
 In **Xcode**, for each of the three targets (App, ShareExtension, EverydaypaneWidget): Signing & Capabilities › tick
 **Automatically manage signing** and pick your team. Check that App has Push Notifications and App Groups, and the two
@@ -90,6 +100,8 @@ it and its passwords safe, outside the repo; Play App Signing holds the real key
 
 Both stores need:
 
+- App icon: already in the native projects (iOS 1024×1024 App Store icon; Android adaptive + Play store listing
+  can use `public/icons/icon-512.png` or the generated `ic_launcher`). Re-run `npm run build:icons` if the mark changes.
 - Privacy policy URL: `https://www.everydaypane.com/privacy/`
 - Support URL: `https://www.everydaypane.com/contact/`
 - Screenshots: iPhone 6.9", iPad 13" and Android phone and tablet. The app on the Family page, the Share page and an iPad
