@@ -42,10 +42,20 @@ export const OURS: Record<Topic, string> = {
   ads: "No ads, ever.",
 };
 
+export interface CompetitorImage {
+  src: string;
+  alt: string;
+  caption: string;
+  width: number;
+  height: number;
+}
+
 export interface Competitor {
   slug: string;
   name: string;
+  category: string;
   summary: string;
+  image: CompetitorImage;
   rows: Partial<Record<Topic, Fact[]>>;
   theirPick: string;
   ourEdge: string;
@@ -57,7 +67,15 @@ export const COMPETITORS: Competitor[] = [
   {
     slug: "dakboard",
     name: "DAKboard",
+    category: "Cloud dashboard",
     summary: "A customizable cloud dashboard that runs on DAKboard's wall displays or on hardware you already own.",
+    image: {
+      src: "/features/live-editor.png",
+      alt: "Everydaypane live household editor showing drag-and-drop widgets, a regional rainfall warning banner, clocks, weather, photos and Langley garbage pickup",
+      caption: "Live drag-and-drop editor with regional alerts and garbage pickup built in",
+      width: 1600,
+      height: 960,
+    },
     theirPick:
       "Choose DAKboard if you want the broadest catalogue of third-party blocks and are happy managing layouts and API quirks yourself.",
     ourEdge:
@@ -111,7 +129,15 @@ export const COMPETITORS: Competitor[] = [
   {
     slug: "magicmirror",
     name: "MagicMirror²",
+    category: "Open-source Pi",
     summary: "A free, open-source mirror dashboard for Raspberry Pi, maintained by volunteers with a huge module ecosystem.",
+    image: {
+      src: "/templates/kitchen-command.png",
+      alt: "Everydaypane Kitchen Command wall showing tap-to-tick shopping list, kitchen timers, meals, garbage day and family notes",
+      caption: "Touch-ready shopping list, timers, meals and notes — no config.js",
+      width: 1920,
+      height: 1080,
+    },
     theirPick: "Choose MagicMirror if you enjoy Raspberry Pi projects, two-way glass builds and editing module config by hand.",
     ourEdge:
       "Everydaypane is a hosted product with a phone admin, touch widgets and BC family data — no soldering, no config.js and no weekend spent recovering an SD card.",
@@ -158,7 +184,15 @@ export const COMPETITORS: Competitor[] = [
   {
     slug: "skylight",
     name: "Skylight Calendar",
+    category: "Family appliance",
     summary: "A purpose-built family calendar appliance with a companion app, chores and an optional Plus plan.",
+    image: {
+      src: "/templates/family-hub.png",
+      alt: "Everydaypane Family Hub wall with chore charts and star rewards, today's meals, school status, family messages, who's home and photos",
+      caption: "Chores with stars, meals, messages and photos on a screen you own",
+      width: 1920,
+      height: 1080,
+    },
     theirPick:
       "Choose Skylight if you want a sealed appliance that just works on the counter and nobody in the house wants to configure a dashboard.",
     ourEdge:
@@ -219,7 +253,15 @@ export const COMPETITORS: Competitor[] = [
   {
     slug: "echo-show",
     name: "Amazon Echo Show",
+    category: "Smart display",
     summary: 'Amazon\'s smart display: Alexa, video calls, widgets and Fire TV features on 15" and 21" models.',
+    image: {
+      src: "/templates/smart-home.png",
+      alt: "Everydaypane Smart Home wall with kitchen light dimmer, thermostat, Sonos playback, who's home, alerts, weather, schedule and photos",
+      caption: "Dedicated ad-free smart-home and family dashboard you design once",
+      width: 1920,
+      height: 1080,
+    },
     theirPick:
       "Choose an Echo Show if Alexa, video calling and Fire TV are already the centre of your kitchen, and a family calendar is a secondary widget.",
     ourEdge:
@@ -272,7 +314,15 @@ export const COMPETITORS: Competitor[] = [
   {
     slug: "hearth",
     name: "Hearth Display",
+    category: "Routine display",
     summary: "A large portrait family display focused on routines, rewards and child independence.",
+    image: {
+      src: "/templates/kids-routine.png",
+      alt: "Everydaypane Kids Routine wall showing per-child chore columns with star progress and rewards, preset timers, meals, weather and messages",
+      caption: "Kids chore charts, star rewards, timers and meals on any browser",
+      width: 1920,
+      height: 1080,
+    },
     theirPick: "Choose Hearth if a tall portrait screen and child routines are the main reason you're shopping.",
     ourEdge:
       "Everydaypane costs far less up front (bring your own screen), includes transit and smart-home widgets Hearth does not, and does not require a membership trial to finish setup.",
@@ -310,7 +360,15 @@ export const COMPETITORS: Competitor[] = [
   {
     slug: "cozyla",
     name: "Cozyla Calendar",
+    category: "Android wall tablet",
     summary: 'Android-based family calendar displays from 15.6" to 32", with free core features and optional memberships.',
+    image: {
+      src: "/templates/calendar-wall.png",
+      alt: "Everydaypane Calendar Wall showing a full monthly family calendar grid alongside today's and this week's upcoming schedule",
+      caption: "Full month grid and upcoming agenda without OEM hardware lock-in",
+      width: 1920,
+      height: 1080,
+    },
     theirPick: "Choose Cozyla if you want a large Android wall tablet that can also run other apps.",
     ourEdge:
       "Everydaypane separates the software from the hardware so you are not locked into one OEM panel, and it includes Home Assistant, UniFi cameras and BC transit that Cozyla's calendar focus does not cover.",
@@ -341,8 +399,16 @@ export const COMPETITORS: Competitor[] = [
   {
     slug: "homescreens",
     name: "Home Screens",
+    category: "Self-hosted Pi",
     summary:
       "An open-source family dashboard for a Raspberry Pi: freeform pixel layouts, dozens of modules, and a kids chores phone page — usually run on the LAN.",
+    image: {
+      src: "/templates/commute-dash.png",
+      alt: "Everydaypane Commute Dash wall showing live TransLink bus departures, drive times with traffic, rain radar, air quality and today's schedule",
+      caption: "Hosted family wall with live transit, traffic and rain radar out of the box",
+      width: 1920,
+      height: 1080,
+    },
     theirPick:
       "Choose Home Screens if you want a self-hosted Pi image, a freeform canvas and the joy of running everything on your own network forever.",
     ourEdge:

@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { CtaBanner, Eyebrow, JsonLd, SitePage } from "@/components/site/SiteChrome";
+import { CtaBanner, JsonLd, SitePage } from "@/components/site/SiteChrome";
 import { BRAND } from "@/lib/brand";
 import { competitor, COMPETITORS, OURS, TOPIC_LABEL, type Topic } from "@/lib/compare";
 import { pageMeta } from "@/lib/pageMeta";
+import { SITE_URL } from "@/lib/site";
 
 export function generateStaticParams() {
   return COMPETITORS.map((c) => ({ slug: c.slug }));
@@ -36,6 +38,7 @@ export default async function CompareSlugPage({ params }: { params: Promise<{ sl
           "@type": "Article",
           headline: `${BRAND.name} vs ${c.name}`,
           description: c.summary,
+          image: `${SITE_URL}${c.image.src}`,
           dateModified: "2026-11-23",
         }}
       />
@@ -45,13 +48,36 @@ export default async function CompareSlugPage({ params }: { params: Promise<{ sl
         </Link>{" "}
         / {c.name}
       </p>
-      <Eyebrow>Comparison</Eyebrow>
-      <h1 className="mt-3 font-display text-4xl font-extrabold tracking-tight sm:text-5xl">
-        {BRAND.name} vs {c.name}
-      </h1>
-      <p className="mt-4 max-w-3xl text-lg text-soft">{c.summary}</p>
 
-      <div className="mt-8 grid gap-4 md:grid-cols-2">
+      <section className="mt-4 grid gap-8 lg:grid-cols-[1fr_1.15fr] lg:items-center">
+        <div>
+          <h1 className="font-display text-4xl font-extrabold tracking-tight text-balance sm:text-5xl">
+            {BRAND.name} vs {c.name}
+          </h1>
+          <p className="mt-4 max-w-2xl text-lg text-soft">{c.summary}</p>
+        </div>
+        <figure className="pane-mock">
+          <div className="pane-bezel">
+            <div className="pane-chrome" aria-hidden>
+              <span />
+              <span />
+              <span />
+            </div>
+            <Image
+              src={c.image.src}
+              alt={c.image.alt}
+              width={c.image.width}
+              height={c.image.height}
+              priority
+              sizes="(max-width: 1024px) 100vw, 600px"
+              className="pane-shot"
+            />
+          </div>
+          <figcaption className="mt-2.5 text-center text-sm text-soft">{c.image.caption}</figcaption>
+        </figure>
+      </section>
+
+      <div className="mt-10 grid gap-4 md:grid-cols-2">
         <article className="card border-brand/40 bg-brand/5">
           <h2 className="font-bold text-brand">Why Families Pick {BRAND.name}</h2>
           <p className="mt-2 text-sm text-soft">{c.ourEdge}</p>
