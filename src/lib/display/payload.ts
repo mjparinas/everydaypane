@@ -48,7 +48,11 @@ export function displayPayload(
       cameraEntityId: doorbell.cameraEntityId,
     },
     screenSaver: config.screenSaver,
-    messagePopups: { enabled: config.messagePopups.enabled },
+    messagePopups: {
+      enabled: config.messagePopups.enabled,
+      readAloud: config.messagePopups.readAloud,
+      cacheAmy: config.messagePopups.cacheAmy,
+    },
     instantRefresh: opts.instantRefresh === true,
     brandMark: opts.brandMark === true,
   };

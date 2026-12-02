@@ -110,7 +110,10 @@ palettes, fonts, corner radius, opacity and optional glass; burn-in protection (
 worker serves the last good data and shows "Offline"); a **screen saver** (photos only with **Time Between Photos**, 1 min by default, **an idle view** of the household's choosing such as a photo frame, or dark after idle minutes, dark
 in a night window, woken by a tap, Home Assistant motion sensors, the doorbell, a new alert or a timer going off); doorbell pop-up full
 screen; the red, dismissible alert strip; **message pop-ups** (`messagePopups`, Household, off by default: new message
-board notes in the bottom-right corner in the sender's colour, stacked, until someone taps Dismiss);
+board notes in the bottom-right corner in the sender's colour, stacked, until someone taps Dismiss, plus optional **Read
+New Notes Aloud** (`readAloud`) using system TTS and an optional **Cache Rhasspy Amy Voice on Display** (`cacheAmy`)
+toggle that lazily loads `ttsPiper.js` and caches `en_US-amy-medium` in OPFS, falling back to system TTS while
+downloading or if unavailable; Melvin, 2026-12-01);
 a **faint Everydaypane mark and "Free" label** in the upper-left corner on Free walls only (`brandMark` in the state
 payload, 26 px mark, no touches, fixed at the highest z-index; gone during a trial or on Household); Lock sits at the
 bottom-left, Day/Night at the bottom-right and Updating at the upper-right, all translucent and above widgets (Melvin,

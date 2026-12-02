@@ -1143,7 +1143,14 @@ export const configSchema = z
     // Off by default, so a document saved before it existed still loads and behaves the same.
     // Message pop-ups (Melvin, 2026-11-26): new message board notes show in the bottom-right corner of every display,
     // in the colour their sender picked, until someone taps Dismiss (src/display/popups.ts). Household, off by default.
-    messagePopups: z.object({ enabled: z.boolean() }).default({ enabled: false }),
+    // Read aloud + optional cached Rhasspy Amy voice (Melvin, 2026-12-01): reads new board notes on the display.
+    messagePopups: z
+      .object({
+        enabled: z.boolean().default(false),
+        readAloud: z.boolean().default(false),
+        cacheAmy: z.boolean().default(false),
+      })
+      .default({ enabled: false, readAloud: false, cacheAmy: false }),
     screenSaver: screenSaverSchema.default(() => ({ ...SCREEN_SAVER_OFF, photoSourceIds: [], motionEntityIds: [] })),
     // Each period starts at a fixed time, sunrise or sunset, and runs until the next one starts. The overnight
     // period's key is still `night` (Melvin, 2026-11-22: renamed in the admin only).

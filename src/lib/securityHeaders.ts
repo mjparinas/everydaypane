@@ -31,7 +31,7 @@ export function contentSecurityPolicy(opts: {
   const script =
     opts.script === "nonce" && opts.nonce
       ? `'self' 'nonce-${opts.nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ""}${impeccableLiveDev}`
-      : `'self'${isDev ? " 'unsafe-eval'" : ""}${impeccableLiveDev}`;
+      : `'self' 'wasm-unsafe-eval'${isDev ? " 'unsafe-eval'" : ""}${impeccableLiveDev}`;
   // Clerk Frontend API (and Cloudflare Turnstile challenges). Production uses a DNS Frontend API host
   // (clerk.everydaypane.com); `*.clerk.com` does not cover that, so list it explicitly. Optional
   // NEXT_PUBLIC_CLERK_FRONTEND_API overrides for another custom host.
@@ -42,13 +42,17 @@ export function contentSecurityPolicy(opts: {
   const clerkScript = `https://*.clerk.accounts.dev https://*.clerk.com https://challenges.cloudflare.com https://*.protect.clerk.com${clerkExtra}`;
   const clerkConnect = `https://*.clerk.accounts.dev https://*.clerk.com https://api.clerk.com https://clerk-telemetry.com https://challenges.cloudflare.com https://*.protect.clerk.com:*${clerkExtra}`;
   const clerkFrame = `https://*.clerk.accounts.dev https://*.clerk.com https://challenges.cloudflare.com https://*.protect.clerk.com${clerkExtra}`;
+  // Optional Rhasspy Piper Amy voice caching on the display downloads ONNX/WASM assets from Hugging Face and CDNs.
+  const piperConnect =
+    "https://huggingface.co https://*.hf.co https://*.huggingface.co https://cdnjs.cloudflare.com https://cdn.jsdelivr.net";
   const directives = [
     "default-src 'self'",
     `script-src ${script} ${clerkScript}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https://img.clerk.com",
+    "media-src 'self' blob:",
     "font-src 'self'",
-    `connect-src 'self' https://speed.cloudflare.com https://*.ingest.sentry.io https://*.ingest.us.sentry.io ${clerkConnect}${impeccableLiveDev}`,
+    `connect-src 'self' https://speed.cloudflare.com https://*.ingest.sentry.io https://*.ingest.us.sentry.io ${piperConnect} ${clerkConnect}${impeccableLiveDev}`,
     [
       "frame-src 'self'",
       clerkFrame,

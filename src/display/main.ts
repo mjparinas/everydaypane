@@ -34,6 +34,7 @@ import { modeOverrideActive, readWallMode, saveWallMode, type WallModeOverride }
 import { messagePopups } from "./popups";
 import { reloadForRelease } from "./release";
 import { screenSaver, type MountIdleView, type Saver } from "./saver";
+import { noteReader } from "./tts";
 import { mountWidget } from "./widgets";
 import { cameraLoop, HA_EVERY } from "./widgets/ha";
 import type { Cleanup, WidgetContext } from "./widgets/types";
@@ -600,11 +601,12 @@ function alerts() {
   }
 }
 
-// ---- Message pop-ups: new message board notes in the bottom-right corner until someone dismisses them. ----
+// ---- Message pop-ups & read aloud: new message board notes in the bottom-right corner and/or spoken via TTS. ----
 
 let popupStack: { el: HTMLElement; stop: () => void } | null = null;
+let ttsReader: { update: (next: { cacheAmy: boolean }) => void; stop: () => void } | null = null;
 function popups() {
-  // An admin's preview leaves them out, so the corner of the Views editor stays clear.
+  // An admin's preview leaves them out, so the corner of the Views editor stays clear and never speaks.
   const on = payload?.messagePopups.enabled === true && !PREVIEW;
   if (on && !popupStack) {
     popupStack = messagePopups(() => saver?.wake());
@@ -613,6 +615,16 @@ function popups() {
     popupStack.stop();
     popupStack.el.remove();
     popupStack = null;
+  }
+  const readOn = payload?.messagePopups.readAloud === true && !PREVIEW;
+  const cacheAmy = payload?.messagePopups.cacheAmy === true;
+  if (readOn && !ttsReader) {
+    ttsReader = noteReader({ cacheAmy });
+  } else if (readOn && ttsReader) {
+    ttsReader.update({ cacheAmy });
+  } else if (!readOn && ttsReader) {
+    ttsReader.stop();
+    ttsReader = null;
   }
 }
 
