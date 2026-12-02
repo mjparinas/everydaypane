@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { MealPlanner } from "@/components/MealPlanner";
@@ -303,7 +302,6 @@ function AdminPanel({ email, personName, staff }: { email: string; personName?: 
   const dirty = useDirty();
   const status = useAdmin((s) => s.status);
   const { isPaid } = usePlan();
-  const router = useRouter();
   const familyActive = isFamilyTab(tab);
   const dockUp = dirty || status.kind === "conflict" || status.kind === "saving" || status.kind === "error" || status.kind === "invalid";
 
@@ -322,16 +320,22 @@ function AdminPanel({ email, personName, staff }: { email: string; personName?: 
 
   async function signOut() {
     await signOutThisPhone();
-    const response = await fetch("/api/auth/signout/", { method: "POST" });
-    if (!response.ok) throw new Error("Couldn't sign out");
-    notifyWallSignOut();
-    // ClerkProvider mounts window.Clerk; revoke the browser session when present.
-    const clerk = (window as unknown as { Clerk?: { signOut: (opts?: { redirectUrl?: string }) => Promise<void> } }).Clerk;
+    // ClerkProvider mounts window.Clerk; end the browser session before server-side revocation.
+    const clerk = (window as unknown as { Clerk?: { signOut: () => Promise<void> } }).Clerk;
     if (clerk?.signOut) {
-      await clerk.signOut({ redirectUrl: signInHref() });
-      return;
+      try {
+        await clerk.signOut();
+      } catch {
+        // Fall through to server-side revoke and cookie clear.
+      }
     }
-    router.replace(signInHref());
+    try {
+      await fetch("/api/auth/signout/", { method: "POST" });
+    } catch {
+      // Best-effort server revoke and cookie clear.
+    }
+    notifyWallSignOut();
+    window.location.replace(signInHref());
   }
 
   return (

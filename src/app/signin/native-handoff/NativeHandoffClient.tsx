@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 export function NativeHandoffClient({
   intentUrl,
@@ -11,9 +11,28 @@ export function NativeHandoffClient({
   schemeUrl: string;
   accountLabel?: string | null;
 }) {
+  const [switching, setSwitching] = useState(false);
+
   useEffect(() => {
     window.location.replace(intentUrl);
   }, [intentUrl]);
+
+  async function switchAccount() {
+    if (switching) return;
+    setSwitching(true);
+    const clerk = (window as unknown as { Clerk?: { signOut?: () => Promise<void> } }).Clerk;
+    try {
+      await clerk?.signOut?.();
+    } catch {
+      // Fall through to server cookie clear.
+    }
+    try {
+      await fetch("/api/auth/signout/", { method: "POST" });
+    } catch {
+      // Best-effort clear.
+    }
+    window.location.replace("/signin/native-handoff/");
+  }
 
   return (
     <div className="flex min-h-dvh flex-col bg-[#19191d] text-white">
@@ -32,9 +51,20 @@ export function NativeHandoffClient({
             <path d="M3 2l6 4-6 4V2z" />
           </svg>
         </a>
-        <a href={schemeUrl} className="text-xs font-medium text-[#7c5cff] hover:underline">
-          Open Everydaypane app link
-        </a>
+        <div className="flex items-center gap-4 pt-1 text-xs">
+          <a href={schemeUrl} className="font-medium text-[#7c5cff] hover:underline">
+            Open app link
+          </a>
+          <span className="text-[#3f3f46]">·</span>
+          <button
+            type="button"
+            disabled={switching}
+            onClick={() => void switchAccount()}
+            className="font-medium text-[#a1a1aa] hover:text-white disabled:opacity-60"
+          >
+            {switching ? "Switching…" : "Use a different account"}
+          </button>
+        </div>
       </main>
     </div>
   );
