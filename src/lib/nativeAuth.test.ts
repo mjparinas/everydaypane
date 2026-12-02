@@ -7,6 +7,7 @@ import {
   NATIVE_SSO_FINISH,
   NATIVE_SSO_HANDOFF,
   NATIVE_SSO_HTTPS_BRIDGE,
+  nativeHandoffCallbackUrl,
   ssoCallbackPath,
 } from "./nativeAuth";
 
@@ -25,6 +26,15 @@ describe("nativeAuth", () => {
     expect(androidIntentCallbackUrl("ticket=tok_1")).toBe(
       "intent://sso-callback?ticket=tok_1#Intent;scheme=everydaypane;package=com.everydaypane.app;end",
     );
+  });
+
+  it("chooses direct native redirects for the authenticated browser handoff", () => {
+    const intentUrl = androidIntentCallbackUrl("ticket=tok_1");
+    const schemeUrl = "everydaypane://sso-callback?ticket=tok_1";
+
+    expect(nativeHandoffCallbackUrl("android", intentUrl, schemeUrl)).toBe(intentUrl);
+    expect(nativeHandoffCallbackUrl("ios", intentUrl, schemeUrl)).toBe(schemeUrl);
+    expect(nativeHandoffCallbackUrl(undefined, intentUrl, schemeUrl)).toBeNull();
   });
 
   it("accepts clerk and everydaypane callback URLs", () => {
