@@ -1,15 +1,18 @@
 "use client";
 
 import { useClerk } from "@clerk/nextjs";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
 
 import { signOutThisPhone } from "@/components/NativeApp";
 import { notifyWallSignOut } from "@/lib/display/wallSignOut";
 import { signInHref } from "@/lib/site";
 
-async function signOutAccount() {
-  const response = await fetch("/api/auth/signout/", { method: "POST" });
-  if (!response.ok) throw new Error("Couldn't sign out");
+async function signOutServer() {
+  try {
+    await fetch("/api/auth/signout/", { method: "POST" });
+  } catch {
+    // Best-effort server revoke and cookie clear.
+  }
   notifyWallSignOut();
 }
 
@@ -19,35 +22,46 @@ export function SignOut() {
 }
 
 function TestSignOut() {
-  const router = useRouter();
+  const [busy, setBusy] = useState(false);
   return (
     <button
+      type="button"
       className="btn-ghost"
+      disabled={busy}
       onClick={() => {
+        setBusy(true);
         void signOutThisPhone()
-          .then(signOutAccount)
-          .then(() => router.replace("/signin/"));
+          .then(signOutServer)
+          .finally(() => window.location.replace("/signin/"));
       }}
     >
-      Sign Out
+      {busy ? "Signing Out…" : "Sign Out"}
     </button>
   );
 }
 
 function ClerkSignOut() {
-  const router = useRouter();
   const { signOut } = useClerk();
+  const [busy, setBusy] = useState(false);
+
+  async function handleSignOut() {
+    if (busy) return;
+    setBusy(true);
+    await signOutThisPhone();
+    // End the Clerk client session FIRST so Clerk clears __client on clerk.everydaypane.com
+    // and __session / __client_uat on www.everydaypane.com before server-side revocation.
+    try {
+      await signOut();
+    } catch {
+      // Fall through to server-side cookie clear + full reload.
+    }
+    await signOutServer();
+    window.location.replace(signInHref());
+  }
+
   return (
-    <button
-      className="btn-ghost"
-      onClick={() => {
-        void signOutThisPhone()
-          .then(signOutAccount)
-          .then(() => signOut({ redirectUrl: signInHref() }))
-          .catch(() => router.replace(signInHref()));
-      }}
-    >
-      Sign Out
+    <button type="button" className="btn-ghost" disabled={busy} onClick={() => void handleSignOut()}>
+      {busy ? "Signing Out…" : "Sign Out"}
     </button>
   );
 }
