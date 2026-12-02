@@ -205,7 +205,7 @@ npm test               # Vitest unit and integration tests
 npm run test:coverage
 npm run lint && npm run typecheck && npm run format:check
 npm run build          # production build (what Vercel runs)
-npm run build:icons    # favicon.ico, Apple touch icons and PWA PNGs from public/brand/
+npm run build:icons    # favicon.ico, Apple touch / PWA icons, and Capacitor iOS/Android icons + splashes from public/brand/
 node scripts/e2e.mjs   # Playwright browser tests against the build (CHROMIUM_PATH=… to use a local Chromium)
 npm run templates:previews  # regenerate public/templates/*.png from real widgets + sample feeds
 ```
@@ -315,8 +315,10 @@ npm run templates:previews  # regenerate public/templates/*.png from real widget
   blue. Sources are SVGs in `public/brand/` (mark, favicon with clock hands, full-bleed apple, maskable, Safari pinned
   silhouette, light and dark wordmarks). `npm run build:icons` (`scripts/build-icons.mjs`) rasterises them into
   `public/icons/` (16–512 PNG, Apple 120/152/167/180, maskable 192/512), `favicon.ico`, `icon.svg`,
-  `apple-touch-icon.png` and the Next `src/app/` copies; the root layout, display shell and web app manifest
-  (`src/app/manifest.ts`) all point at that set (Melvin, 2026-11-23: favicon and high-res icons for phones and tablets).
+  `apple-touch-icon.png` and the Next `src/app/` copies, plus the Capacitor native set: iOS `AppIcon` 1024 and splash
+  imageset, Android adaptive/legacy launchers, portrait and landscape splashes, and a white `ic_stat_everydaypane`
+  notification glyph (Melvin, 2026-11-23: favicon and high-res icons for phones and tablets; native store icons
+  2026-12-02). The root layout, display shell and web app manifest (`src/app/manifest.ts`) all point at the web set.
 - **Today's weather leads** (Melvin, 2026-11-26: "the current weather today is supposed to be bigger … and more
   prominent than the other ones"): the current temperature, icon and condition fill the height the forecast rows leave
   and scale with it (`.wx-now` is its own size container); the hourly and day rows are a smaller, quieter strip. A
