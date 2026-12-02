@@ -234,7 +234,7 @@ export function applyFlags(config: DashboardConfig, off: FlagsOff): DashboardCon
     })),
     // Before regional packs every household read the Lower Mainland's sources, so that is what "off" goes back to.
     region: regionsOff ? "lowerMainland" : config.region,
-    messagePopups: popupsOff ? { enabled: false } : config.messagePopups,
+    messagePopups: popupsOff ? { enabled: false, readAloud: false, cacheAmy: false } : config.messagePopups,
     alerts: rulesOff
       ? {
           ...config.alerts,

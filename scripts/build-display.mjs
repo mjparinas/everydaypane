@@ -63,6 +63,17 @@ const sharedApi = {
   },
 };
 
+const emptyNodeBuiltins = {
+  name: "empty-node-builtins",
+  setup(build) {
+    build.onResolve({ filter: /^(fs|path|crypto|module|perf_hooks)$/ }, (args) => ({
+      path: args.path,
+      namespace: "empty-node",
+    }));
+    build.onLoad({ filter: /.*/, namespace: "empty-node" }, () => ({ contents: "export default {};" }));
+  },
+};
+
 const builds = [
   { ...common, entryPoints: ["src/display/main.ts"], outfile: "public/display/display.js", format: "esm" },
   // Widgets that load only on a screen that shows them (src/display/widgets/lazy.ts).
@@ -73,6 +84,14 @@ const builds = [
     format: "esm",
     plugins: [sharedApi],
   })),
+  // Optional Rhasspy Piper Amy TTS module: loaded only on displays with "Cache Rhasspy Amy Voice on Display" enabled.
+  {
+    ...common,
+    entryPoints: ["src/display/ttsPiper.ts"],
+    outfile: "public/display/ttsPiper.js",
+    format: "esm",
+    plugins: [emptyNodeBuiltins],
+  },
   { ...common, entryPoints: ["src/display/sw.ts"], outfile: "public/display/sw.js", format: "iife" },
   {
     ...common,

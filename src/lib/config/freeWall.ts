@@ -55,7 +55,7 @@ function lockedNote(w: Widget): Widget {
 function limitSwitches(c: DashboardConfig): void {
   c.schedule = { ...c.schedule, enabled: false };
   c.screenSaver = { ...c.screenSaver, idle: false, night: false };
-  c.messagePopups = { ...c.messagePopups, enabled: false };
+  c.messagePopups = { ...c.messagePopups, enabled: false, readAloud: false, cacheAmy: false };
   c.alerts = { ...c.alerts, notifyEmail: false };
   c.integrations.icals = c.integrations.icals.map((i) => ({ ...i, enabled: false }));
   let calendars = 0;

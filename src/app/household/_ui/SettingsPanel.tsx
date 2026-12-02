@@ -422,6 +422,20 @@ export function SettingsPanel() {
                   hint="A note posted to the message board shows in the bottom-right corner of every display, in the colour its sender picked, until someone taps Dismiss. Each screen keeps its own. The note stays on the board."
                   onChange={(v) => edit((c) => void (c.messagePopups.enabled = v))}
                 />
+                <Toggle
+                  label="Read New Notes Aloud"
+                  checked={config.messagePopups.readAloud}
+                  hint="Reads each new note aloud on the display as it arrives using the browser's built-in speech (system TTS)."
+                  onChange={(v) => edit((c) => void (c.messagePopups.readAloud = v))}
+                />
+                {config.messagePopups.readAloud && (
+                  <Toggle
+                    label="Cache Rhasspy Amy Voice on Display"
+                    checked={config.messagePopups.cacheAmy}
+                    hint="Optional. Downloads and caches the Rhasspy Piper Amy voice (~63 MB) on each display for natural offline speech instead of system TTS. Falls back to system TTS while downloading or if unavailable."
+                    onChange={(v) => edit((c) => void (c.messagePopups.cacheAmy = v))}
+                  />
+                )}
               </Section>
             </HouseholdSoftLock>
           </FlaggedSettings>
