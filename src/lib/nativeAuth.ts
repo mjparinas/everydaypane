@@ -38,6 +38,11 @@ export function androidIntentCallbackUrl(query: string): string {
   return `intent://sso-callback${suffix}#Intent;scheme=${NATIVE_AUTH_SCHEME};package=com.everydaypane.app;end`;
 }
 
+export function nativeHandoffCallbackUrl(platform: "ios" | "android" | undefined, intentUrl: string, schemeUrl: string): string | null {
+  if (platform === "ios" || platform === "android") return platform === "ios" ? schemeUrl : intentUrl;
+  return null;
+}
+
 /**
  * Opens the OAuth provider in the system browser. On Android the call resolves once Chrome opens; the
  * deep-link return loads {@link NATIVE_SSO_FINISH} in the WebView (so a lost JS promise cannot break

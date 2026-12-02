@@ -154,8 +154,9 @@ Changing the site address (`NEXT_PUBLIC_SITE_URL`) means changing `server.url` a
 
 Google OAuth cannot run in the WebView. The shell opens `/signin/native-handoff/` in **Chrome Custom Tabs / Safari**
 (`openAuthSession`), signs in through Clerk's normal web Account Portal, mints a short-lived single-use Clerk sign-in
-ticket on the server, and returns via `everydaypane://sso-callback?ticket=…` (with a tappable **Continue to
-Everydaypane** button on Android so Chrome can never get stuck). The WebView loads `/signin/sso-callback/?ticket=…` and
+ticket on the server, and returns via `everydaypane://sso-callback?ticket=…` (Android uses an HTTP `intent://` redirect
+so Chrome returns to the app automatically; the tappable **Continue to Everydaypane** button remains as a fallback).
+The WebView loads `/signin/sso-callback/?ticket=…` and
 finishes the session with `signIn.ticket({ ticket })` (see `docs/clerk.md`).
 
 ## Phone remote extras (timers and GPS presence)

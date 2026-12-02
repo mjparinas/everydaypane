@@ -65,7 +65,7 @@ If the browser isn't signed in yet, that page redirects to Clerk's Account Porta
 standard web Google/email/passkey OAuth — no Clerk Native SSO allowlist needed). Once signed in,
 `/signin/native-handoff/` mints a 120-second single-use Clerk sign-in token via `clerkClient.signInTokens.createSignInToken`
 and returns to the app via `everydaypane://sso-callback?ticket=…` (with an Android `intent://` **Continue to Everydaypane**
-button so Chrome can never get stuck). The native shell loads `/signin/sso-callback/?ticket=…` in the WebView, which
+HTTP redirect so Chrome returns to the app automatically; the rendered button remains a fallback for other clients). The native shell loads `/signin/sso-callback/?ticket=…` in the WebView, which
 calls `signIn.ticket({ ticket })` + `signIn.finalize()` to establish a first-party Clerk session cookie in the WebView.
 
 Native phones always land on `/signin/` (not the Account Portal) so **Continue with Google** can launch that flow;

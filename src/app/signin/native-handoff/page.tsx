@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { clerkConfigured } from "@/lib/authFlags";
-import { androidIntentCallbackUrl, NATIVE_APP_CALLBACK, NATIVE_SSO_HANDOFF } from "@/lib/nativeAuth";
+import { androidIntentCallbackUrl, NATIVE_APP_CALLBACK, NATIVE_SSO_HANDOFF, nativeHandoffCallbackUrl } from "@/lib/nativeAuth";
 import { authHref } from "@/lib/site";
 
 import { NativeHandoffClient } from "./NativeHandoffClient";
@@ -54,6 +54,16 @@ export default async function NativeHandoffPage({ searchParams }: { searchParams
   const user = await currentUser().catch(() => null);
   const accountLabel = user?.primaryEmailAddress?.emailAddress ?? user?.emailAddresses[0]?.emailAddress ?? null;
   const intentUrl = androidIntentCallbackUrl(query);
+
+  // Use a server redirect for Android rather than a script-initiated intent:// navigation.
+  // Chrome Custom Tabs can leave the authenticated user in the browser when JavaScript
+  // tries to launch the app without a gesture.
+  const callbackUrl = nativeHandoffCallbackUrl(
+    sp.platform === "ios" || sp.platform === "android" ? sp.platform : undefined,
+    intentUrl,
+    schemeUrl,
+  );
+  if (callbackUrl) redirect(callbackUrl);
 
   return <NativeHandoffClient intentUrl={intentUrl} schemeUrl={schemeUrl} accountLabel={accountLabel} />;
 }
