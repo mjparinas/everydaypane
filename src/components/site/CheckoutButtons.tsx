@@ -13,12 +13,12 @@ import { APP_PATH, SIGNUP_PATH, signUpHref } from "@/lib/site";
  */
 export function TrialCta({ plan }: { plan: MarketingPlan }) {
   return (
-    <div className="mt-6 grid gap-2">
+    <div className="mt-6 grid content-start gap-2">
       <Link
         href={SIGNUP_PATH}
         data-cta="pricing-trial"
         data-track="start_trial"
-        className="inline-flex min-h-12 items-center justify-center rounded-2xl bg-brand px-5 font-semibold text-brand-ink"
+        className="btn-primary min-h-12 text-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
       >
         {plan.cta}
       </Link>
@@ -81,8 +81,8 @@ export function HouseholdCheckoutButton({
         onClick={() => void go()}
         className={
           variant === "link"
-            ? "min-h-11 text-sm font-semibold text-brand underline-offset-4 hover:underline"
-            : "inline-flex min-h-12 items-center justify-center rounded-2xl bg-brand px-5 font-semibold text-brand-ink"
+            ? "min-h-11 rounded-sm text-sm font-semibold text-brand underline-offset-4 hover:enabled:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-60"
+            : "btn-primary min-h-12 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
         }
       >
         {busy ? "Opening…" : label}
