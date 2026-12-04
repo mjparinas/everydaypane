@@ -17,12 +17,12 @@ Living go-to-market checklist for Melvin and agents. Update this file when a lau
 | RSS alternate + Privacy chrome | Done in product | Blog metadata; Privacy uses `SiteChrome` + `pageMeta` |
 | Stripe account, prices, webhook and keys in Vercel | Done | Live keys in Vercel; steps in [`docs/stripe.md`](stripe.md) (Melvin, 2026-11-29) |
 | Yearly Stripe price | Done in product | `STRIPE_PRICE_ID_YEARLY`; the upgrade dialog offers Yearly/Monthly once it's set |
-| Sales tax | Optional | `STRIPE_AUTOMATIC_TAX=1` after adding registrations in Stripe Tax |
+| Sales tax | Decided | Collect GST/HST through Stripe Tax (Melvin, 2026-12-03): add registrations in Stripe Tax, then set `STRIPE_AUTOMATIC_TAX=1` in Vercel |
 | Domain `everydaypane.com` + `NEXT_PUBLIC_SITE_URL` | Done | On Vercel; see [Domain & email cutover](#domain--email-cutover) (Melvin, 2026-11-29) |
 | Resend `MAIL_FROM` / contact on everydaypane.com | Done | Domain verified; OAuth redirects updated for connected providers (Melvin, 2026-11-29) |
 | Production funnel smoke (signup → wall → checkout) | Done | Free signup, display unlock and Household checkout checked on production (Melvin, 2026-11-29) |
-| Google Search Console + sitemap | Ops | Canonical domain is live; submit sitemap |
-| Soft launch (invite Free users) | Cadence | Funnel works on production; invite friends/family + a few HA users |
+| Google Search Console + sitemap | Done | Property added and sitemap submitted (Melvin, 2026-12-03) |
+| Soft launch (invite Free users) | Ongoing | Under way since 2026-12-03 (Melvin); friends/family + a few HA users |
 | Public launch day | Cadence | After soft launch + 2–4 weeks content |
 
 ---
@@ -61,7 +61,7 @@ Execute manually; no spam. Lead with Free tier and BC / Home Assistant strengths
 
 | Channel | When | Notes |
 | --- | --- | --- |
-| Soft launch | Ready | Friends/family + a few HA users; fix friction |
+| Soft launch | Ongoing | Friends/family + a few HA users; fix friction |
 | Reddit | Soft → public | r/homeassistant, r/selfhosted, r/homelab, r/MagicMirror, regional BC — value posts, not ads |
 | HA / MagicMirror forums | Soft → public | “Alongside HA”, not a replacement |
 | Indie Hackers / HN Show HN | Public launch day | After domain + signup polished |
@@ -81,10 +81,10 @@ Melvin-owned ops (code defaults already favour everydaypane.com where set).
 1. ~~Point **everydaypane.com** (and www) at the Vercel project; set `NEXT_PUBLIC_SITE_URL`.~~ Done (Melvin, 2026-11-29).
 2. ~~Verify Resend for `hello@everydaypane.com`; set `MAIL_FROM`. Keep `CONTACT_EMAIL` in `src/lib/site.ts` aligned.~~ Done (Melvin, 2026-11-29).
 3. ~~Update OAuth redirect URIs for connected providers.~~ Done (Melvin, 2026-11-29).
-4. Add the property in Google Search Console; submit `https://www.everydaypane.com/sitemap.xml`.
-5. Keep `pane.getliftsmith.com` as a permanent redirect to everydaypane.com so old links and OAuth leftovers heal.
+4. ~~Add the property in Google Search Console; submit `https://www.everydaypane.com/sitemap.xml`.~~ Done (Melvin, 2026-12-03).
+5. ~~Keep `pane.getliftsmith.com` as a permanent redirect to everydaypane.com.~~ Won't be done (Melvin, 2026-12-03): no redirect from the old address.
 
-Open decisions: exact public launch date; whether to collect GST/HST through Stripe Tax.
+Open decisions: exact public launch date. Decided: GST/HST is collected through Stripe Tax (Melvin, 2026-12-03).
 
 ---
 
