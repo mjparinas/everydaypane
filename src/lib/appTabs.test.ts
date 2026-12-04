@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { appPathForTab, APP_TABS, tabFromHash } from "./appTabs";
+import { APP_TABS, appPathForTab, tabFromHash } from "./appTabs";
 import { appSignInHref, authHref } from "./site";
 
 describe("appTabs", () => {

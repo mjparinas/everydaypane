@@ -108,7 +108,11 @@ export function KitchenTimers() {
         ))}
       </div>
       {full && <p className="text-sm text-soft">Clear one of the six timers to start another.</p>}
-      {loadError && <p className="text-sm text-bad" role="status">Couldn’t load the timers. Check your connection.</p>}
+      {loadError && (
+        <p className="text-sm text-bad" role="status">
+          Couldn’t load the timers. Check your connection.
+        </p>
+      )}
       {error && (
         <p className="text-sm text-bad" role="alert">
           {error}
@@ -120,7 +124,10 @@ export function KitchenTimers() {
             const done = isDone(t, now);
             const paused = t.endsAt === null;
             return (
-              <li key={t.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl border border-line bg-panel p-3">
+              <li
+                key={t.id}
+                className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl border border-line bg-panel p-3"
+              >
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-soft">{t.label || "Timer"}</p>
                   <p className={`text-3xl font-bold tabular-nums ${done ? "text-bad" : ""}`}>
@@ -130,15 +137,30 @@ export function KitchenTimers() {
                 <div className="flex flex-wrap gap-2">
                   {!done && (
                     <>
-                      <button type="button" className="btn-ghost min-h-11 px-3 text-sm" disabled={pending} onClick={() => void op(t.id, paused ? "resume" : "pause")}>
+                      <button
+                        type="button"
+                        className="btn-ghost min-h-11 px-3 text-sm"
+                        disabled={pending}
+                        onClick={() => void op(t.id, paused ? "resume" : "pause")}
+                      >
                         {paused ? "Resume" : "Pause"}
                       </button>
-                      <button type="button" className="btn-ghost min-h-11 px-3 text-sm" disabled={pending} onClick={() => void op(t.id, "add")}>
+                      <button
+                        type="button"
+                        className="btn-ghost min-h-11 px-3 text-sm"
+                        disabled={pending}
+                        onClick={() => void op(t.id, "add")}
+                      >
                         +1 Min
                       </button>
                     </>
                   )}
-                  <button type="button" className="btn-ghost min-h-11 px-3 text-sm" disabled={pending} onClick={() => void op(t.id, "dismiss")}>
+                  <button
+                    type="button"
+                    className="btn-ghost min-h-11 px-3 text-sm"
+                    disabled={pending}
+                    onClick={() => void op(t.id, "dismiss")}
+                  >
                     {done ? "Stop" : "Clear"}
                   </button>
                 </div>
@@ -147,7 +169,11 @@ export function KitchenTimers() {
           })}
         </ul>
       ) : (
-        !loadError && <p className="text-sm text-soft" role="status">{timers ? "Start one here to set a timer on the wall." : "Loading timers…"}</p>
+        !loadError && (
+          <p className="text-sm text-soft" role="status">
+            {timers ? "Start one here to set a timer on the wall." : "Loading timers…"}
+          </p>
+        )
       )}
     </div>
   );
