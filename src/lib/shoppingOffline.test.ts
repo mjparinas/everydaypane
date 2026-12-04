@@ -124,10 +124,11 @@ describe("shoppingOffline", () => {
   });
 
   it("formats savedAt as time only today and month/day/time on earlier days", () => {
-    const today = Date.UTC(2026, 11, 3, 22, 10); // 2:10 PM PST
-    const sameDay = Date.UTC(2026, 11, 3, 23, 0);
-    const nextDay = Date.UTC(2026, 11, 4, 22, 10);
-    expect(savedAtLabel(today, sameDay, "America/Vancouver")).toBe("2:10 PM");
-    expect(savedAtLabel(today, nextDay, "America/Vancouver")).toBe("Dec 3, 2:10 PM");
+    const timeZone = "America/Phoenix"; // UTC−7 year-round
+    const savedAt = Date.UTC(2026, 11, 3, 21, 10); // 2:10 PM local time
+    const sameDay = Date.UTC(2026, 11, 4, 6, 59); // 11:59 PM local time
+    const nextDay = Date.UTC(2026, 11, 4, 7, 0); // Midnight local time
+    expect(savedAtLabel(savedAt, sameDay, timeZone)).toBe("2:10 PM");
+    expect(savedAtLabel(savedAt, nextDay, timeZone)).toBe("Dec 3, 2:10 PM");
   });
 });
