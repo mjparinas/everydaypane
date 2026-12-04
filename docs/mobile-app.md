@@ -166,6 +166,11 @@ unlock it with the phone QR as usual. The app keeps it awake and full screen. Fo
     - `ANDROID_KEY_PASSWORD`
   - Without those secrets configured, the workflow falls back to a debug-signed APK (`*-debug.apk`) so sideloading still works immediately, though upgrading between CI debug builds requires uninstalling the previous build first.
 
+No biometric lock: the app has no Face ID or fingerprint gate, because no biometric plugin is installed in
+`mobile/` (a switch for one under `/m/` saved a setting and locked nothing, so it was removed on 2026-12-03). Adding
+one means a maintained Capacitor 8 biometric plugin in `mobile/`, a gate reached through `src/lib/nativeApp.ts`, the
+switch in This Phone, and a store release.
+
 Changing the site address (`NEXT_PUBLIC_SITE_URL`) means changing `server.url` and `allowNavigation` in
 `capacitor.config.json` and shipping a new app version.
 

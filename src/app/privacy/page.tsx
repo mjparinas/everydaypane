@@ -81,7 +81,7 @@ export default function PrivacyPage() {
         trail for others. &ldquo;Share When I&rsquo;m Home&rdquo; sends only whether your phone is home or away and when that changed, never
         coordinates; you choose the name the wall shows and can hide the times. You can stop sharing anytime; we drop your presence row.
         Push notification tokens are stored so we can alert you when a kitchen timer finishes or (if you leave the categories on) when
-        family lists update. Camera access is only for scanning a wall unlock QR. Biometric unlock, when you enable it, stays on the device.
+        family lists update. Camera access is only for scanning a wall unlock QR.
       </p>
 
       <h2 className="mt-10 text-xl font-bold">Everything else</h2>
