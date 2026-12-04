@@ -7,7 +7,7 @@ import { query, run } from "./db";
  * counter moves (Melvin, 2026-11-26: "why do messages or other updates take 30 seconds to load"). The settings
  * document keeps its own version in `account_config`.
  */
-export const LIVE_FEEDS = ["messages", "shopping", "meals", "chores", "whiteboard", "calendar", "photos"] as const;
+export const LIVE_FEEDS = ["messages", "shopping", "meals", "chores", "whiteboard", "calendar", "photos", "presence"] as const;
 export type LiveFeed = (typeof LIVE_FEEDS)[number];
 
 /** Marks a family list as changed. Never throws: a missed bump only means the wall's own timer picks it up. */

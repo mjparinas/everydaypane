@@ -537,6 +537,19 @@ export interface SchoolDaysData {
   error?: string;
 }
 
+/** People sharing from the Everydaypane app, for Who's Home (`/api/display/presence/`). */
+export interface PresenceFeed {
+  updatedAt: number;
+  members: {
+    name: string;
+    home: boolean;
+    /** "Home", "Away", or a named place from the GPS remote. */
+    where: string;
+    /** Epoch ms they arrived or left, when known and not hidden. */
+    since: number | null;
+  }[];
+}
+
 /** One person on the who's-home strip (drawn from the shared HA feed). */
 export interface PresencePerson {
   entityId: string;

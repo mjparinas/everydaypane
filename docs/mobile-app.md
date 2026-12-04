@@ -13,7 +13,7 @@ What the app adds on top of the website:
 | Share › Everydaypane: photos to the photo frame, text and links to shopping or dinner | Share extension | Share intent |
 | Home-screen widget: dinner tonight, shopping list, chores left | WidgetKit (small, medium, large) | App widget (resizable) |
 | Wall mode on `/display/`: screen stays on, status bar hidden (Android: navigation bar too) | Yes | Yes |
-| Share When I'm Home (opt-in home geofence, for a future phone-based "who's home") | Region monitoring | Play services geofence |
+| Share When I'm Home (opt-in home geofence that feeds the wall's Who's Home) | Region monitoring | Play services geofence |
 
 The phone's settings are the **This Phone** card on the Family page (only shown in the app). Plans are not sold in the
 app: inside it the upgrade dialog shows no price or checkout, and the marketing and pricing pages open `/app/`.
@@ -177,6 +177,17 @@ ticket on the server, and returns via `everydaypane://sso-callback?ticket=…` (
 so Chrome returns to the app automatically; the tappable **Continue to Everydaypane** button remains as a fallback).
 The WebView loads `/signin/sso-callback/?ticket=…` and
 finishes the session with `signIn.ticket({ ticket })` (see `docs/clerk.md`).
+
+## Who's Home from the geofence
+
+With **Share When I'm Home** on (This Phone, in the app), the phone's home geofence posts `home` or `away` to
+`/api/mobile/presence/` with its app token. The server keeps only the state and when it last changed
+(`mobile_devices.presence`, `presence_at`; a repeat of the same state, such as the geofence restarting, keeps the old
+time, and the first report after switching on has no time). The same card sets **Name on the Wall** (defaults to the
+person's first name) and **Show My Times on the Wall**. Each change bumps the `presence` live feed, so Household walls
+redraw within a second or two. `/api/display/presence/` shows one row per person (their phone and tablet merged, the
+one that changed last wins) and never sends emails or coordinates. A Who's Home widget shows these people when **People
+Sharing From the App** is on (default), next to any Home Assistant people.
 
 ## Phone remote extras (timers and GPS presence)
 

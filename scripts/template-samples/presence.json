@@ -1,0 +1,9 @@
+{
+  "updatedAt": 1795473720000,
+  "members": [
+    { "name": "Alex", "home": true, "where": "Home", "since": 1795446300000 },
+    { "name": "Maya", "home": true, "where": "Home", "since": 1795472400000 },
+    { "name": "Melvin", "home": false, "where": "Away", "since": 1795468200000 },
+    { "name": "Sam", "home": false, "where": "Away", "since": 1795445700000 }
+  ]
+}

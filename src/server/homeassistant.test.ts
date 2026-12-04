@@ -30,6 +30,8 @@ describe("Home Assistant actions", () => {
       w: 3,
       h: 2,
       showBackground: true,
+      showApp: true,
+      showTimes: true,
       entities: [
         { entityId: "person.melvin", label: "Melvin" },
         { entityId: "device_tracker.phone", label: "" },

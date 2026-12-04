@@ -1,6 +1,7 @@
 import { generateKeyPairSync } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 
+import { GET as wallPresenceGET } from "@/app/api/display/presence/route";
 import { DELETE as deviceDELETE, PATCH as devicePATCH } from "@/app/api/mobile/devices/[id]/route";
 import { POST as registerPOST } from "@/app/api/mobile/devices/route";
 import { POST as presencePOST } from "@/app/api/mobile/presence/route";
@@ -10,7 +11,8 @@ import type { EmergencyAlert } from "@/lib/display/types";
 import { LEGACY_ACCOUNT_ID } from "@/server/accounts";
 import { cookieFor, req, useTestServer } from "@/test/server";
 
-import { listMobileDevices, registerMobileDevice } from "./mobile";
+import { versions } from "./changes";
+import { defaultPresenceName, listMobileDevices, registerMobileDevice } from "./mobile";
 import { apnsDead, apnsPayload, fcmBody, parseServiceAccount, pushClaims, pushNewAlerts, pushNewMessage, pushWorthy } from "./push";
 import { addShoppingItem } from "./shopping";
 
@@ -105,6 +107,53 @@ describe("phones running the app", () => {
     );
     expect((await listMobileDevices(LEGACY_ACCOUNT_ID))[0]?.presence).toBeNull();
     expect((await say("sideways")).status).toBe(400);
+  });
+
+  it("puts the geofence on the wall's Who's Home with when they arrived or left, and can hide the time", async () => {
+    const cookie = await cookieFor("admin@example.com");
+    const { body } = await register(cookie);
+    const auth = { authorization: `Bearer ${body.appToken}` };
+    const say = (state: string) =>
+      presencePOST(req("/api/mobile/presence/", { method: "POST", headers: auth, body: JSON.stringify({ state }) }));
+    const patch = (prefs: Record<string, unknown>) =>
+      devicePATCH(
+        req(`/api/mobile/devices/${body.device.id}/`, { method: "PATCH", headers: { cookie }, body: JSON.stringify(prefs) }),
+        ctx(body.device.id),
+      );
+    const wall = async () =>
+      (
+        (await (await wallPresenceGET(req("/api/display/presence/", { headers: { cookie } }))).json()) as {
+          members: { name: string; home: boolean; where: string; since: number | null }[];
+        }
+      ).members;
+
+    await patch({ sharePresence: true });
+    const before = (await versions(LEGACY_ACCOUNT_ID)).feeds.presence ?? 0;
+    // The first report is where the phone already was: no time to show yet.
+    await say("home");
+    expect(await wall()).toEqual([{ name: "Admin", home: true, where: "Home", since: null }]);
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-04T22:10:00Z") });
+    try {
+      await say("away");
+      // The same state again (the geofence restarting) keeps the time it changed.
+      vi.setSystemTime(new Date("2026-12-04T22:40:00Z"));
+      await say("away");
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(await wall()).toEqual([{ name: "Admin", home: false, where: "Away", since: Date.parse("2026-12-04T22:10:00Z") }]);
+    expect((await versions(LEGACY_ACCOUNT_ID)).feeds.presence ?? 0).toBeGreaterThan(before);
+
+    await patch({ presenceName: "Dad", presenceShowTime: false });
+    expect(await wall()).toEqual([{ name: "Dad", home: false, where: "Away", since: null }]);
+    await patch({ sharePresence: false });
+    expect(await wall()).toEqual([]);
+  });
+
+  it("names someone on the wall from their own name, else their email", () => {
+    expect(defaultPresenceName("melvin.p@example.com", "Melvin Parinas")).toBe("Melvin");
+    expect(defaultPresenceName("sam_k@example.com")).toBe("Sam");
+    expect(defaultPresenceName("@example.com")).toBe("Someone");
   });
 
   it("lets only its own person (or an admin) change or remove a phone", async () => {

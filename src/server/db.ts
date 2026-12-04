@@ -212,6 +212,9 @@ const COLUMNS = [
   `ALTER TABLE shopping ADD COLUMN low INTEGER NOT NULL DEFAULT 0`,
   // Household trial (Melvin, 2026-11-28): when it ends; null means the household never had one.
   `ALTER TABLE accounts ADD COLUMN trial_ends_at INTEGER`,
+  // Who's home from the app's geofence (Melvin, 2026-12-04): the name on the wall and whether it shows times.
+  `ALTER TABLE mobile_devices ADD COLUMN presence_name TEXT`,
+  `ALTER TABLE mobile_devices ADD COLUMN presence_show_time INTEGER NOT NULL DEFAULT 1`,
 ];
 
 async function migrate(c: Client): Promise<void> {
