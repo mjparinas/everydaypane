@@ -13,7 +13,17 @@ import { cookieFor, req, useTestServer } from "@/test/server";
 
 import { versions } from "./changes";
 import { defaultPresenceName, listMobileDevices, registerMobileDevice } from "./mobile";
-import { apnsDead, apnsPayload, fcmBody, parseServiceAccount, pushClaims, pushNewAlerts, pushNewMessage, pushWorthy } from "./push";
+import {
+  apnsDead,
+  apnsPayload,
+  fcmBody,
+  parseServiceAccount,
+  pushClaims,
+  pushNewAlerts,
+  pushNewMessage,
+  pushTimerDone,
+  pushWorthy,
+} from "./push";
 import { addShoppingItem } from "./shopping";
 
 const APNS = "a".repeat(64);
@@ -216,6 +226,7 @@ describe("push notifications", () => {
     );
     expect(await pushNewMessage(LEGACY_ACCOUNT_ID, { author: "Mom", text: "Dinner at 6", postedBy: "admin@example.com" })).toBe(0);
     expect(await pushNewAlerts(LEGACY_ACCOUNT_ID, config, [alert({})])).toBe(0);
+    expect(await pushTimerDone(LEGACY_ACCOUNT_ID, { id: "t1", label: "Pasta" })).toBe(0);
     expect(await pushClaims(LEGACY_ACCOUNT_ID)).toEqual([]);
   });
 
@@ -231,6 +242,41 @@ describe("push notifications", () => {
     await pushNewAlerts(LEGACY_ACCOUNT_ID, config, [alert({ id: "rain", sent: 5 })], 7);
     errors.mockRestore();
     expect(await pushClaims(LEGACY_ACCOUNT_ID)).toEqual(["alert:rain:5"]);
+  });
+
+  it("pushes a finished kitchen timer once and respects the per-phone toggle", async () => {
+    vi.stubEnv("FCM_SERVICE_ACCOUNT", JSON.stringify({ project_id: "p", client_email: "x@p.iam.gserviceaccount.com", private_key: "bad" }));
+    const cookie = await cookieFor("admin@example.com");
+    const { body } = await register(cookie, { platform: "android", name: "Pixel", pushToken: "f".repeat(140), pushEnv: "production" });
+
+    // Turning timer pushes off on this phone skips it without claiming the timer.
+    const off = await devicePATCH(
+      req(`/api/mobile/devices/${body.device.id}/`, {
+        method: "PATCH",
+        headers: { cookie },
+        body: JSON.stringify({ notifyTimers: false }),
+      }),
+      ctx(body.device.id),
+    );
+    expect(off.status).toBe(200);
+    expect(((await off.json()) as { device: { notifyTimers: boolean } }).device.notifyTimers).toBe(false);
+    expect(await pushTimerDone(LEGACY_ACCOUNT_ID, { id: "t1", label: "Pasta" }, 10)).toBe(0);
+    expect(await pushClaims(LEGACY_ACCOUNT_ID)).toEqual([]);
+
+    // Switching it back on claims the timer once even if two walls sweep it together.
+    await devicePATCH(
+      req(`/api/mobile/devices/${body.device.id}/`, {
+        method: "PATCH",
+        headers: { cookie },
+        body: JSON.stringify({ notifyTimers: true }),
+      }),
+      ctx(body.device.id),
+    );
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await pushTimerDone(LEGACY_ACCOUNT_ID, { id: "t1", label: "Pasta" }, 11);
+    await pushTimerDone(LEGACY_ACCOUNT_ID, { id: "t1", label: "Pasta" }, 12);
+    errors.mockRestore();
+    expect(await pushClaims(LEGACY_ACCOUNT_ID)).toEqual(["timer:t1"]);
   });
 
   it("skips alerts older than six hours", async () => {

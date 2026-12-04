@@ -29,6 +29,8 @@ export interface MobileDevice {
   pushEnv: PushEnv;
   notifyMessages: boolean;
   notifyAlerts: boolean;
+  /** A shared kitchen timer finishing (2026-12-03, from the retired `/api/family/push/` "timers" category). */
+  notifyTimers: boolean;
   sharePresence: boolean;
   presence: "home" | "away" | null;
   /** When home or away last changed (not the last report), so the wall can say "left 2:10 PM". */
@@ -51,6 +53,7 @@ type Row = {
   push_env: string | null;
   notify_messages: number;
   notify_alerts: number;
+  notify_timers: number | null;
   share_presence: number;
   presence: string | null;
   presence_at: number | null;
@@ -61,7 +64,7 @@ type Row = {
 };
 
 const COLUMNS =
-  "id, account_id, email, platform, name, push_token, push_env, notify_messages, notify_alerts, share_presence, presence, presence_at, presence_name, presence_show_time, created_at, last_seen_at";
+  "id, account_id, email, platform, name, push_token, push_env, notify_messages, notify_alerts, notify_timers, share_presence, presence, presence_at, presence_name, presence_show_time, created_at, last_seen_at";
 
 function fromRow(r: Row): MobileDevice {
   return {
@@ -74,6 +77,7 @@ function fromRow(r: Row): MobileDevice {
     pushEnv: r.push_env === "sandbox" ? "sandbox" : "production",
     notifyMessages: Boolean(Number(r.notify_messages)),
     notifyAlerts: Boolean(Number(r.notify_alerts)),
+    notifyTimers: r.notify_timers === null ? true : Boolean(Number(r.notify_timers)),
     sharePresence: Boolean(Number(r.share_presence)),
     presence: r.presence === "home" || r.presence === "away" ? r.presence : null,
     presenceAt: r.presence_at === null ? null : Number(r.presence_at),
@@ -147,6 +151,7 @@ export async function registerMobileDevice(
       pushEnv: input.pushEnv,
       notifyMessages: true,
       notifyAlerts: true,
+      notifyTimers: true,
       sharePresence: false,
       presence: null,
       presenceAt: null,
@@ -196,6 +201,7 @@ export async function listMobileDevices(accountId: string): Promise<MobileDevice
 export interface MobilePrefs {
   notifyMessages?: boolean;
   notifyAlerts?: boolean;
+  notifyTimers?: boolean;
   sharePresence?: boolean;
   presenceName?: string;
   presenceShowTime?: boolean;
@@ -226,6 +232,7 @@ export async function updateMobilePrefs(
   const next = {
     notifyMessages: prefs.notifyMessages ?? device.notifyMessages,
     notifyAlerts: prefs.notifyAlerts ?? device.notifyAlerts,
+    notifyTimers: prefs.notifyTimers ?? device.notifyTimers,
     sharePresence,
     presenceName: typedName || device.presenceName || (sharePresence ? (fallbackName ?? defaultPresenceName(device.email)) : null),
     presenceShowTime: prefs.presenceShowTime ?? device.presenceShowTime,
@@ -233,10 +240,11 @@ export async function updateMobilePrefs(
   // Turning presence sharing off forgets where the phone last was.
   const clearPresence = !next.sharePresence;
   await run(
-    `UPDATE mobile_devices SET notify_messages = ?, notify_alerts = ?, share_presence = ?, presence_name = ?, presence_show_time = ?${clearPresence ? ", presence = NULL, presence_at = NULL" : ""} WHERE id = ?`,
+    `UPDATE mobile_devices SET notify_messages = ?, notify_alerts = ?, notify_timers = ?, share_presence = ?, presence_name = ?, presence_show_time = ?${clearPresence ? ", presence = NULL, presence_at = NULL" : ""} WHERE id = ?`,
     [
       Number(next.notifyMessages),
       Number(next.notifyAlerts),
+      Number(next.notifyTimers),
       Number(next.sharePresence),
       next.presenceName,
       Number(next.presenceShowTime),
@@ -319,6 +327,7 @@ export const publicDevice = (d: MobileDevice) => ({
   push: Boolean(d.pushToken),
   notifyMessages: d.notifyMessages,
   notifyAlerts: d.notifyAlerts,
+  notifyTimers: d.notifyTimers,
   sharePresence: d.sharePresence,
   presence: d.presence,
   presenceAt: d.presenceAt,

@@ -9,7 +9,7 @@ What the app adds on top of the website:
 
 | Feature | iPhone / iPad | Android |
 | --- | --- | --- |
-| Push notifications: new message board notes, new alerts, washer or dryer done | APNs (token key) | Firebase Cloud Messaging |
+| Push notifications: new message board notes, new alerts, washer or dryer done, kitchen timers done | APNs (token key) | Firebase Cloud Messaging |
 | Share › Everydaypane: photos to the photo frame, text and links to shopping or dinner | Share extension | Share intent |
 | Home-screen widget: dinner tonight, shopping list, chores left | WidgetKit (small, medium, large) | App widget (resizable) |
 | Wall mode on `/display/`: screen stays on, status bar hidden (Android: navigation bar too) | Yes | Yes |
@@ -193,6 +193,6 @@ Sharing From the App** is on (default), next to any Home Assistant people.
 
 On top of `/app/` and the native shell, the wall can sync **shared kitchen timers** (`/api/family/timers/`,
 `/api/display/timers/`) and **named-place GPS presence** for Who's home (`/api/family/presence/`,
-`/api/display/presence/`). Optional remote screens live under `/m/`. Category push tokens for timers use
-`src/server/familyPush.ts` (optional `PUSH_DISPATCH_URL`); message and alert pushes stay on `src/server/push.ts`
-(APNs / FCM via `mobile_devices`). Clerk Bearer auth is documented in `docs/clerk.md`.
+`/api/display/presence/`). Every push — message board notes, alerts and laundry done, and shared kitchen timers —
+uses the single registration path (`NativeAppBridge` → `mobile_devices`, asked only after a tap in **This Phone**)
+and sends through `src/server/push.ts` (APNs / FCM). Clerk Bearer auth is documented in `docs/clerk.md`.
