@@ -196,7 +196,7 @@ export default function SsoCallbackPage() {
               const next = dest();
               sessionStorage.removeItem(NEXT_KEY);
               const url = decorateUrl(next);
-              if (url.startsWith("http")) window.location.href = url;
+              if (url.startsWith("http") || url.includes("#")) window.location.replace(url);
               else router.replace(url);
             }}
             navigateToSignIn={() => router.replace("/signin/")}

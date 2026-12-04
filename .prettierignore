@@ -8,6 +8,8 @@ reports
 public/display
 public/fonts
 .claude
+.agents
+.codex
 mobile/ios
 mobile/android
 mobile/node_modules
