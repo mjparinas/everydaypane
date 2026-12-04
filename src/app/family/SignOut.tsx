@@ -5,9 +5,11 @@ import { useState } from "react";
 
 import { signOutThisPhone } from "@/components/NativeApp";
 import { notifyWallSignOut } from "@/lib/display/wallSignOut";
+import { forgetShoppingCaches } from "@/lib/shoppingOffline";
 import { signInHref } from "@/lib/site";
 
 async function signOutServer() {
+  forgetShoppingCaches(typeof localStorage !== "undefined" ? localStorage : null);
   try {
     await fetch("/api/auth/signout/", { method: "POST" });
   } catch {

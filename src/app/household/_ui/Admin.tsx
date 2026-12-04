@@ -11,6 +11,7 @@ import { Mark } from "@/components/Wordmark";
 import type { DashboardConfig } from "@/lib/config/schema";
 import { notifyWallSignOut } from "@/lib/display/wallSignOut";
 import type { PlanId } from "@/lib/plans";
+import { forgetShoppingCaches } from "@/lib/shoppingOffline";
 import { signInHref } from "@/lib/site";
 
 import { DisplaysPanel } from "./DisplaysPanel";
@@ -334,6 +335,7 @@ function AdminPanel({ email, personName, staff }: { email: string; personName?: 
     } catch {
       // Best-effort server revoke and cookie clear.
     }
+    forgetShoppingCaches(typeof localStorage !== "undefined" ? localStorage : null);
     notifyWallSignOut();
     window.location.replace(signInHref());
   }
