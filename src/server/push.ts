@@ -14,8 +14,10 @@ import { dropPushToken, listMobileDevices, type MobileDevice } from "./mobile";
 // Push notifications for the Everydaypane app (Melvin, 2026-11-27). iOS goes straight to Apple's APNs with a token
 // key (.p8), so the iPhone app needs no Firebase SDK; Android goes through Firebase Cloud Messaging's HTTP v1 API with
 // a service account. Both are Everydaypane's own keys in Vercel (PLATFORM_KEYS "apns" and "fcm"); without them
-// nothing is sent and nothing fails. Two things push today: a new message board note (to everyone else in the
-// household) and a new alert worth the strip, or a washer or dryer finishing.
+// nothing is sent and nothing fails. Three things push today: a new message board note (to everyone else in the
+// household), a new alert worth the strip or a washer or dryer finishing, and a shared kitchen timer going off.
+// This is the only sender, and `mobile_devices` (registered by NativeAppBridge after a tap) the only registry: the old
+// `/api/family/push/` token list and its PUSH_DISPATCH_URL gateway were retired on 2026-12-03.
 
 export interface PushMessage {
   title: string;
@@ -23,7 +25,7 @@ export interface PushMessage {
   /** A path on our own site the app opens when the notification is tapped. */
   url: string;
   /** Groups notifications on iOS and picks the Android channel. */
-  kind: "messages" | "alerts";
+  kind: "messages" | "alerts" | "timers";
 }
 
 const apnsConfig = () => {
@@ -274,6 +276,24 @@ export async function pushNewAlerts(
   }
   await run("DELETE FROM push_sent WHERE account_id = ? AND sent_at < ?", [accountId, now - 30 * 86_400_000]);
   return sent;
+}
+
+/**
+ * A shared kitchen timer going off, to every phone with timer pushes on. Claimed per timer, so walls and phones polling
+ * the timers at the same moment push it once.
+ */
+export async function pushTimerDone(accountId: string, timer: { id: string; label: string }, now = Date.now()): Promise<number> {
+  const { apns, fcm } = pushConfigured();
+  if (!apns && !fcm) return 0;
+  const devices = (await listMobileDevices(accountId)).filter((d) => d.notifyTimers && d.pushToken);
+  if (!devices.length) return 0;
+  if (!(await claim(accountId, `timer:${timer.id}`, now))) return 0;
+  return pushTo(devices, {
+    title: clip(timer.label || "Timer", 40),
+    body: "Time's up on the kitchen timer.",
+    url: "/app/",
+    kind: "timers",
+  });
 }
 
 /** Tests only. */

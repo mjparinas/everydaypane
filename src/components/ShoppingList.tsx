@@ -1,39 +1,83 @@
 "use client";
 
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 import { familyAuthError, useFamilyAuth, useFamilyFetch } from "@/components/FamilyAuth";
 import type { ShoppingData, ShoppingItem } from "@/lib/display/types";
 import { groupByCategory, SHOPPING_CATEGORIES, SHOPPING_CATEGORY_LABELS, type ShoppingCategory } from "@/lib/shopping";
 import { guessCategory } from "@/lib/shoppingGuess";
+import {
+  cacheKey,
+  PENDING_PREFIX,
+  queueAdd,
+  queueDone,
+  readCache,
+  replayPending,
+  savedAtLabel,
+  withPending,
+  writeCache,
+  type PendingChange,
+} from "@/lib/shoppingOffline";
 
 import { ShoppingListSkeleton } from "./Skeleton";
 
 // The family shopping list (Melvin, 2026-11-22), for phones: add an item, tick it off, remove it, clear what's
-// bought, or pull in this week's meals. Displays show it within a minute. Used by /family/, the admin Shopping tab,
-// and `/d/<token>/edit/`. Open items are grouped by aisle; each can move aisle or be marked running low (Melvin,
-// 2026-11-26).
+// bought, or pull in this week's meals. Displays show it within a minute. Used by /app/, /family/, the admin Shopping
+// tab, and `/d/<token>/edit/`. Open items are grouped by aisle; each can move aisle or be marked running low (Melvin,
+// 2026-11-26). Keeps the last good list in localStorage so a parent in a store with poor signal can still see it,
+// tick items off and add items; queued changes replay in order when the connection returns (2026-12-03).
+
+function getStorage(): Storage | null {
+  try {
+    return typeof window !== "undefined" ? window.localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+function makePendingKey(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
 
 export function ShoppingList() {
   const familyFetch = useFamilyFetch();
   const { displayToken } = useFamilyAuth();
   const viaDisplay = Boolean(displayToken);
-  const [items, setItems] = useState<ShoppingItem[] | null>(null);
+  const key = cacheKey(displayToken);
+
+  const [baseItems, setBaseItems] = useState<ShoppingItem[] | null>(null);
+  const [pending, setPending] = useState<PendingChange[]>([]);
+  const [savedAtText, setSavedAtText] = useState<string | null>(null);
+  const [offline, setOffline] = useState(false);
   const [text, setText] = useState("");
   const [low, setLow] = useState(false);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function fetchList(): Promise<ShoppingItem[] | string> {
-    try {
-      const r = await familyFetch("/api/shopping/");
-      if (!r.ok) return familyAuthError(r.status, viaDisplay, "Couldn't load the list.");
-      return ((await r.json()) as ShoppingData).items;
-    } catch {
-      return "No connection.";
-    }
-  }
+  const baseRef = useRef<ShoppingItem[] | null>(null);
+  const pendingRef = useRef<PendingChange[]>([]);
+  const savedAtRef = useRef<number | null>(null);
+  const syncingRef = useRef(false);
+  const fetchRef = useRef(familyFetch);
+
+  useEffect(() => {
+    fetchRef.current = familyFetch;
+  }, [familyFetch]);
+
+  const commit = useCallback(
+    (nextBase: ShoppingItem[], nextPending: PendingChange[], nextSavedAt: number) => {
+      baseRef.current = nextBase;
+      pendingRef.current = nextPending;
+      savedAtRef.current = nextSavedAt;
+      setBaseItems(nextBase);
+      setPending(nextPending);
+      setSavedAtText(savedAtLabel(nextSavedAt, Date.now()));
+      writeCache(getStorage(), key, { savedAt: nextSavedAt, items: nextBase, pending: nextPending });
+    },
+    [key],
+  );
 
   async function errorOf(r: Response, fallback: string): Promise<string> {
     if (r.status === 401) return familyAuthError(401, viaDisplay, fallback);
@@ -41,31 +85,149 @@ export function ShoppingList() {
     return typeof body?.error === "string" ? body.error : fallback;
   }
 
-  function show(list: ShoppingItem[] | string) {
-    if (typeof list === "string") return setError(list);
-    setItems(list);
+  const sync = useCallback(
+    async (opts?: { reset?: boolean }) => {
+      if (syncingRef.current) return;
+      syncingRef.current = true;
+      const send = fetchRef.current;
+      const cached = readCache(getStorage(), key);
+
+      if (opts?.reset) {
+        baseRef.current = null;
+        pendingRef.current = [];
+        savedAtRef.current = null;
+      }
+
+      const applyOfflineFallback = () => {
+        const fallbackBase = baseRef.current ?? cached?.items ?? null;
+        const fallbackPending = baseRef.current ? pendingRef.current : (cached?.pending ?? []);
+        const fallbackSavedAt = savedAtRef.current ?? cached?.savedAt ?? null;
+        setOffline(true);
+        if (fallbackBase && fallbackSavedAt !== null) {
+          baseRef.current = fallbackBase;
+          pendingRef.current = fallbackPending;
+          savedAtRef.current = fallbackSavedAt;
+          setBaseItems(fallbackBase);
+          setPending(fallbackPending);
+          setSavedAtText(savedAtLabel(fallbackSavedAt, Date.now()));
+          setError("");
+        } else {
+          setBaseItems(null);
+          setPending([]);
+          setSavedAtText(null);
+          setError("No connection.");
+        }
+      };
+
+      try {
+        if (cached && typeof navigator !== "undefined" && !navigator.onLine) {
+          applyOfflineFallback();
+          return;
+        }
+
+        let r: Response;
+        try {
+          r = await send("/api/shopping/");
+        } catch {
+          applyOfflineFallback();
+          return;
+        }
+
+        if (!r.ok) {
+          if (r.status >= 500 && (baseRef.current || cached)) {
+            applyOfflineFallback();
+            return;
+          }
+          setError(familyAuthError(r.status, viaDisplay, "Couldn't load the list."));
+          return;
+        }
+
+        let serverItems = ((await r.json()) as ShoppingData).items;
+        const currentPending = pendingRef.current.length ? pendingRef.current : (cached?.pending ?? []);
+
+        if (currentPending.length > 0) {
+          const openTexts = serverItems.filter((i) => !i.done).map((i) => i.text);
+          const replay = await replayPending(currentPending, send, openTexts);
+          if (replay.offline) {
+            commit(serverItems, replay.pending, Date.now());
+            setOffline(true);
+            setError("");
+            return;
+          }
+          if (replay.sent > 0) {
+            try {
+              const refreshed = await send("/api/shopping/");
+              if (refreshed.ok) serverItems = ((await refreshed.json()) as ShoppingData).items;
+            } catch {
+              commit(serverItems, replay.pending, Date.now());
+              setOffline(true);
+              setError("");
+              return;
+            }
+          }
+          commit(serverItems, replay.pending, Date.now());
+          setOffline(false);
+          setError("");
+          if (replay.failed > 0) {
+            setNote(replay.failed === 1 ? "1 offline change couldn't be synced." : `${replay.failed} offline changes couldn't be synced.`);
+          }
+          return;
+        }
+
+        commit(serverItems, [], Date.now());
+        setOffline(false);
+        setError("");
+      } finally {
+        syncingRef.current = false;
+      }
+    },
+    [commit, key, viaDisplay],
+  );
+
+  useEffect(() => {
+    const start = Promise.resolve().then(() => sync({ reset: true }));
+    void start;
+
+    const onOnline = () => void sync();
+    const onOffline = () => {
+      if (baseRef.current) {
+        if (savedAtRef.current !== null) setSavedAtText(savedAtLabel(savedAtRef.current, Date.now()));
+        setOffline(true);
+      }
+    };
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    };
+  }, [key, sync]);
+
+  function queueOfflineAdd(nextText: string, nextLow: boolean) {
+    const nextPending = queueAdd(pendingRef.current, makePendingKey(), nextText, nextLow);
+    commit(baseRef.current ?? [], nextPending, savedAtRef.current ?? Date.now());
+    setOffline(true);
+    setText("");
+    setLow(false);
     setError("");
   }
 
-  useEffect(() => {
-    let live = true;
-    void fetchList().then((list) => live && show(list));
-    return () => {
-      live = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- load once per token
-  }, [displayToken]);
-
-  async function reload() {
-    show(await fetchList());
+  function queueOfflineDone(id: string, done: boolean) {
+    const nextPending = queueDone(pendingRef.current, id, done);
+    commit(baseRef.current ?? [], nextPending, savedAtRef.current ?? Date.now());
+    setError("");
   }
 
   async function add(e: FormEvent) {
     e.preventDefault();
     const next = text.trim();
     if (!next) return;
-    setBusy(true);
     setNote("");
+    if (offline || (typeof navigator !== "undefined" && !navigator.onLine)) {
+      queueOfflineAdd(next, low);
+      return;
+    }
+    setBusy(true);
     try {
       const r = await familyFetch("/api/shopping/", {
         method: "POST",
@@ -75,17 +237,45 @@ export function ShoppingList() {
       if (!r.ok) return setError(await errorOf(r, "Couldn't add that."));
       setText("");
       setLow(false);
-      await reload();
+      await sync();
     } catch {
-      setError("No connection. That item wasn't added.");
+      queueOfflineAdd(next, low);
     } finally {
       setBusy(false);
     }
   }
 
-  const toggle = (item: ShoppingItem) => patch(item, { done: !item.done });
+  async function toggle(item: ShoppingItem) {
+    setNote("");
+    const nextDone = !item.done;
+    if (item.id.startsWith(PENDING_PREFIX)) {
+      queueOfflineDone(item.id, nextDone);
+      return;
+    }
+    if (offline || (typeof navigator !== "undefined" && !navigator.onLine)) {
+      queueOfflineDone(item.id, nextDone);
+      setOffline(true);
+      return;
+    }
+    setBusy(true);
+    try {
+      const r = await familyFetch(`/api/shopping/${encodeURIComponent(item.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ done: nextDone }),
+      });
+      if (!r.ok) return setError(await errorOf(r, "Couldn't update that."));
+      await sync();
+    } catch {
+      queueOfflineDone(item.id, nextDone);
+      setOffline(true);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function patch(item: ShoppingItem, change: { done?: boolean; low?: boolean; category?: ShoppingCategory }) {
+    if (offline || item.id.startsWith(PENDING_PREFIX)) return;
     setBusy(true);
     setNote("");
     try {
@@ -95,8 +285,9 @@ export function ShoppingList() {
         body: JSON.stringify(change),
       });
       if (!r.ok) return setError(await errorOf(r, "Couldn't update that."));
-      await reload();
+      await sync();
     } catch {
+      setOffline(true);
       setError("No connection. That change wasn't saved.");
     } finally {
       setBusy(false);
@@ -104,13 +295,15 @@ export function ShoppingList() {
   }
 
   async function remove(item: ShoppingItem) {
+    if (offline || item.id.startsWith(PENDING_PREFIX)) return;
     setBusy(true);
     setNote("");
     try {
       const r = await familyFetch(`/api/shopping/${encodeURIComponent(item.id)}`, { method: "DELETE" });
       if (!r.ok) return setError(await errorOf(r, "Couldn't remove that."));
-      await reload();
+      await sync();
     } catch {
+      setOffline(true);
       setError("No connection. That item is still on the list.");
     } finally {
       setBusy(false);
@@ -118,13 +311,15 @@ export function ShoppingList() {
   }
 
   async function clearBought() {
+    if (offline) return;
     setBusy(true);
     setNote("");
     try {
       const r = await familyFetch("/api/shopping/?done=1", { method: "DELETE" });
       if (!r.ok) return setError(await errorOf(r, "Couldn't clear bought items."));
-      await reload();
+      await sync();
     } catch {
+      setOffline(true);
       setError("No connection. Bought items are still on the list.");
     } finally {
       setBusy(false);
@@ -132,6 +327,7 @@ export function ShoppingList() {
   }
 
   async function fromMeals() {
+    if (offline) return;
     setBusy(true);
     setNote("");
     try {
@@ -146,20 +342,45 @@ export function ShoppingList() {
             ? "Added 1 item from this week's meals."
             : `Added ${added} items from this week's meals.`,
       );
-      await reload();
+      await sync();
     } catch {
+      setOffline(true);
       setError("No connection. Meals weren't added.");
     } finally {
       setBusy(false);
     }
   }
 
-  if (!items) return error ? <p className="text-sm text-bad">{error}</p> : <ShoppingListSkeleton />;
+  if (!baseItems) return error ? <p className="text-sm text-bad">{error}</p> : <ShoppingListSkeleton />;
+  const items = withPending(baseItems, pending);
   const open = items.filter((i) => !i.done);
   const done = items.filter((i) => i.done);
 
   return (
     <div className="grid gap-3">
+      {offline && savedAtText !== null && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          <p>
+            Offline · showing the list from {savedAtText}.{" "}
+            {pending.length > 0
+              ? pending.length === 1
+                ? "1 change waiting to sync."
+                : `${pending.length} changes waiting to sync.`
+              : "Ticks and new items will sync when you're back."}
+          </p>
+          <button type="button" className="font-semibold underline" disabled={busy} onClick={() => void sync()}>
+            Try Again
+          </button>
+        </div>
+      )}
+      {!offline && pending.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          <p>{pending.length === 1 ? "1 change waiting to sync." : `${pending.length} changes waiting to sync.`}</p>
+          <button type="button" className="font-semibold underline" disabled={busy} onClick={() => void sync()}>
+            Sync Now
+          </button>
+        </div>
+      )}
       <form className="flex gap-2" onSubmit={(e) => void add(e)}>
         <label className="min-w-0 flex-1">
           <span className="sr-only">New item</span>
@@ -202,7 +423,7 @@ export function ShoppingList() {
               <h3 className="text-xs font-bold tracking-wide text-soft uppercase">{SHOPPING_CATEGORY_LABELS[g.category]}</h3>
               <ul className="grid">
                 {g.items.map((item) => (
-                  <Row key={item.id} item={item} busy={busy} onToggle={toggle} onPatch={patch} onRemove={remove} />
+                  <Row key={item.id} item={item} busy={busy} offline={offline} onToggle={toggle} onPatch={patch} onRemove={remove} />
                 ))}
               </ul>
             </section>
@@ -212,7 +433,7 @@ export function ShoppingList() {
               <h3 className="text-xs font-bold tracking-wide text-soft uppercase">Bought</h3>
               <ul className="grid">
                 {done.map((item) => (
-                  <Row key={item.id} item={item} busy={busy} onToggle={toggle} onPatch={patch} onRemove={remove} />
+                  <Row key={item.id} item={item} busy={busy} offline={offline} onToggle={toggle} onPatch={patch} onRemove={remove} />
                 ))}
               </ul>
             </section>
@@ -220,11 +441,11 @@ export function ShoppingList() {
         </div>
       )}
       <div className="flex flex-wrap gap-2">
-        <button type="button" className="btn-ghost" disabled={busy} onClick={() => void fromMeals()}>
+        <button type="button" className="btn-ghost" disabled={busy || offline} onClick={() => void fromMeals()}>
           Add from This Week&apos;s Meals
         </button>
         {done.length > 0 && (
-          <button type="button" className="btn-ghost" disabled={busy} onClick={() => void clearBought()}>
+          <button type="button" className="btn-ghost" disabled={busy || offline} onClick={() => void clearBought()}>
             Clear Bought
           </button>
         )}
@@ -236,12 +457,14 @@ export function ShoppingList() {
 function Row({
   item,
   busy,
+  offline,
   onToggle,
   onPatch,
   onRemove,
 }: {
   item: ShoppingItem;
   busy: boolean;
+  offline: boolean;
   onToggle: (item: ShoppingItem) => Promise<void>;
   onPatch: (item: ShoppingItem, change: { low?: boolean; category?: ShoppingCategory }) => Promise<void>;
   onRemove: (item: ShoppingItem) => Promise<void>;
@@ -251,6 +474,10 @@ function Row({
   // those three under it. Bought items keep only Remove.
   const [editing, setEditing] = useState(false);
   const panel = useId();
+  const isPending = item.id.startsWith(PENDING_PREFIX);
+  const canEdit = !offline && !isPending;
+  const showEditPanel = editing && !item.done && canEdit;
+
   return (
     <li className="grid">
       <div className="flex items-center gap-2">
@@ -271,8 +498,8 @@ function Row({
         {item.done ? (
           <button
             type="button"
-            className="min-h-11 shrink-0 px-2 text-sm font-semibold text-soft hover:text-ink"
-            disabled={busy}
+            className="min-h-11 shrink-0 px-2 text-sm font-semibold text-soft hover:text-ink disabled:opacity-40"
+            disabled={busy || !canEdit}
             aria-label={`Remove ${item.text}`}
             onClick={() => void onRemove(item)}
           >
@@ -281,17 +508,18 @@ function Row({
         ) : (
           <button
             type="button"
-            className={`min-h-11 shrink-0 px-2 text-sm font-semibold ${editing ? "text-brand" : "text-soft hover:text-ink"}`}
-            aria-expanded={editing}
+            className={`min-h-11 shrink-0 px-2 text-sm font-semibold disabled:opacity-40 ${showEditPanel ? "text-brand" : "text-soft hover:text-ink"}`}
+            disabled={busy || !canEdit}
+            aria-expanded={showEditPanel}
             aria-controls={panel}
             aria-label={`Edit ${item.text}`}
             onClick={() => setEditing((v) => !v)}
           >
-            {editing ? "Done" : "Edit"}
+            {showEditPanel ? "Done" : "Edit"}
           </button>
         )}
       </div>
-      {editing && !item.done ? (
+      {showEditPanel ? (
         <div id={panel} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 pb-2 pl-8">
           <button
             type="button"

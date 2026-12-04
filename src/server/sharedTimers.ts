@@ -5,7 +5,7 @@ import { randomBytes } from "node:crypto";
 import { addTime, isDone, pauseTimer, resumeTimer, type KitchenTimer } from "@/lib/timers";
 
 import { query, run } from "./db";
-import { notifyAccount } from "./familyPush";
+import { pushLater, pushTimerDone } from "./push";
 
 // Shared kitchen timers for every wall and the Capacitor companion (Melvin, 2026-11-29: phone remote).
 // Arithmetic stays in src/lib/timers.ts; this table is the source of truth when online.
@@ -116,20 +116,14 @@ export async function patchSharedTimer(
   return t;
 }
 
-/** Marks finished running timers and notifies phones once per timer id. */
+/** Lists the timers and pushes each one that just finished to the household's phones (once per timer, `pushTimerDone`). */
 export async function sweepSharedTimers(accountId: string, now = Date.now()): Promise<SharedTimer[]> {
   const list = await listSharedTimers(accountId, now);
   for (const t of list) {
     if (!isDone(t, now) || t.endsAt == null) continue;
     // Notify within the first minute of ringing so a late poll still alerts phones.
     if (now - t.endsAt < 60_000) {
-      await notifyAccount(accountId, {
-        category: "timers",
-        title: t.label || "Timer",
-        body: "Time's up on the kitchen timer.",
-        data: { timerId: t.id },
-        dedupeKey: `timer-done:${t.id}`,
-      });
+      pushLater(() => pushTimerDone(accountId, t, now));
     }
   }
   return list;

@@ -10,7 +10,7 @@ What the app adds on top of the website:
 
 | Feature | iPhone / iPad | Android |
 | --- | --- | --- |
-| Push notifications: new message board notes, new alerts, washer or dryer done | APNs (token key) | Firebase Cloud Messaging |
+| Push notifications: new message board notes, new alerts, washer or dryer done, kitchen timers done | APNs (token key) | Firebase Cloud Messaging |
 | Share › Everydaypane: photos to the photo frame, text and links to shopping or dinner | Share extension | Share intent |
 | Home-screen widget: dinner tonight, shopping list, chores left | WidgetKit (small, medium, large) | App widget (resizable) |
 | Wall mode on `/display/`: screen stays on, status bar hidden (Android: navigation bar too) | Yes | Yes |
@@ -167,6 +167,11 @@ unlock it with the phone QR as usual. The app keeps it awake and full screen. Fo
     - `ANDROID_KEY_PASSWORD`
   - Without those secrets configured, the workflow falls back to a debug-signed APK (`*-debug.apk`) so sideloading still works immediately, though upgrading between CI debug builds requires uninstalling the previous build first.
 
+No biometric lock: the app has no Face ID or fingerprint gate, because no biometric plugin is installed in
+`mobile/` (a switch for one under `/m/` saved a setting and locked nothing, so it was removed on 2026-12-03). Adding
+one means a maintained Capacitor 8 biometric plugin in `mobile/`, a gate reached through `src/lib/nativeApp.ts`, the
+switch in This Phone, and a store release.
+
 Changing the site address (`NEXT_PUBLIC_SITE_URL`) means changing `server.url` and `allowNavigation` in
 `capacitor.config.json` and shipping a new app version.
 
@@ -196,7 +201,6 @@ On top of `/app/` and the native shell, the wall can sync **shared kitchen timer
 `/api/display/timers/`, shown under **More** in `/app/`) and **home/away from Share When I'm Home** for Who's home
 (`/api/mobile/presence/`, `/api/display/presence/`). Under **More → Displays**, family members can approve a wall and
 admins can open the Household Displays tab. Old `/m/` links open the corresponding `/app/` tab (and keep the tab through
-sign-in), and `/m/unlock/` opens `/signin/phone/`.
-Category push tokens for timers use
-`src/server/familyPush.ts` (optional `PUSH_DISPATCH_URL`); message and alert pushes stay on `src/server/push.ts`
-(APNs / FCM via `mobile_devices`). Clerk Bearer auth is documented in `docs/clerk.md`.
+sign-in), and `/m/unlock/` opens `/signin/phone/`. Every push — message board notes, alerts and laundry done, and shared
+kitchen timers — uses the single registration path (`NativeAppBridge` → `mobile_devices`, asked only after a tap in
+**This Phone**) and sends through `src/server/push.ts` (APNs / FCM). Clerk Bearer auth is documented in `docs/clerk.md`.
