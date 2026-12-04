@@ -52,7 +52,7 @@ same change, and moves it out of **In progress** when it merges.
 | Note (`note`) | Fixed text from the admin | Settings document |
 | Message board (`messages`) | Family notes from phones; optional **post from the wall** (`allowAdd`) | `messages` table |
 | Meals (`meals`) | Breakfast, lunch, dinner for a day or a week; recurring cadences fill future days | `account_meals` + `account_meal_rules` |
-| Shopping list (`shopping`) | Groceries from phones; **aisle headings** (`groupByCategory`: produce, dairy, pantry… guessed from the words, movable on a phone); **running low** tag; **tap to tick off** (`allowCheck`); optional **add from the wall** (`allowAdd`, with a Low chip); optional bought items | `shopping` table |
+| Shopping list (`shopping`) | Groceries from phones; **aisle headings** (`groupByCategory`: produce, dairy, pantry… guessed from the words, movable on a phone); **running low** tag; **tap to tick off** (`allowCheck`); optional **add from the wall** (`allowAdd`, with a Low chip); optional bought items; **offline cache & tick/add queue** on phones (`ShoppingList`) | `shopping` table |
 | Who's home (`presence`) | Each person Home or Away with an initials badge and when they left or got back ("Away · left 2:10 PM", `showTimes`); app people on by default (`showApp`), Home Assistant people optional; read only | Everydaypane app home geofence (Share When I'm Home, per-person name and hide times) and GPS places; Home Assistant person and device trackers |
 | School days (`schoolDays`) | School today or not (weekend, Pro-D day, break with the day school's back, summer), early dismissals, a "Tomorrow: no school" line, the next 0 to 6 days off with "in N days", and the weekly hot-lunch line | Settings › School days: the school year and days off (one-tap **Langley 2026–27 elementary or middle** preset), optional school iCal links read for Pro-D/No school/break events, lunch per weekday |
 | School status (`school`) | Open, closed, delayed or late start; optional school names | District status page (`config.school`) |
@@ -745,7 +745,11 @@ panel can be complex if you need it to be."
   word list stays off the wall: the feed carries the category id and the display imports only the labels. **Running
   low** is the `low` column, set from the phone's Low buttons or the wall's Low chip next to Add; the wall shows an amber
   "low" tag. With `groupByCategory` the open items are drawn under aisle headings in store order (bought ones last,
-  ungrouped), and `count` is cut after grouping.
+  ungrouped), and `count` is cut after grouping. **Offline on phones** (2026-12-03): `ShoppingList` keeps the last good
+  list in `localStorage` (`src/lib/shoppingOffline.ts`, separated by display token and cleared on sign-out, with no
+  global `fetch` patch). When offline or when a fetch fails, it shows the cached list with an "Offline · showing the
+  list from `<time>`" line, queues ticks and new items in order and replays them on reconnect (disabling Edit, Remove,
+  Clear Bought and Add from This Week's Meals until online).
 - **Phone edit page** (Melvin, 2026-11-22): `/d/<token>/edit/` reuses the family meal, shopping and message components
   with no magic link (`FamilyAuthProvider` sends `x-display-token`; `familyEditorFor` in `src/server/familyAuth.ts`
   accepts a session or that token). Kitchen posts are keyed `display:<deviceId>` (no admin pin). An `editQr` widget and
