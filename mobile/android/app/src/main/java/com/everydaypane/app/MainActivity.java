@@ -112,7 +112,10 @@ public class MainActivity extends BridgeActivity {
         messages.setDescription("New notes on the family message board");
         NotificationChannel alerts = new NotificationChannel("alerts", "Alerts and Laundry", NotificationManager.IMPORTANCE_HIGH);
         alerts.setDescription("Emergency alerts for home, and the washer or dryer finishing");
+        NotificationChannel timers = new NotificationChannel("timers", "Kitchen Timers", NotificationManager.IMPORTANCE_HIGH);
+        timers.setDescription("Shared kitchen timers going off");
         nm.createNotificationChannel(messages);
         nm.createNotificationChannel(alerts);
+        nm.createNotificationChannel(timers);
     }
 }
