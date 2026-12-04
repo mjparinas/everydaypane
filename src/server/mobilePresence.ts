@@ -2,6 +2,7 @@ import "server-only";
 
 import { randomBytes } from "node:crypto";
 
+import { markChanged } from "./changes";
 import { query, run } from "./db";
 import { env } from "./env";
 
@@ -192,6 +193,7 @@ export async function reportPresence(
       now,
     ],
   );
+  await markChanged(accountId, "presence");
   return {
     memberKey: input.memberKey,
     displayName: input.displayName.trim().slice(0, 40) || "Someone",
@@ -207,6 +209,7 @@ export async function reportPresence(
 
 export async function clearPresence(accountId: string, memberKey: string): Promise<void> {
   await run("DELETE FROM account_presence WHERE account_id = ? AND member_key = ?", [accountId, memberKey]);
+  await markChanged(accountId, "presence");
 }
 
 const STALE_MS = 30 * 60_000;

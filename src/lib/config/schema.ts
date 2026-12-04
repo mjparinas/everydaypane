@@ -643,6 +643,10 @@ export const widgetSchema = z.discriminatedUnion("type", [
       .array(z.object({ entityId: z.string().max(255), label: z.string().max(40) }))
       .max(12)
       .refine((xs) => new Set(xs.map((x) => x.entityId)).size === xs.length, "Each person once"),
+    // Everyone sharing from the Everydaypane app (Melvin, 2026-12-04: phone geofence, no Home Assistant needed).
+    showApp: z.boolean().default(true),
+    // "Away · left 2:10 PM"; each person can also hide their own times in the app.
+    showTimes: z.boolean().default(true),
   }),
   // School / snow-day status (Melvin, 2026-11-22): scrapes the district site banner (Langley SD35 by default).
   z.object({

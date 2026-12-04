@@ -1,5 +1,6 @@
 import "server-only";
 
+import { markChanged } from "./changes";
 import { randomToken, sha256 } from "./crypto";
 import { query, run } from "./db";
 
@@ -30,7 +31,12 @@ export interface MobileDevice {
   notifyAlerts: boolean;
   sharePresence: boolean;
   presence: "home" | "away" | null;
+  /** When home or away last changed (not the last report), so the wall can say "left 2:10 PM". */
   presenceAt: number | null;
+  /** The name on the wall's Who's Home; null until sharing is first switched on. */
+  presenceName: string | null;
+  /** Whether the wall shows when this person arrived or left (Melvin, 2026-12-04: an option to hide times). */
+  presenceShowTime: boolean;
   createdAt: number;
   lastSeenAt: number;
 }
@@ -48,12 +54,14 @@ type Row = {
   share_presence: number;
   presence: string | null;
   presence_at: number | null;
+  presence_name: string | null;
+  presence_show_time: number | null;
   created_at: number;
   last_seen_at: number;
 };
 
 const COLUMNS =
-  "id, account_id, email, platform, name, push_token, push_env, notify_messages, notify_alerts, share_presence, presence, presence_at, created_at, last_seen_at";
+  "id, account_id, email, platform, name, push_token, push_env, notify_messages, notify_alerts, share_presence, presence, presence_at, presence_name, presence_show_time, created_at, last_seen_at";
 
 function fromRow(r: Row): MobileDevice {
   return {
@@ -69,6 +77,8 @@ function fromRow(r: Row): MobileDevice {
     sharePresence: Boolean(Number(r.share_presence)),
     presence: r.presence === "home" || r.presence === "away" ? r.presence : null,
     presenceAt: r.presence_at === null ? null : Number(r.presence_at),
+    presenceName: r.presence_name ?? null,
+    presenceShowTime: r.presence_show_time === null ? true : Boolean(Number(r.presence_show_time)),
     createdAt: Number(r.created_at),
     lastSeenAt: Number(r.last_seen_at),
   };
@@ -140,6 +150,8 @@ export async function registerMobileDevice(
       sharePresence: false,
       presence: null,
       presenceAt: null,
+      presenceName: null,
+      presenceShowTime: true,
       createdAt: now,
       lastSeenAt: now,
     };
@@ -185,35 +197,113 @@ export interface MobilePrefs {
   notifyMessages?: boolean;
   notifyAlerts?: boolean;
   sharePresence?: boolean;
+  presenceName?: string;
+  presenceShowTime?: boolean;
 }
 
-export async function updateMobilePrefs(accountId: string, id: string, prefs: MobilePrefs): Promise<MobileDevice | null> {
+/** The wall's name for someone with no name of their own yet: their Clerk name, else the start of their email. */
+export function defaultPresenceName(email: string, name?: string): string {
+  const own = name?.trim();
+  if (own) return own.split(/\s+/)[0]!.slice(0, 40);
+  const local =
+    (email.split("@")[0] ?? "")
+      .replace(/[._+-]+/g, " ")
+      .trim()
+      .split(/\s+/)[0] ?? "";
+  return local ? (local.charAt(0).toUpperCase() + local.slice(1)).slice(0, 40) : "Someone";
+}
+
+export async function updateMobilePrefs(
+  accountId: string,
+  id: string,
+  prefs: MobilePrefs,
+  fallbackName?: string,
+): Promise<MobileDevice | null> {
   const device = await mobileDevice(accountId, id);
   if (!device) return null;
+  const sharePresence = prefs.sharePresence ?? device.sharePresence;
+  const typedName = prefs.presenceName?.trim().slice(0, 40);
   const next = {
     notifyMessages: prefs.notifyMessages ?? device.notifyMessages,
     notifyAlerts: prefs.notifyAlerts ?? device.notifyAlerts,
-    sharePresence: prefs.sharePresence ?? device.sharePresence,
+    sharePresence,
+    presenceName: typedName || device.presenceName || (sharePresence ? (fallbackName ?? defaultPresenceName(device.email)) : null),
+    presenceShowTime: prefs.presenceShowTime ?? device.presenceShowTime,
   };
   // Turning presence sharing off forgets where the phone last was.
   const clearPresence = !next.sharePresence;
   await run(
-    `UPDATE mobile_devices SET notify_messages = ?, notify_alerts = ?, share_presence = ?${clearPresence ? ", presence = NULL, presence_at = NULL" : ""} WHERE id = ?`,
-    [Number(next.notifyMessages), Number(next.notifyAlerts), Number(next.sharePresence), id],
+    `UPDATE mobile_devices SET notify_messages = ?, notify_alerts = ?, share_presence = ?, presence_name = ?, presence_show_time = ?${clearPresence ? ", presence = NULL, presence_at = NULL" : ""} WHERE id = ?`,
+    [
+      Number(next.notifyMessages),
+      Number(next.notifyAlerts),
+      Number(next.sharePresence),
+      next.presenceName,
+      Number(next.presenceShowTime),
+      id,
+    ],
   );
+  if (
+    next.sharePresence !== device.sharePresence ||
+    next.presenceName !== device.presenceName ||
+    next.presenceShowTime !== device.presenceShowTime
+  )
+    await markChanged(accountId, "presence");
   return { ...device, ...next, ...(clearPresence ? { presence: null, presenceAt: null } : {}) };
 }
 
 /** Signs a phone out of the app: its widgets and geofence stop working and it gets no more pushes. */
 export async function removeMobileDevice(accountId: string, id: string): Promise<boolean> {
-  return (await run("DELETE FROM mobile_devices WHERE account_id = ? AND id = ?", [accountId, id])) > 0;
+  const removed = (await run("DELETE FROM mobile_devices WHERE account_id = ? AND id = ?", [accountId, id])) > 0;
+  if (removed) await markChanged(accountId, "presence");
+  return removed;
 }
 
-/** Whether the phone is home, from the app's home geofence. Ignored unless the person switched sharing on. */
+/**
+ * Whether the phone is home, from the app's home geofence. Ignored unless the person switched sharing on. The time
+ * moves only when home or away changes, since the geofence also reports its current state each time it starts.
+ */
 export async function setPresence(device: MobileDevice, state: "home" | "away", now = Date.now()): Promise<boolean> {
   if (!device.sharePresence) return false;
-  await run("UPDATE mobile_devices SET presence = ?, presence_at = ? WHERE id = ?", [state, now, device.id]);
+  if (device.presence === state) return true;
+  // The first report after switching sharing on is where the phone already was, not a change: no time to show.
+  const at = device.presence === null ? null : now;
+  await run("UPDATE mobile_devices SET presence = ?, presence_at = ? WHERE id = ?", [state, at, device.id]);
+  await markChanged(device.accountId, "presence");
   return true;
+}
+
+export interface HomeAwayPerson {
+  /** The person's email: the key that joins their phone and tablet, never sent to a wall. */
+  memberKey: string;
+  name: string;
+  home: boolean;
+  /** When they arrived or left; null when they hid times. */
+  since: number | null;
+}
+
+/**
+ * Everyone sharing from the app, one row per person: with a phone and a tablet both sharing, the one that changed
+ * last speaks for them. Phones that haven't reported yet are left out.
+ */
+export async function homeAwayPeople(accountId: string): Promise<HomeAwayPerson[]> {
+  const rows = await query<Row>(
+    `SELECT ${COLUMNS} FROM mobile_devices WHERE account_id = ? AND share_presence = 1 AND presence IS NOT NULL`,
+    [accountId],
+  );
+  const byPerson = new Map<string, MobileDevice>();
+  for (const d of rows.map(fromRow)) {
+    const had = byPerson.get(d.email);
+    if (!had || (d.presenceAt ?? 0) > (had.presenceAt ?? 0)) byPerson.set(d.email, d);
+  }
+  return [...byPerson.values()]
+    .map((d) => ({
+      memberKey: d.email,
+      name: d.presenceName?.trim() || defaultPresenceName(d.email),
+      home: d.presence === "home",
+      since: d.presenceShowTime ? d.presenceAt : null,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** Forgets a push token APNs or FCM called dead, so we stop sending to it. */
@@ -232,4 +322,6 @@ export const publicDevice = (d: MobileDevice) => ({
   sharePresence: d.sharePresence,
   presence: d.presence,
   presenceAt: d.presenceAt,
+  presenceName: d.presenceName,
+  presenceShowTime: d.presenceShowTime,
 });

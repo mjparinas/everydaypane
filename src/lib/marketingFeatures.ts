@@ -65,7 +65,7 @@ const FEATURE_BLURBS: Partial<Record<WidgetType, string>> = {
     "Lights, climate, covers, lock (lock only), Nest, ecobee, SmartThings, Govee colour lights and scenes, Philips Hue and LIFX lights.",
   camera: "UniFi Protect snapshots on a timer.",
   media: "HA, Spotify or Sonos now-playing controls.",
-  presence: "Person and device trackers, read only.",
+  presence: "Home or away from each phone, with when they left or got back.",
   photos: "A photo frame: portrait pairs, On this day, and photos the family adds from their phones.",
   sports: "Live score, last result, next game.",
   timer: "Kitchen timers with flash, full-screen alert and beeps.",

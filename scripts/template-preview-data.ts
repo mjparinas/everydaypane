@@ -36,6 +36,7 @@ export const SAMPLE_FEEDS: Record<string, unknown> = {
   school: loadJson("school.json"),
   "school-days": loadJson("school-days.json"),
   ha: loadJson("ha.json"),
+  presence: loadJson("presence.json"),
   transit: loadJson("transit.json"),
   commute: loadJson("commute.json"),
   ferries: loadJson("ferries.json"),
@@ -106,15 +107,8 @@ const anniversary = {
 export function withDemoBindings(widget: Widget): Widget {
   switch (widget.type) {
     case "presence":
-      return {
-        ...widget,
-        entities: [
-          { entityId: "person.melvin", label: "Melvin" },
-          { entityId: "person.partner", label: "Alex" },
-          { entityId: "person.maya", label: "Maya" },
-          { entityId: "person.sam", label: "Sam" },
-        ],
-      };
+      // People sharing from the Everydaypane app (presence.json), the way most households will set it up.
+      return { ...widget, entities: [], showApp: true, showTimes: true };
     case "haEntity":
       if (widget.control === "climate" || widget.title === "Thermostat") {
         return { ...widget, entityId: "climate.house", control: "climate", title: widget.title || "Thermostat" };

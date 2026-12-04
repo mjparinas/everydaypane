@@ -18,6 +18,9 @@ interface PublicDevice {
   notifyMessages: boolean;
   notifyAlerts: boolean;
   sharePresence: boolean;
+  /** Who's Home on the wall (2026-12-04): the name it shows, and whether it shows when they left or got back. */
+  presenceName: string | null;
+  presenceShowTime: boolean;
 }
 interface Registered {
   device: PublicDevice;
@@ -146,7 +149,11 @@ export function ThisPhoneCard() {
   if (!app) return null;
   const device = reg?.device;
 
-  async function save(prefs: Partial<Pick<PublicDevice, "notifyMessages" | "notifyAlerts" | "sharePresence">>) {
+  async function save(
+    prefs: Partial<Pick<PublicDevice, "notifyMessages" | "notifyAlerts" | "sharePresence" | "presenceShowTime">> & {
+      presenceName?: string;
+    },
+  ) {
     if (!device) return;
     const r = await fetch(`/api/mobile/devices/${encodeURIComponent(device.id)}/`, {
       method: "PATCH",
@@ -180,13 +187,16 @@ export function ThisPhoneCard() {
           return;
         }
         let state = await native.requestLocation();
-        if (state.permission === "always") state = await native.startHomeGeofence({ ...reg.home, radius: HOME_RADIUS_M });
-        setLocation(state);
         if (state.permission !== "always") {
+          setLocation(state);
           setNote("Allow location “Always” for Everydaypane so it can tell when you get home.");
           return;
         }
+        // Sharing goes on first: the geofence reports whether the phone is home as soon as it starts, and the server
+        // ignores that report while sharing is still off.
         await save({ sharePresence: true });
+        state = await native.startHomeGeofence({ ...reg.home, radius: HOME_RADIUS_M });
+        setLocation(state);
       } else {
         await native.stopHomeGeofence();
         setLocation(await native.locationState());
@@ -231,6 +241,21 @@ export function ThisPhoneCard() {
             disabled={busy === "presence"}
             onChange={(v) => void togglePresence(v)}
           />
+          {device.sharePresence && location?.active === true && (
+            <div className="grid gap-2 rounded-xl border border-line p-3">
+              <PresenceName
+                key={device.presenceName ?? ""}
+                name={device.presenceName ?? ""}
+                onSave={(v) => void save({ presenceName: v })}
+              />
+              <Toggle
+                label="Show My Times on the Wall"
+                hint="“Away · left 2:10 PM”. Off: the wall says only Home or Away."
+                checked={device.presenceShowTime}
+                onChange={(v) => void save({ presenceShowTime: v })}
+              />
+            </div>
+          )}
           <p className="text-sm text-soft">
             Add the Everydaypane widget to your home screen for dinner, the shopping list and chores at a glance.
           </p>
@@ -245,6 +270,28 @@ export function ThisPhoneCard() {
         </p>
       )}
     </section>
+  );
+}
+
+/** The name Who's Home shows for this person, saved when the box loses focus. */
+function PresenceName(props: { name: string; onSave: (name: string) => void }) {
+  const [value, setValue] = useState(props.name);
+  return (
+    <label className="grid gap-1 text-sm">
+      <span className="font-semibold">Name on the Wall</span>
+      <input
+        className="field"
+        value={value}
+        maxLength={40}
+        autoComplete="given-name"
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={() => {
+          const name = value.trim();
+          if (name && name !== props.name) props.onSave(name);
+          else setValue(props.name);
+        }}
+      />
+    </label>
   );
 }
 

@@ -516,11 +516,11 @@ export const WIDGETS: { [T in WidgetType]: WidgetInfo<T> } = {
   },
   presence: {
     label: "Who's Home",
-    description: "Who is home, from Home Assistant",
+    description: "Who is home and when they left or got back, from the Everydaypane app or Home Assistant",
     icon: "👨‍👩‍👧",
     size: { w: 3, h: 2 },
     minSize: { w: 2, h: 1 },
-    defaults: () => ({ entities: [] }),
+    defaults: () => ({ entities: [], showApp: true, showTimes: true }),
   },
   school: {
     label: "School Status",

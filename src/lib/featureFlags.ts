@@ -175,8 +175,8 @@ export function flagsForWidget(w: Widget): string[] {
     case "tasks":
       return [own, tasksFlag(w.provider)];
     case "camera":
-    case "presence":
       return [own, HA];
+    // Who's Home also reads the Everydaypane app (2026-12-04), so Home Assistant being off only drops its people.
     default:
       return [own];
   }
@@ -226,6 +226,7 @@ export function applyFlags(config: DashboardConfig, off: FlagsOff): DashboardCon
       ...v,
       widgets: v.widgets.flatMap((w) => {
         if (!widgetAllowed(w, off)) return [];
+        if (w.type === "presence" && haOff && w.entities.length > 0) return [{ ...w, entities: [] }];
         if (w.type !== "photos" || w.sourceIds.length === 0) return [w];
         // A photos widget whose picked sources are all off goes too, rather than falling back to "every source".
         const ids = w.sourceIds.filter((id) => kept.has(id));

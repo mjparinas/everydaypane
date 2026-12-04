@@ -1655,8 +1655,20 @@ function TypeSettings({
       const blank = w.entities.some((person) => !person.entityId);
       return (
         <>
+          <Toggle
+            label="People Sharing From the App"
+            checked={w.showApp}
+            hint="Anyone who turns on Share When I'm Home under This Phone in the Everydaypane app. Their phone says when they arrive or leave; the wall never sees where they are."
+            onChange={(v) => e((x) => void (x.showApp = v))}
+          />
+          <Toggle
+            label="Show When They Left or Got Back"
+            checked={w.showTimes}
+            hint="“Away · left 2:10 PM”. Each person can also hide their own times in the app."
+            onChange={(v) => e((x) => void (x.showTimes = v))}
+          />
           <p className="text-xs text-soft">
-            People or phones from Home Assistant. The wall shows who is home, and can&rsquo;t change anything.
+            People or phones from Home Assistant, as well or instead. The wall shows who is home, and can&rsquo;t change anything.
           </p>
           {w.entities.map((person, i) => (
             <div key={`${person.entityId}-${i}`} className="grid gap-2 rounded-xl border border-line p-3">
