@@ -555,7 +555,7 @@ npm run templates:previews  # regenerate public/templates/*.png from real widget
   the tick and the name with Edit opening Low, aisle and Remove, a meal's Repeat shows only once it has words or a
   series, and Add Event folds the calendar form away with an inclusive Last Day. Claude's calls.
 - **Canadian English** in everything a person reads (colour, centre, favourite), as in Liftsmith.
-- **Wall OS / phone remote** (Melvin, 2026-11-29): the landscape wall display stays the household operating system (views, widgets, schedule, alerts). The Capacitor iOS/Android app (`mobile/`, UI at `/app/` plus optional `/m/` remote screens) is a remote with bidirectional data — not Expo. Views layout editing stays on web `/household/`. Native plugins (GPS, push, share, widgets, optional biometrics) are required for App Store review; do not ship a thin WebView of `/family/` alone.
+- **Wall OS / phone remote** (Melvin, 2026-11-29): the landscape wall display stays the household operating system (views, widgets, schedule, alerts). The Capacitor iOS/Android app (`mobile/`, UI at `/app/` plus optional `/m/` remote screens) is a remote with bidirectional data — not Expo. Views layout editing stays on web `/household/`. Native plugins (GPS, push, share, widgets) are required for App Store review; do not ship a thin WebView of `/family/` alone.
 
 ## Display: super lightweight (rule, Melvin, 2026-11-17)
 
