@@ -8,6 +8,7 @@ import { FamilyEvents } from "@/components/FamilyEvents";
 import { FamilyPhotos } from "@/components/FamilyPhotos";
 import { FamilyTasks } from "@/components/FamilyTasks";
 import { InstallPrompt } from "@/components/InstallPrompt";
+import { KitchenTimers } from "@/components/KitchenTimers";
 import { KidsChores } from "@/components/KidsChores";
 import { MealPlanner } from "@/components/MealPlanner";
 import { MessageBoard } from "@/components/MessageBoard";
@@ -15,22 +16,16 @@ import { NativeAppBridge, ThisPhoneCard } from "@/components/NativeApp";
 import { ShoppingList } from "@/components/ShoppingList";
 import { Whiteboard } from "@/components/Whiteboard";
 import { Mark } from "@/components/Wordmark";
+import { APP_TABS, tabFromHash, type AppTab } from "@/lib/appTabs";
+
+export { APP_TABS, tabFromHash, type AppTab } from "@/lib/appTabs";
 
 // The app's home (Melvin, 2026-11-28: "the mobile app should prioritize sending messages to the wall, editing todo
 // lists, shopping cart, etc, basically anything on the edit screen. make it an easy and intuitive interface"). One
 // thing at a time with a thumb-reachable tab bar, in the order a family reaches for them: a note to the wall first,
-// then to-dos, the shopping list, meals and chores; the whiteboard, photos, the family calendar and this phone's settings sit
+// then to-dos, the shopping list, meals and chores; kitchen timers, the whiteboard, photos, the family calendar and this phone's settings sit
 // under More, and Household is one tap away for admins. The tab lives in the address's hash (#shopping), so Back and
 // a link from a notification or widget land on the right one. Only the open tab is mounted, so only its list polls.
-
-export const APP_TABS = ["notes", "todos", "shopping", "meals", "chores", "more"] as const;
-export type AppTab = (typeof APP_TABS)[number];
-
-/** The tab an address hash names, or Notes. */
-export function tabFromHash(hash: string): AppTab {
-  const name = hash.replace(/^#/, "").toLowerCase();
-  return (APP_TABS as readonly string[]).includes(name) ? (name as AppTab) : "notes";
-}
 
 const subscribe = (fn: () => void) => {
   window.addEventListener("hashchange", fn);
@@ -165,6 +160,9 @@ function QuickActions({ open }: { open: (t: AppTab) => void }) {
 function More({ isAdmin }: { isAdmin: boolean }) {
   return (
     <>
+      <Section id="more-timers" title="Kitchen Timers">
+        <KitchenTimers />
+      </Section>
       <Section id="more-whiteboard" title="Whiteboard">
         <Whiteboard />
       </Section>
@@ -174,6 +172,18 @@ function More({ isAdmin }: { isAdmin: boolean }) {
       </Section>
       <ThisPhoneCard />
       <InstallPrompt />
+      <Section id="more-displays" title="Displays">
+        <div className="flex flex-wrap gap-2">
+          <a className="btn-ghost" href="/signin/phone/">
+            Approve a Display
+          </a>
+          {isAdmin && (
+            <a className="btn-ghost" href="/household/#displays">
+              Manage Displays
+            </a>
+          )}
+        </div>
+      </Section>
       <Section id="more-account" title="Account">
         <div className="flex flex-wrap gap-2">
           {isAdmin ? (

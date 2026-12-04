@@ -1,9 +1,10 @@
 # Everydaypane app for iPhone, iPad and Android
 
 The app lives in `mobile/` (Capacitor 8). It opens the live site at `https://www.everydaypane.com/app/`, the app home: big
-quick actions and a bottom tab bar for notes to the wall, to-do lists, shopping, meals and chores, with the whiteboard,
-photos, the family calendar and this phone's settings under More, and Household one tap away for admins. So **web
-changes reach the app without a new store release**. A new release is only needed when something in `mobile/` changes.
+quick actions and a bottom tab bar for notes to the wall, to-do lists, shopping, meals and chores, with kitchen timers,
+the whiteboard, photos, the family calendar, this phone's settings and display approval under More, and Household one
+tap away for admins. So **web changes reach the app without a new store release**. A new release is only needed when
+something in `mobile/` changes.
 
 What the app adds on top of the website:
 
@@ -192,7 +193,10 @@ Sharing From the App** is on (default), next to any Home Assistant people.
 ## Phone remote extras (timers and GPS presence)
 
 On top of `/app/` and the native shell, the wall can sync **shared kitchen timers** (`/api/family/timers/`,
-`/api/display/timers/`) and **named-place GPS presence** for Who's home (`/api/family/presence/`,
-`/api/display/presence/`). Optional remote screens live under `/m/`. Category push tokens for timers use
+`/api/display/timers/`, shown under **More** in `/app/`) and **home/away from Share When I'm Home** for Who's home
+(`/api/mobile/presence/`, `/api/display/presence/`). Under **More → Displays**, family members can approve a wall and
+admins can open the Household Displays tab. Old `/m/` links open the corresponding `/app/` tab (and keep the tab through
+sign-in), and `/m/unlock/` opens `/signin/phone/`.
+Category push tokens for timers use
 `src/server/familyPush.ts` (optional `PUSH_DISPATCH_URL`); message and alert pushes stay on `src/server/push.ts`
 (APNs / FCM via `mobile_devices`). Clerk Bearer auth is documented in `docs/clerk.md`.

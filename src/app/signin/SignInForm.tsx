@@ -29,6 +29,11 @@ function destAfterSignIn(): string {
 function navigateHome(router: ReturnType<typeof useRouter>) {
   const next = destAfterSignIn();
   sessionStorage.removeItem(NEXT_KEY);
+  // App Router's router.replace drops fragments; keep /app/#shopping after sign-in.
+  if (next.includes("#")) {
+    window.location.replace(next);
+    return;
+  }
   router.replace(next);
 }
 
