@@ -28,6 +28,7 @@ export async function GET(req: Request, ctx: Ctx) {
 const prefs = z.object({
   notifyMessages: z.boolean().optional(),
   notifyAlerts: z.boolean().optional(),
+  notifyTimers: z.boolean().optional(),
   sharePresence: z.boolean().optional(),
   // Who's Home on the wall (Melvin, 2026-12-04): the name it shows and whether it shows arrival and leaving times.
   presenceName: z.string().trim().min(1).max(40).optional(),

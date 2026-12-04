@@ -175,7 +175,8 @@ const MIGRATIONS = [
     updated_at INTEGER NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS account_presence_places_by_account ON account_presence_places (account_id)`,
-  // Category push tokens for kitchen timers and family-list notices (`src/server/familyPush.ts`).
+  // Retired 2026-12-03: push tokens from the old `/m/` shell's `/api/family/push/`. Nothing reads or writes it any more
+  // (every push goes through `mobile_devices` and `src/server/push.ts`); kept because migrations only ever add.
   `CREATE TABLE IF NOT EXISTS account_push_tokens (
     id TEXT PRIMARY KEY,
     account_id TEXT NOT NULL,
@@ -215,6 +216,8 @@ const COLUMNS = [
   // Who's home from the app's geofence (Melvin, 2026-12-04): the name on the wall and whether it shows times.
   `ALTER TABLE mobile_devices ADD COLUMN presence_name TEXT`,
   `ALTER TABLE mobile_devices ADD COLUMN presence_show_time INTEGER NOT NULL DEFAULT 1`,
+  // Kitchen timer pushes per phone (2026-12-03), replacing the categories of the retired account_push_tokens.
+  `ALTER TABLE mobile_devices ADD COLUMN notify_timers INTEGER NOT NULL DEFAULT 1`,
 ];
 
 async function migrate(c: Client): Promise<void> {

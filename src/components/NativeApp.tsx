@@ -17,6 +17,7 @@ interface PublicDevice {
   push: boolean;
   notifyMessages: boolean;
   notifyAlerts: boolean;
+  notifyTimers: boolean;
   sharePresence: boolean;
   /** Who's Home on the wall (2026-12-04): the name it shows, and whether it shows when they left or got back. */
   presenceName: string | null;
@@ -150,7 +151,7 @@ export function ThisPhoneCard() {
   const device = reg?.device;
 
   async function save(
-    prefs: Partial<Pick<PublicDevice, "notifyMessages" | "notifyAlerts" | "sharePresence" | "presenceShowTime">> & {
+    prefs: Partial<Pick<PublicDevice, "notifyMessages" | "notifyAlerts" | "notifyTimers" | "sharePresence" | "presenceShowTime">> & {
       presenceName?: string;
     },
   ) {
@@ -223,11 +224,12 @@ export function ThisPhoneCard() {
             <div className="grid gap-2">
               <Toggle label="New Messages" checked={device.notifyMessages} onChange={(v) => void save({ notifyMessages: v })} />
               <Toggle label="Alerts and Laundry Done" checked={device.notifyAlerts} onChange={(v) => void save({ notifyAlerts: v })} />
+              <Toggle label="Kitchen Timers Done" checked={device.notifyTimers} onChange={(v) => void save({ notifyTimers: v })} />
             </div>
           ) : (
             <div className="grid gap-2">
               <p className="text-sm text-soft">
-                Get a notification when someone leaves a note, an alert reaches the wall or the laundry is done.
+                Get a notification when someone leaves a note, an alert reaches the wall, the laundry is done or a kitchen timer goes off.
               </p>
               <button type="button" className="btn-primary justify-self-start" disabled={busy === "push"} onClick={() => void enablePush()}>
                 {busy === "push" ? "Asking…" : "Turn On Notifications"}
