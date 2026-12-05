@@ -64,6 +64,8 @@ export interface WeatherData {
   today: { sunrise: string; sunset: string; /** Today's peak UV, when known. */ uvMax?: number };
   /** Highest pollen grains/m³ among the kinds Open-Meteo reports (often absent in North America). */
   pollen?: number;
+  /** Today stands out against the last three months (first snow, warmest day, coldest night); see `weatherNote`. */
+  note?: "firstSnow" | "warmest" | "coldest";
   hours: WeatherHour[];
   days: WeatherDay[];
 }

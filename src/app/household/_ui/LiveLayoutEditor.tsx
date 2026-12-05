@@ -275,6 +275,10 @@ export function LiveLayoutEditor({
           Open Full Preview ↗
         </a>
       </div>
+      <p className="text-xs text-soft">
+        Select a tile, then use the arrow keys to move it. Hold Shift and arrows to resize from the bottom-right corner;
+        Shift+Option (or Alt) and arrows resize from the top-left.
+      </p>
       <div
         ref={shell}
         className="relative w-full overflow-hidden rounded-2xl border border-line bg-black"
@@ -355,7 +359,8 @@ export function LiveLayoutEditor({
                 key={w.id}
                 role="button"
                 tabIndex={0}
-                aria-label={`${w.title || info.label}, ${w.w} by ${w.h} at column ${w.x + 1}, row ${w.y + 1}${onPhoto ? ", on photos" : ""}`}
+                aria-label={`${w.title || info.label}, ${w.w} by ${w.h} at column ${w.x + 1}, row ${w.y + 1}${onPhoto ? ", on photos" : ""}. Arrow keys move; Shift+arrows resize.`}
+                aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown"
                 aria-pressed={selected}
                 data-widget={w.id}
                 data-on-photo={onPhoto ? "1" : undefined}

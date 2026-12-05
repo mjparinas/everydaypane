@@ -2,7 +2,20 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 
-export function Tile({ label, value, hint, delta }: { label: string; value: string; hint?: string; delta?: number | null }) {
+export function Tile({
+  label,
+  value,
+  hint,
+  delta,
+  fromZero,
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+  delta?: number | null;
+  /** Prior period was empty, so a percent would be meaningless — say so instead of hiding the line. */
+  fromZero?: boolean;
+}) {
   return (
     <div className="rounded-2xl border border-line bg-panel p-4">
       <p className="text-xs font-semibold tracking-wide text-soft uppercase">{label}</p>
@@ -10,7 +23,9 @@ export function Tile({ label, value, hint, delta }: { label: string; value: stri
         {value}
         {hint ? <span className="ml-2 text-sm font-semibold text-soft">{hint}</span> : null}
       </p>
-      {delta != null && Number.isFinite(delta) ? (
+      {fromZero ? (
+        <p className="mt-1 text-xs font-semibold text-good">Up from none last period</p>
+      ) : delta != null && Number.isFinite(delta) ? (
         <p className={`mt-1 text-xs font-semibold ${delta >= 0 ? "text-good" : "text-bad"}`}>
           {delta >= 0 ? "+" : ""}
           {Math.round(delta)}% vs prior

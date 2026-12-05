@@ -75,7 +75,12 @@ export async function addDevice(
       "INSERT OR IGNORE INTO devices (id, account_id, name, token_hash, token_sealed, view_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
       [id, accountId, name, sha256(token), encrypt(token), viewId, now],
     );
-    if (inserted === 1) return { device: { id, accountId, name, viewId, createdAt: now, lastSeenAt: null }, token };
+    if (inserted === 1) {
+      const device = { id, accountId, name, viewId, createdAt: now, lastSeenAt: null };
+      const { recordEvent } = await import("./adminAnalytics");
+      await recordEvent("display_created", { name }, accountId, id, now);
+      return { device, token };
+    }
   }
   throw new Error("Could not generate a unique display address");
 }

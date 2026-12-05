@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { DashboardConfig } from "@/lib/config/schema";
 import type { AirData, WeatherData } from "@/lib/display/types";
 import { zonedFormatter } from "@/lib/timeZone";
+import { weatherNote, type NoteDay, type WeatherNote } from "@/lib/weatherNote";
 
 import { cached, getJson, type Cached } from "./cache";
 import { canadaCityUrl, fetchCanadaCityId, trimCanada } from "./weatherCanada";
@@ -141,6 +142,58 @@ export function maxPollen(raw: unknown): number | undefined {
   return values.length ? Math.round(Math.max(...values)) : undefined;
 }
 
+// First snow and weather extremes (Melvin, 2026-12-05): today against Open-Meteo's last 92 days. Its own call and
+// six-hour cache, keyed by place and day and always metric, so the 15-minute forecast stays small and households in
+// one town share it. Whichever provider drew the forecast, the history is Open-Meteo's, like UV and pollen.
+const historySchema = z.object({
+  daily: z.object({
+    time: z.array(z.string()),
+    temperature_2m_max: z.array(z.number().nullable()),
+    temperature_2m_min: z.array(z.number().nullable()),
+    snowfall_sum: z.array(z.number().nullable()),
+  }),
+});
+
+export function historyUrl(config: Pick<DashboardConfig, "location">): string {
+  const { latitude, longitude, timeZone } = config.location;
+  const p = new URLSearchParams({
+    latitude: latitude.toFixed(2),
+    longitude: longitude.toFixed(2),
+    timezone: timeZone,
+    daily: "temperature_2m_max,temperature_2m_min,snowfall_sum",
+    past_days: "92",
+    forecast_days: "1",
+  });
+  return `https://api.open-meteo.com/v1/forecast?${p}`;
+}
+
+export function trimHistory(raw: unknown): NoteDay[] {
+  const { daily } = historySchema.parse(raw);
+  return daily.time.map((date, i) => ({
+    date,
+    max: daily.temperature_2m_max[i] ?? null,
+    min: daily.temperature_2m_min[i] ?? null,
+    snow: daily.snowfall_sum[i] ?? null,
+  }));
+}
+
+/** Adds today's note to a forecast, or leaves it alone: the note is an extra and never costs the forecast. */
+async function addNote(config: DashboardConfig, data: WeatherData): Promise<WeatherData> {
+  const today = data.days[0]?.date;
+  if (!today) return data;
+  try {
+    const url = historyUrl(config);
+    const hit = await cached<{ note?: WeatherNote }>(`weather:note:${today}:${url}`, 6 * 60 * 60_000, async () => {
+      const note = weatherNote(trimHistory(await getJson(url)), today);
+      return note ? { note } : {};
+    });
+    if (hit.value.note) data.note = hit.value.note;
+  } catch {
+    // No history, no note.
+  }
+  return data;
+}
+
 async function openMeteoWeather(config: DashboardConfig, now: number): Promise<WeatherData> {
   const data = trimForecast(await getJson(forecastUrl(config)), config.units, now);
   try {
@@ -186,13 +239,13 @@ export function weather(config: DashboardConfig): Promise<Cached<WeatherData>> {
     const now = Date.now();
     if (provider === "environmentCanada") {
       try {
-        return await environmentCanadaWeather(config, now);
+        return await addNote(config, await environmentCanadaWeather(config, now));
       } catch {
         // Outside Canada, or GeoMet down: keep the wall useful with Open-Meteo.
-        return openMeteoWeather(config, now);
+        return addNote(config, await openMeteoWeather(config, now));
       }
     }
-    return openMeteoWeather(config, now);
+    return addNote(config, await openMeteoWeather(config, now));
   });
 }
 

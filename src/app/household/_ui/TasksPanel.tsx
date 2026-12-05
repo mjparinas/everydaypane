@@ -85,7 +85,7 @@ export function TasksPanel() {
       ) : (
         <>
           {status.error && <p className="text-sm text-bad">{status.error}</p>}
-          <p className="text-xs text-soft">Pick the lists that tasks widgets may show, then Save.</p>
+          <p className="text-xs text-soft">Pick the lists that tasks widgets may show, then Publish to Wall.</p>
           <div className="grid gap-2">
             {rows.map((r) => (
               <Toggle

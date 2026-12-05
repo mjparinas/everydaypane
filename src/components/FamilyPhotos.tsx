@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { familyAuthError, useFamilyAuth, useFamilyFetch } from "@/components/FamilyAuth";
+import { haptic } from "@/lib/haptics";
 import { isPicture, prepareUpload } from "@/lib/photoUpload";
 
 // Family photos from phones (Melvin, 2026-11-26: photo frame polish). On /family/ and `/d/<token>/edit/`: pick photos,
@@ -28,6 +29,7 @@ export function FamilyPhotos() {
   const [album, setAlbum] = useState("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const [note, setNote] = useState("");
   const [added, setAdded] = useState<Added[]>([]);
   const input = useRef<HTMLInputElement>(null);
 
@@ -54,8 +56,10 @@ export function FamilyPhotos() {
   async function upload(files: FileList | null) {
     if (!files?.length || !album) return;
     setError("");
+    setNote("");
     const list = [...files].filter(isPicture).slice(0, 30);
     let failed = 0;
+    let ok = 0;
     let reason = "";
     for (const [i, file] of list.entries()) {
       setBusy(list.length > 1 ? `Adding ${i + 1} of ${list.length}…` : "Adding…");
@@ -78,6 +82,7 @@ export function FamilyPhotos() {
           if (r.status === 401 || r.status === 429) break;
           continue;
         }
+        ok++;
         const preview = URL.createObjectURL(blob);
         previews.current.push(preview);
         const id = body.id;
@@ -88,7 +93,17 @@ export function FamilyPhotos() {
     }
     setBusy("");
     if (input.current) input.current.value = "";
-    if (failed) setError(`${failed === list.length ? "That didn't go up" : `${failed} of ${list.length} didn't go up`}. ${reason}`.trim());
+    // Full failure stays an error; a mixed result is a calm note (Melvin, 2026-12-05: photo uploads finishing).
+    if (failed && !ok) {
+      setError(`That didn't go up. ${reason}`.trim());
+      return;
+    }
+    if (ok) {
+      haptic("success");
+      const addedLine = ok === 1 ? "1 photo is on the wall next." : `${ok} photos are on the wall next.`;
+      if (failed) setNote(`${addedLine} ${failed === 1 ? "1 skipped." : `${failed} skipped.`}${reason ? ` ${reason}` : ""}`.trim());
+      else setNote(addedLine);
+    }
   }
 
   async function undo(item: Added) {
@@ -135,6 +150,11 @@ export function FamilyPhotos() {
       {error && (
         <p className="text-sm text-bad" role="alert">
           {error}
+        </p>
+      )}
+      {note && !error && (
+        <p className="text-sm font-semibold text-good" role="status">
+          {note}
         </p>
       )}
       {added.length > 0 && (

@@ -92,14 +92,28 @@ export async function GET(req: Request, ctx: Ctx) {
       return json({ automations: await getAutomations(), adminCount: [...(await import("@/server/env")).env.adminEmails()].length });
     case "system":
       return json(await systemHealth());
-    case "log":
+    case "log": {
+      const { query } = await import("@/server/db");
+      const product = await query<{ id: number; name: string; at: number; account_id: string | null; device_id: string | null }>(
+        `SELECT id, name, at, account_id, device_id FROM admin_events
+         WHERE name IN ('household_created', 'display_created', 'household_upgraded', 'trial_started')
+         ORDER BY at DESC LIMIT 100`,
+      );
       return json({
         entries: await listAudit({
           before: url.searchParams.get("before") ? Number(url.searchParams.get("before")) : undefined,
           who: url.searchParams.get("who") || undefined,
           what: url.searchParams.get("what") || undefined,
         }),
+        product: product.map((r) => ({
+          id: Number(r.id),
+          name: r.name,
+          at: Number(r.at),
+          accountId: r.account_id,
+          deviceId: r.device_id,
+        })),
       });
+    }
     case "inbox":
       return json(await inboxSummary());
     case "export": {

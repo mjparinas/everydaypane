@@ -15,7 +15,7 @@ import { loadSmartHome, useSmartHome, type SmartServiceStatus } from "./smartHom
 import { useAdmin } from "./store";
 
 const RESULTS: Record<string, string> = {
-  connected: "is connected. Add a Home Assistant tile, pick its provider and device.",
+  connected: "is connected. Add a Smart device tile, pick its provider and device.",
   cancelled: "Connecting was cancelled.",
   expired: "That took too long. Try connecting again.",
   failed: "didn't accept the connection. Try again.",

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { haptic } from "@/lib/haptics";
 import { clockText, isDone, timeLeft, type KitchenTimer } from "@/lib/timers";
 
 // Shared kitchen timers from the phone (Melvin, 2026-11-29: the phone is the wall's remote). Started here, they ring on
@@ -34,6 +35,7 @@ export function KitchenTimers() {
   const [pending, setPending] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [tick, setTick] = useState(0);
+  const [confirm, setConfirm] = useState("");
 
   useEffect(() => {
     let live = true;
@@ -69,6 +71,7 @@ export function KitchenTimers() {
 
   async function start(label: string, seconds: number) {
     setError("");
+    setConfirm("");
     setPending(true);
     const r = await post({ label, seconds });
     setPending(false);
@@ -77,6 +80,9 @@ export function KitchenTimers() {
       setError(body.error ?? "Couldn't start the timer. Try again.");
       return;
     }
+    // Close the loop: the wall picks it up on the next poll (Melvin, 2026-12-05).
+    setConfirm(`${label} is on the wall`);
+    haptic("success");
     setTick((n) => n + 1);
   }
 
@@ -116,6 +122,11 @@ export function KitchenTimers() {
       {error && (
         <p className="text-sm text-bad" role="alert">
           {error}
+        </p>
+      )}
+      {confirm && !error && (
+        <p className="text-sm font-semibold text-good" role="status">
+          {confirm}
         </p>
       )}
       {list.length > 0 ? (

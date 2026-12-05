@@ -15,6 +15,7 @@ import type {
   SchoolData,
   WeatherData,
 } from "@/lib/display/types";
+import { WEATHER_NOTE_LABELS } from "@/lib/weatherNote";
 
 // Morning brief (Melvin, 2026-11-26: "a morning brief that reads the day for you: Rain at 3, ferry delays, garbage
 // tonight, Sam's dentist at 4"). The server reads the feeds the household already has and this turns them into short
@@ -237,6 +238,11 @@ export function composeBrief(input: BriefInput): BriefData {
   if (input.school && day === "today" && (input.school.state === "closed" || input.school.state === "delayed"))
     push({ source: "school", icon: "🏫", text: input.school.summary, tone: "warn" });
   if (input.weather) push(weatherItem(input.weather, day, date, input.hour12));
+  // First snow, or a three-month record (Melvin, 2026-12-05). The note is about today, so tomorrow's brief skips it.
+  if (input.weather?.note && day === "today") {
+    const icon = input.weather.note === "firstSnow" ? "❄️" : "🌡️";
+    push({ source: "weather", icon, text: WEATHER_NOTE_LABELS[input.weather.note], tone: "" });
+  }
   if (input.calendar || input.countdowns) items.push(...calendarItems(input, date, day));
   if (input.garbage) push(garbageItem(input.garbage, date, today, hour));
   // Ferries and traffic are live readings, only worth saying about the rest of today.

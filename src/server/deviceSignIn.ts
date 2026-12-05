@@ -148,6 +148,43 @@ export async function approveDeviceSignIn(
   return json({ ok: true, message: `Approved. Unlocking ${device.name} now.` });
 }
 
+export type DeviceApprovalStatus = "approved" | "claimed" | "expired";
+
+/**
+ * The phone that approved a code asks whether the wall has finished unlocking, so it can say so ("Kitchen is
+ * unlocked.") instead of leaving the person looking at the wall to find out. Answers only the member who approved
+ * that code, in their household; anything else reads as expired, so a code tells a stranger nothing.
+ */
+export async function deviceSignInStatus(
+  req: Request,
+  session: { email: string; accountId: string },
+  rawCode: string,
+  now = Date.now(),
+): Promise<Response> {
+  if (!(await rateLimit(`device-signin-status:${clientIp(req)}`, 120, 15 * 60_000, now))) {
+    return json({ error: "Too many tries. Wait a bit." }, 429);
+  }
+  const expired = { status: "expired" as DeviceApprovalStatus };
+  const code = normalizeDeviceCode(rawCode);
+  if (!code) return json(expired);
+  const rows = await query<{
+    email: string | null;
+    account_id: string | null;
+    device_id: string | null;
+    expires_at: number;
+    approved_at: number | null;
+    claimed_at: number | null;
+  }>("SELECT email, account_id, device_id, expires_at, approved_at, claimed_at FROM device_sign_ins WHERE code_hash = ?", [sha256(code)]);
+  const row = rows[0];
+  if (!row || row.approved_at == null || !row.device_id) return json(expired);
+  if (row.email !== session.email || row.account_id !== session.accountId) return json(expired);
+  const device = await deviceForAccount(session.accountId, row.device_id);
+  if (!device) return json(expired);
+  if (row.claimed_at != null) return json({ status: "claimed" as DeviceApprovalStatus, name: device.name });
+  if (Number(row.expires_at) <= now) return json(expired);
+  return json({ status: "approved" as DeviceApprovalStatus, name: device.name });
+}
+
 /** Display polls with its poll secret until the phone approves. */
 export async function pollDeviceSignIn(req: Request, rawCode: string, pollSecret: string, now = Date.now()): Promise<Response> {
   // Unlock UI polls every 2 s for up to 10 minutes (~300 hits). 120/15 min used to silence the wall after ~4 min

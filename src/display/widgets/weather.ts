@@ -1,4 +1,5 @@
 import type { WeatherData } from "@/lib/display/types";
+import { WEATHER_NOTE_LABELS } from "@/lib/weatherNote";
 
 import { subscribe } from "../api";
 import { fill, h, svg } from "../dom";
@@ -71,7 +72,12 @@ export const weather: Mount<"weather"> = (el, w, ctx) => {
       );
     }
     const notes = weatherNotes(d, w.showUv, w.showPollen);
-    if (notes) parts.push(h("div", { class: "wx-extra" }, notes));
+    // First snow or a three-month record leads the line in the accent colour (Melvin, 2026-12-05).
+    const special = d.note ? WEATHER_NOTE_LABELS[d.note] : "";
+    if (special || notes)
+      parts.push(
+        h("div", { class: "wx-extra" }, special ? h("span", { class: "wx-note" }, special) : null, special && notes ? " · " : null, notes),
+      );
     if (w.showHourly) {
       parts.push(
         h(

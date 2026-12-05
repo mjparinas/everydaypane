@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { familyAuthError, useFamilyAuth, useFamilyFetch } from "@/components/FamilyAuth";
 import { wallAmPm } from "@/display/format";
+import { haptic } from "@/lib/haptics";
 
 import { MessageNotesSkeleton } from "./Skeleton";
 
@@ -78,6 +79,7 @@ export function MessageBoard() {
   const [expiry, setExpiry] = useState<string>("24");
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
+  const [postedNote, setPostedNote] = useState("");
   // The name this phone posted with last time, and whether its field is open again.
   const [savedName, setSavedName] = useState("");
   const [editingName, setEditingName] = useState(false);
@@ -117,6 +119,7 @@ export function MessageBoard() {
     e.preventDefault();
     setSending(true);
     setError("");
+    setPostedNote("");
     try {
       localStorage.setItem(NAME_KEY, author.trim());
     } catch {
@@ -129,10 +132,13 @@ export function MessageBoard() {
       body: JSON.stringify({ author, text, colour, expiresInHours: expiry ? Number(expiry) : null }),
     });
     setSending(false);
-    const body = (await r.json().catch(() => ({}))) as { error?: string };
+    const body = (await r.json().catch(() => ({}))) as { error?: string; instant?: boolean };
     if (!r.ok) return setError(body.error ?? "Couldn't post that.");
     setText("");
     setEditingName(false);
+    // Household walls hear it over the long-poll; Free walls on their 30-second timer.
+    setPostedNote(body.instant ? "On the wall" : "On the wall within 30 seconds");
+    haptic("success");
     void load();
   }
 
@@ -229,6 +235,11 @@ export function MessageBoard() {
         {error && (
           <p className="text-sm text-bad" role="alert">
             {error}
+          </p>
+        )}
+        {postedNote && !error && (
+          <p className="text-sm font-semibold text-good" role="status">
+            {postedNote}
           </p>
         )}
       </form>

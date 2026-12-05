@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { defaultConfig } from "@/lib/config/defaults";
 
-import { aqhi, forecastUrl, maxPollen, pollenUrl, trimAir, trimForecast } from "./weather";
+import { aqhi, forecastUrl, historyUrl, maxPollen, pollenUrl, trimAir, trimForecast, trimHistory } from "./weather";
 
 const forecast = {
   current: { temperature_2m: 6.4, apparent_temperature: 3.2, weather_code: 61, is_day: 1, wind_speed_10m: 14.6, relative_humidity_2m: 88 },
@@ -115,5 +115,29 @@ describe("air quality", () => {
       },
     };
     expect(trimAir(raw, 1, "2026-11-17T13:00")).toEqual({ updatedAt: 1, aqhi: 10, usAqi: 42, pm25: 8.3 });
+  });
+
+  it("asks Open-Meteo for three months of highs, lows and snow for the note", () => {
+    const c = defaultConfig();
+    const url = new URL(historyUrl(c));
+    expect(url.searchParams.get("past_days")).toBe("92");
+    expect(url.searchParams.get("daily")).toBe("temperature_2m_max,temperature_2m_min,snowfall_sum");
+    expect(url.searchParams.get("forecast_days")).toBe("1");
+  });
+
+  it("trims history days for the note", () => {
+    expect(
+      trimHistory({
+        daily: {
+          time: ["2026-12-01", "2026-12-02"],
+          temperature_2m_max: [8.2, null],
+          temperature_2m_min: [1.1, -2],
+          snowfall_sum: [0, 1.5],
+        },
+      }),
+    ).toEqual([
+      { date: "2026-12-01", max: 8.2, min: 1.1, snow: 0 },
+      { date: "2026-12-02", max: null, min: -2, snow: 1.5 },
+    ]);
   });
 });

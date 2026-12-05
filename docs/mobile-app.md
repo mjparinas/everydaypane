@@ -128,11 +128,11 @@ Both stores need:
 ### 6. Notes for App Review (paste into App Store Connect › App Review Information)
 
 > Everydaypane is the companion app for a family's kitchen wall display. Native features: push notifications for
-> family messages and local emergency alerts, a Share extension that sends photos to the family photo frame and text
-> to the shopping list, a home-screen widget with tonight's dinner, the shopping list and chores, and a wall mode that
-> keeps an iPad awake as the family display. Plans are not sold or advertised in the app (guideline 3.1.3(b),
-> multiplatform service). Location is optional and used only to tell the household when this phone arrives or leaves
-> home.
+> family messages and local emergency alerts, light haptics when a tick or note reaches the wall, a Share extension
+> that sends photos to the family photo frame and text to the shopping list, a home-screen widget with tonight's
+> dinner, the shopping list and chores, and a wall mode that keeps an iPad awake as the family display. Plans are not
+> sold or advertised in the app (guideline 3.1.3(b), multiplatform service). Location is optional and used only to
+> tell the household when this phone arrives or leaves home.
 
 Two Apple rules to keep in mind:
 

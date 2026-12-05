@@ -384,20 +384,48 @@ function useFetch<T>(path: string, deps: unknown[] = []) {
   return { data, error, reload };
 }
 
+const SEEN_KEY = "ep-admin-seen-at";
+const EVENT_LABELS: Record<string, string> = {
+  household_created: "New household",
+  display_created: "New wall",
+  household_upgraded: "Household upgraded",
+  trial_started: "Trial started",
+};
+
 function OverviewTab({ days, onJump }: { days: number; onJump: (t: string) => void }) {
   const { data, error } = useFetch<{
     signups: number;
     signupsDelta: number | null;
+    signupsFromZero?: boolean;
     displays: number;
     displaysDelta: number | null;
+    displaysFromZero?: boolean;
     free: number;
     paid: number;
     grossMrr: number;
+    milestones?: string[];
+    recent?: { name: string; at: number; accountId: string | null }[];
     needsYou: { key: string; title: string; detail: string; href?: string }[];
     dailySignups: { day: string; n: number }[];
   }>(`/api/admin/overview/?days=${days}`, [days]);
+  const [seenAt] = useState(() => {
+    try {
+      const raw = localStorage.getItem(SEEN_KEY);
+      return raw ? Number(raw) : 0;
+    } catch {
+      return 0;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(SEEN_KEY, String(Date.now()));
+    } catch {
+      // Private browsing: no "since you last looked".
+    }
+  }, []);
   if (error) return <p className="text-bad">{error}</p>;
   if (!data) return <Bones />;
+  const since = (data.recent ?? []).filter((e) => e.at > seenAt);
   const jumps = [
     { tab: "To Do", label: "To Do" },
     { tab: "Households", label: "Households" },
@@ -427,6 +455,23 @@ function OverviewTab({ days, onJump }: { days: number; onJump: (t: string) => vo
       ) : (
         <p className="rounded-xl border border-line bg-panel px-3 py-2 text-sm text-soft">Nothing waiting — cockpit is clear.</p>
       )}
+      {(since.length > 0 || (data.milestones?.length ?? 0) > 0) && (
+        <Card title="Good News" sub={seenAt ? "Since you last looked" : "Recent wins"}>
+          <ul className="grid gap-1 text-sm">
+            {(data.milestones ?? []).map((m) => (
+              <li key={m} className="font-semibold text-good">
+                {m}
+              </li>
+            ))}
+            {since.map((e) => (
+              <li key={`${e.name}-${e.at}`} className="text-soft">
+                <span className="font-semibold text-ink">{EVENT_LABELS[e.name] ?? e.name}</span>
+                {e.accountId ? ` · ${e.accountId}` : ""} · {when(e.at)}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
       <div className="flex flex-wrap gap-1">
         {jumps.map((j) => (
           <button key={j.tab} type="button" className="btn-ghost text-sm" onClick={() => onJump(j.tab)}>
@@ -435,8 +480,8 @@ function OverviewTab({ days, onJump }: { days: number; onJump: (t: string) => vo
         ))}
       </div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Tile label="New Households" value={String(data.signups)} delta={data.signupsDelta} />
-        <Tile label="New Displays" value={String(data.displays)} delta={data.displaysDelta} />
+        <Tile label="New Households" value={String(data.signups)} delta={data.signupsDelta} fromZero={data.signupsFromZero} />
+        <Tile label="New Displays" value={String(data.displays)} delta={data.displaysDelta} fromZero={data.displaysFromZero} />
         <Tile label="Free / Household" value={`${data.free} / ${data.paid}`} />
         <Tile label="Est. gross MRR" value={`$${data.grossMrr}`} hint="USD" />
       </div>
@@ -1295,6 +1340,7 @@ function HouseholdsTab({
           onClick={() =>
             void fetch("/api/admin/export/?type=households")
               .then(async (r) => {
+                if (!r.ok) throw new Error("export");
                 const blob = await r.blob();
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement("a");
@@ -1303,13 +1349,16 @@ function HouseholdsTab({
                 a.click();
                 URL.revokeObjectURL(url);
               })
-              .catch(() => undefined)
+              .catch(() => flash("Couldn't download the CSV.", { bad: true }))
           }
         >
           CSV
         </button>
       }
     >
+      {data.households.length === 0 ? (
+        <p className="text-sm text-soft">{q.trim() ? "No households match that search." : "No households yet."}</p>
+      ) : null}
       {canWrite && selectedCount > 0 ? (
         <div className="mb-3 grid gap-2 rounded-xl border border-line bg-bg px-3 py-3">
           <p className="text-sm font-semibold">
@@ -1357,45 +1406,47 @@ function HouseholdsTab({
           </form>
         </div>
       ) : null}
-      <Table
-        headers={canWrite ? ["", "Name", "Plan", "Displays", "Members", ""] : ["Name", "Plan", "Displays", "Members", ""]}
-        rows={data.households.map((h) => {
-          const openBtn = (
-            <button key="o" type="button" className="btn-ghost text-sm" onClick={() => onOpen(h.id)}>
-              Open
-            </button>
-          );
-          const cells: ReactNode[] = [
-            <div key="n">
-              <p className="font-semibold">{h.name}</p>
-              <p className="font-mono text-xs text-soft">{h.id}</p>
-            </div>,
-            `${h.plan === "paid" ? "Household" : "Free"}${h.hasStripe ? " · Stripe" : ""}`,
-            String(h.deviceCount),
-            h.members.map((m) => m.email).join(", ") || "—",
-            openBtn,
-          ];
-          if (canWrite) {
-            cells.unshift(
-              <input
-                key="c"
-                type="checkbox"
-                checked={selected.has(h.id)}
-                aria-label={`Select ${h.name}`}
-                onChange={() => {
-                  setSelected((prev) => {
-                    const next = new Set(prev);
-                    if (next.has(h.id)) next.delete(h.id);
-                    else next.add(h.id);
-                    return next;
-                  });
-                }}
-              />,
+      {data.households.length > 0 ? (
+        <Table
+          headers={canWrite ? ["", "Name", "Plan", "Displays", "Members", ""] : ["Name", "Plan", "Displays", "Members", ""]}
+          rows={data.households.map((h) => {
+            const openBtn = (
+              <button key="o" type="button" className="btn-ghost text-sm" onClick={() => onOpen(h.id)}>
+                Open
+              </button>
             );
-          }
-          return cells;
-        })}
-      />
+            const cells: ReactNode[] = [
+              <div key="n">
+                <p className="font-semibold">{h.name}</p>
+                <p className="font-mono text-xs text-soft">{h.id}</p>
+              </div>,
+              `${h.plan === "paid" ? "Household" : "Free"}${h.hasStripe ? " · Stripe" : ""}`,
+              String(h.deviceCount),
+              h.members.map((m) => m.email).join(", ") || "—",
+              openBtn,
+            ];
+            if (canWrite) {
+              cells.unshift(
+                <input
+                  key="c"
+                  type="checkbox"
+                  checked={selected.has(h.id)}
+                  aria-label={`Select ${h.name}`}
+                  onChange={() => {
+                    setSelected((prev) => {
+                      const next = new Set(prev);
+                      if (next.has(h.id)) next.delete(h.id);
+                      else next.add(h.id);
+                      return next;
+                    });
+                  }}
+                />,
+              );
+            }
+            return cells;
+          })}
+        />
+      ) : null}
       {canWrite && ids.length > 0 ? (
         <p className="mt-2 text-xs text-soft">
           <button type="button" className="btn-ghost text-xs" onClick={() => setSelected(allSelected ? new Set() : new Set(ids))}>
@@ -1459,7 +1510,8 @@ function DisplaysTab({
           </button>
         }
       >
-        {!d && <Bones />}
+        {detail.error && <p className="text-bad">{detail.error}</p>}
+        {!d && !detail.error && <Bones />}
         {d && (
           <div className="grid gap-3 text-sm">
             <p>
@@ -1508,33 +1560,37 @@ function DisplaysTab({
   if (!data) return <Bones />;
   return (
     <Card title="Displays">
-      <Table
-        headers={["Name", "Household", "Last seen", ""]}
-        rows={data.displays.map((d) => [
-          <div key="n">
-            {d.name}
-            {d.isTest ? <span className="ml-1 text-xs text-soft">test</span> : null}
-            <p className="font-mono text-xs text-soft">{d.id}</p>
-          </div>,
-          <button
-            key="h"
-            type="button"
-            className="text-left font-semibold text-brand hover:underline"
-            onClick={() => onOpenHousehold(d.accountId)}
-          >
-            {d.accountName}
-          </button>,
-          d.lastSeenAt ? day(d.lastSeenAt) : "—",
-          <div key="a" className="flex flex-wrap gap-1">
-            <button type="button" className="btn-ghost text-sm" onClick={() => onOpen(d.id)}>
-              Open
-            </button>
-            <button type="button" className="btn-ghost text-sm" onClick={() => onOpenHousehold(d.accountId)}>
-              Household
-            </button>
-          </div>,
-        ])}
-      />
+      {data.displays.length === 0 ? (
+        <p className="text-sm text-soft">{q.trim() ? "No displays match that search." : "No displays yet."}</p>
+      ) : (
+        <Table
+          headers={["Name", "Household", "Last seen", ""]}
+          rows={data.displays.map((d) => [
+            <div key="n">
+              {d.name}
+              {d.isTest ? <span className="ml-1 text-xs text-soft">test</span> : null}
+              <p className="font-mono text-xs text-soft">{d.id}</p>
+            </div>,
+            <button
+              key="h"
+              type="button"
+              className="text-left font-semibold text-brand hover:underline"
+              onClick={() => onOpenHousehold(d.accountId)}
+            >
+              {d.accountName}
+            </button>,
+            d.lastSeenAt ? day(d.lastSeenAt) : "—",
+            <div key="a" className="flex flex-wrap gap-1">
+              <button type="button" className="btn-ghost text-sm" onClick={() => onOpen(d.id)}>
+                Open
+              </button>
+              <button type="button" className="btn-ghost text-sm" onClick={() => onOpenHousehold(d.accountId)}>
+                Household
+              </button>
+            </div>,
+          ])}
+        />
+      )}
     </Card>
   );
 }
@@ -1830,45 +1886,63 @@ function LogTab() {
   const path = `/api/admin/log/?who=${encodeURIComponent(whoQ)}&what=${encodeURIComponent(whatQ)}`;
   const { data, error } = useFetch<{
     entries: { id: number; at: number; admin: string; action: string; target: string | null; detail: string | null }[];
+    product?: { id: number; at: number; name: string; accountId: string | null; deviceId: string | null }[];
   }>(path, [whoQ, whatQ]);
   if (error) return <p className="text-bad">{error}</p>;
   return (
-    <Card
-      title="Audit Log"
-      sub="Staff actions on households, flags, codes, and plans"
-      right={
-        <div className="flex flex-wrap gap-2">
-          <label className="grid gap-0.5 text-xs font-semibold text-soft">
-            Staff Email
-            <input
-              className="field w-40 font-normal text-sm text-ink"
-              placeholder="e.g. you@"
-              value={who}
-              onChange={(e) => setWho(e.target.value)}
-            />
-          </label>
-          <label className="grid gap-0.5 text-xs font-semibold text-soft">
-            Action Starts With
-            <input
-              className="field w-40 font-normal text-sm text-ink"
-              placeholder="e.g. plan. or flag."
-              value={what}
-              onChange={(e) => setWhat(e.target.value)}
-            />
-          </label>
-        </div>
-      }
-    >
-      {!data && <Bones />}
-      {data && data.entries.length === 0 && (
-        <p className="text-sm text-soft">{whoQ || whatQ ? "No entries match these filters." : "No audited actions yet."}</p>
-      )}
-      {data && data.entries.length > 0 && (
-        <Table
-          headers={["When", "Staff", "Action", "Target"]}
-          rows={data.entries.map((e) => [when(e.at), e.admin, e.action, e.target || "—"])}
-        />
-      )}
-    </Card>
+    <>
+      <Card title="Product" sub="Sign-ups, new walls, trials and upgrades">
+        {!data && <Bones />}
+        {data && (data.product?.length ?? 0) === 0 && <p className="text-sm text-soft">No product events yet.</p>}
+        {data && (data.product?.length ?? 0) > 0 && (
+          <Table
+            headers={["When", "Event", "Household", "Display"]}
+            rows={(data.product ?? []).map((e) => [
+              when(e.at),
+              EVENT_LABELS[e.name] ?? e.name,
+              e.accountId || "—",
+              e.deviceId || "—",
+            ])}
+          />
+        )}
+      </Card>
+      <Card
+        title="Audit Log"
+        sub="Staff actions on households, flags, codes, and plans"
+        right={
+          <div className="flex flex-wrap gap-2">
+            <label className="grid gap-0.5 text-xs font-semibold text-soft">
+              Staff Email
+              <input
+                className="field w-40 font-normal text-sm text-ink"
+                placeholder="e.g. you@"
+                value={who}
+                onChange={(e) => setWho(e.target.value)}
+              />
+            </label>
+            <label className="grid gap-0.5 text-xs font-semibold text-soft">
+              Action Starts With
+              <input
+                className="field w-40 font-normal text-sm text-ink"
+                placeholder="e.g. plan. or flag."
+                value={what}
+                onChange={(e) => setWhat(e.target.value)}
+              />
+            </label>
+          </div>
+        }
+      >
+        {!data && <Bones />}
+        {data && data.entries.length === 0 && (
+          <p className="text-sm text-soft">{whoQ || whatQ ? "No entries match these filters." : "No audited actions yet."}</p>
+        )}
+        {data && data.entries.length > 0 && (
+          <Table
+            headers={["When", "Staff", "Action", "Target"]}
+            rows={data.entries.map((e) => [when(e.at), e.admin, e.action, e.target || "—"])}
+          />
+        )}
+      </Card>
+    </>
   );
 }

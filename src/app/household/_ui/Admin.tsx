@@ -127,7 +127,7 @@ function SaveBar({ compact }: { compact?: boolean }) {
   return (
     <div className={`flex min-w-0 items-center gap-2 ${compact ? "w-full justify-between" : ""}`}>
       <p
-        className={`min-w-0 truncate text-sm ${compact ? "flex-1" : "hidden sm:block"} ${
+        className={`min-w-0 truncate text-sm ${compact ? "flex-1" : status.kind === "saved" && !dirty ? "block" : "hidden sm:block"} ${
           status.kind === "conflict" || status.kind === "invalid" || status.kind === "error" ? "text-bad" : "text-soft"
         }`}
         role="status"
@@ -168,9 +168,27 @@ function SaveBar({ compact }: { compact?: boolean }) {
 function MobileSaveDock() {
   const status = useAdmin((s) => s.status);
   const dirty = useDirty();
-  // Thumb-reach Publish when there's something to do (or a conflict) — not for every idle visit.
-  if (!dirty && status.kind !== "conflict" && status.kind !== "saving" && status.kind !== "error" && status.kind !== "invalid") {
+  const { isPaid } = usePlan();
+  // Thumb-reach Publish when there's something to do (or a conflict), and keep the "Published" line visible on a
+  // narrow screen after a successful publish (Melvin, 2026-12-05: confirmation was hidden under sm).
+  if (
+    !dirty &&
+    status.kind !== "conflict" &&
+    status.kind !== "saving" &&
+    status.kind !== "error" &&
+    status.kind !== "invalid" &&
+    status.kind !== "saved"
+  ) {
     return null;
+  }
+  if (!dirty && status.kind === "saved") {
+    return (
+      <div className="fixed inset-x-0 bottom-14 z-[21] border-t border-line bg-panel px-3 py-2 md:hidden" role="status">
+        <p className="text-sm text-soft">
+          {isPaid ? "Published. Displays update right away." : "Published. Displays update within 30 seconds."}
+        </p>
+      </div>
+    );
   }
   return (
     <div className="fixed inset-x-0 bottom-14 z-[21] border-t border-line bg-panel px-3 py-2 md:hidden">
