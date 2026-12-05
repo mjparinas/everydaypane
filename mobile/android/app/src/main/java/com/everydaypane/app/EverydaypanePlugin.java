@@ -2,6 +2,9 @@ package com.everydaypane.app;
 
 import android.Manifest;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
@@ -80,11 +83,18 @@ public class EverydaypanePlugin extends Plugin {
         JSObject r = new JSObject();
         r.put("platform", "android");
         r.put("pushEnv", "production");
-        String version = "";
+        PackageManager packages = getContext().getPackageManager();
+        String packageName = getContext().getPackageName();
         try {
-            version = getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0).versionName;
-        } catch (Exception ignored) {}
-        r.put("version", version);
+            PackageInfo info = packages.getPackageInfo(packageName, 0);
+            r.put("version", info.versionName);
+            r.put("versionCode", Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode);
+            r.put("debug", (info.applicationInfo.flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0);
+            String installer = Build.VERSION.SDK_INT >= 30
+                ? packages.getInstallSourceInfo(packageName).getInstallingPackageName()
+                : packages.getInstallerPackageName(packageName);
+            r.put("installedFromPlay", "com.android.vending".equals(installer));
+        } catch (PackageManager.NameNotFoundException ignored) {}
         String model = Build.MODEL == null ? "Android" : Build.MODEL;
         r.put("deviceName", model.length() > 60 ? model.substring(0, 60) : model);
         call.resolve(r);

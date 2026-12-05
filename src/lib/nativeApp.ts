@@ -28,8 +28,18 @@ export interface LocationState {
 
 type Listener = { remove: () => Promise<void> | void };
 
+export interface NativeAppInfo {
+  platform: "ios" | "android";
+  pushEnv: "production" | "sandbox";
+  version: string;
+  deviceName: string;
+  versionCode?: number;
+  installedFromPlay?: boolean;
+  debug?: boolean;
+}
+
 interface EverydaypanePlugin {
-  info(): Promise<{ platform: "ios" | "android"; pushEnv: "production" | "sandbox"; version: string; deviceName: string }>;
+  info(): Promise<NativeAppInfo>;
   getSession(): Promise<NativeSession>;
   setSession(opts: { deviceId: string; appToken: string | null; baseUrl: string }): Promise<void>;
   clearSession(): Promise<void>;

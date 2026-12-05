@@ -1,8 +1,9 @@
 "use client";
 
-import { useSyncExternalStore, type ReactNode } from "react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { SignOut } from "@/app/family/SignOut";
+import { AndroidAppUpdates, useAndroidAppUpdates } from "@/components/AndroidAppUpdates";
 import { DeleteAccount } from "@/components/DeleteAccount";
 import { FamilyEvents } from "@/components/FamilyEvents";
 import { FamilyPhotos } from "@/components/FamilyPhotos";
@@ -47,7 +48,11 @@ export function AppHome({ isAdmin, name }: { isAdmin: boolean; name: string | nu
     () => tabFromHash(window.location.hash),
     () => "notes" as AppTab,
   );
+  const [jumpToUpdate, setJumpToUpdate] = useState(false);
+  const updates = useAndroidAppUpdates();
+  const availableUpdate = updates.release?.update;
   const open = (t: AppTab) => {
+    setJumpToUpdate(false);
     if (t === tab) return window.scrollTo({ top: 0, behavior: "smooth" });
     window.location.hash = t === "notes" ? "" : t;
     // An empty hash leaves a bare "#"; tidy it without adding another history entry.
@@ -80,6 +85,21 @@ export function AppHome({ isAdmin, name }: { isAdmin: boolean; name: string | nu
       </header>
 
       <main className="mx-auto grid w-full max-w-xl gap-4 p-4" style={{ paddingBottom: "calc(6rem + env(safe-area-inset-bottom))" }}>
+        {availableUpdate && tab !== "more" && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-panel p-3 text-sm">
+            <p>Android {availableUpdate.version} is available.</p>
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={() => {
+                open("more");
+                setJumpToUpdate(true);
+              }}
+            >
+              View Update
+            </button>
+          </div>
+        )}
         {tab === "notes" && (
           <>
             <QuickActions open={open} />
@@ -90,7 +110,7 @@ export function AppHome({ isAdmin, name }: { isAdmin: boolean; name: string | nu
         {tab === "shopping" && <ShoppingList />}
         {tab === "meals" && <MealPlanner />}
         {tab === "chores" && <KidsChores />}
-        {tab === "more" && <More isAdmin={isAdmin} />}
+        {tab === "more" && <More isAdmin={isAdmin} appUpdates={<AndroidAppUpdates updates={updates} jumpToUpdate={jumpToUpdate} />} />}
       </main>
 
       <nav
@@ -157,7 +177,7 @@ function QuickActions({ open }: { open: (t: AppTab) => void }) {
   );
 }
 
-function More({ isAdmin }: { isAdmin: boolean }) {
+function More({ isAdmin, appUpdates }: { isAdmin: boolean; appUpdates: ReactNode }) {
   return (
     <>
       <Section id="more-timers" title="Kitchen Timers">
@@ -170,7 +190,7 @@ function More({ isAdmin }: { isAdmin: boolean }) {
       <Section id="more-calendar" title="Family Calendar">
         <FamilyEvents />
       </Section>
-      <ThisPhoneCard />
+      <ThisPhoneCard>{appUpdates}</ThisPhoneCard>
       <InstallPrompt />
       <Section id="more-displays" title="Displays">
         <div className="flex flex-wrap gap-2">
