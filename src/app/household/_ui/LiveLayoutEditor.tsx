@@ -276,8 +276,8 @@ export function LiveLayoutEditor({
         </a>
       </div>
       <p className="text-xs text-soft">
-        Select a tile, then use the arrow keys to move it. Hold Shift and arrows to resize from the bottom-right corner;
-        Shift+Option (or Alt) and arrows resize from the top-left.
+        Select a tile, then use the arrow keys to move it. Hold Shift and arrows to resize from the bottom-right corner; Shift+Option (or
+        Alt) and arrows resize from the top-left.
       </p>
       <div
         ref={shell}

@@ -1897,12 +1897,7 @@ function LogTab() {
         {data && (data.product?.length ?? 0) > 0 && (
           <Table
             headers={["When", "Event", "Household", "Display"]}
-            rows={(data.product ?? []).map((e) => [
-              when(e.at),
-              EVENT_LABELS[e.name] ?? e.name,
-              e.accountId || "—",
-              e.deviceId || "—",
-            ])}
+            rows={(data.product ?? []).map((e) => [when(e.at), EVENT_LABELS[e.name] ?? e.name, e.accountId || "—", e.deviceId || "—"])}
           />
         )}
       </Card>

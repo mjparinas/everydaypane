@@ -127,7 +127,7 @@ function SaveBar({ compact }: { compact?: boolean }) {
   return (
     <div className={`flex min-w-0 items-center gap-2 ${compact ? "w-full justify-between" : ""}`}>
       <p
-        className={`min-w-0 truncate text-sm ${compact ? "flex-1" : status.kind === "saved" && !dirty ? "block" : "hidden sm:block"} ${
+        className={`min-w-0 truncate text-sm ${compact ? "flex-1" : "hidden sm:block"} ${
           status.kind === "conflict" || status.kind === "invalid" || status.kind === "error" ? "text-bad" : "text-soft"
         }`}
         role="status"
@@ -182,8 +182,10 @@ function MobileSaveDock() {
     return null;
   }
   if (!dirty && status.kind === "saved") {
+    // Phones only: the header status is `hidden sm:block`, so this closes the loop under sm without duplicating it
+    // for the desktop e2e (strict mode matches both when both are in the DOM and visible).
     return (
-      <div className="fixed inset-x-0 bottom-14 z-[21] border-t border-line bg-panel px-3 py-2 md:hidden" role="status">
+      <div className="fixed inset-x-0 bottom-14 z-[21] border-t border-line bg-panel px-3 py-2 sm:hidden" role="status">
         <p className="text-sm text-soft">
           {isPaid ? "Published. Displays update right away." : "Published. Displays update within 30 seconds."}
         </p>
