@@ -404,7 +404,7 @@ export function LiveLayoutEditor({
           type="button"
           className="absolute right-2 bottom-2 z-20 rounded-full border border-white/30 bg-black/70 px-3 py-1 text-xs font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-50"
           aria-label={previewMode === "night" ? "Show day mode" : "Show night mode"}
-          disabled={!listening}
+          disabled={!listening || !stageKnown}
           onClick={() => {
             const doc = frame.current?.contentDocument;
             const control = doc?.querySelector<HTMLButtonElement>(".preview-mode");

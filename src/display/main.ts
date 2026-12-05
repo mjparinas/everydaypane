@@ -61,7 +61,8 @@ let wallMode: WallModeOverride | null = null;
 let modeButton: HTMLButtonElement | null = null;
 
 function announcePreviewLayout() {
-  if (!PREVIEW) return;
+  // The editor uses these bounds to align its hit targets and enable Day/Night after the first render.
+  if (!PREVIEW || !shownView) return;
   const appRect = app.getBoundingClientRect();
   const stageRect = stage.getBoundingClientRect();
   const rect = {
@@ -229,6 +230,12 @@ function applyTheme(theme: Theme, palette: Palette, mode: string) {
   document.documentElement.dataset.font = theme.font;
   document.documentElement.classList.toggle("glass", theme.glass);
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", palette.background);
+  // An editor draft can apply the first theme before the preview's state request returns.
+  if (modeButton) {
+    modeButton.disabled = false;
+    modeButton.textContent = mode === "night" ? "Night" : "Day";
+    modeButton.setAttribute("aria-label", mode === "night" ? "Show day mode" : "Show night mode");
+  }
 }
 
 function cellClass(placed: PlacedWidget): string {
@@ -358,11 +365,6 @@ function render(force = false) {
   const now = new Date();
   const { view, period, theme, palette, dimLevel } = pick(p, now);
   const mode = palette === theme.night ? "night" : "day";
-  if (modeButton) {
-    modeButton.disabled = false;
-    modeButton.textContent = mode === "night" ? "Night" : "Day";
-    modeButton.setAttribute("aria-label", mode === "night" ? "Show day mode" : "Show night mode");
-  }
   const screen = idleTheme(p);
   if (screen) applyTheme(screen, mode === "night" ? screen.night : screen.day, mode);
   else applyTheme(theme, palette, mode);

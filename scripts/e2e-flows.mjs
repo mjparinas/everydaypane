@@ -267,26 +267,35 @@ export const flows = [
   {
     name: "the admin panel resizes a widget and saves it",
     async run({ page, base, expect }) {
-      // A fresh load: earlier flows changed the settings behind this page's back.
-      await page.goto(`${base}/household/`);
-      await page.reload();
-      await page.getByTestId("grid-editor").waitFor();
-      const mode = page.getByRole("button", { name: "Show night mode" });
-      await mode.waitFor();
       const preview = page.frameLocator('iframe[title="Preview of This View"]');
-      await page.locator('[data-testid="grid-editor"][data-stage="ready"]').waitFor({ timeout: 10_000 });
-      // Cover the control with a widget hit target, as a calendar at the bottom of the view would.
-      const cover = page.locator("[data-widget]").first();
-      const originalGrid = await cover.getAttribute("style");
-      await cover.evaluate((el) => {
-        el.style.gridColumn = "1 / -1";
-        el.style.gridRow = "1 / -1";
-      });
-      await mode.click();
-      expect((await preview.locator("body").getAttribute("data-preview-mode")) === "night", "preview did not switch to night");
-      await page.getByRole("button", { name: "Show day mode" }).click();
-      expect((await preview.locator("body").getAttribute("data-preview-mode")) === "day", "preview did not switch back to day");
-      await cover.evaluate((el, style) => el.setAttribute("style", style), originalGrid);
+      // Hold the initial state response so the editor's draft has to render and enable Day/Night on its own.
+      const stateUrl = /\/api\/display\/state\/\?view=/;
+      const stateResponse = Promise.withResolvers();
+      let continueState;
+      const holdState = (route) => (continueState = stateResponse.promise.then(() => route.continue()));
+      await page.route(stateUrl, holdState);
+      try {
+        // A fresh load: earlier flows changed the settings behind this page's back.
+        await Promise.all([page.waitForRequest(stateUrl), page.goto(`${base}/household/`)]);
+        await page.locator('[data-testid="grid-editor"][data-stage="ready"]').waitFor({ timeout: 10_000 });
+        await preview.locator('html[data-mode="day"]').waitFor({ timeout: 10_000 });
+        // Cover the control with a widget hit target, as a calendar at the bottom of the view would.
+        const cover = page.locator("[data-widget]").first();
+        const originalGrid = await cover.getAttribute("style");
+        await cover.evaluate((el) => {
+          el.style.gridColumn = "1 / -1";
+          el.style.gridRow = "1 / -1";
+        });
+        await page.getByRole("button", { name: "Show night mode" }).click();
+        expect((await preview.locator("html").getAttribute("data-mode")) === "night", "preview did not switch to night");
+        await page.getByRole("button", { name: "Show day mode" }).click();
+        expect((await preview.locator("html").getAttribute("data-mode")) === "day", "preview did not switch back to day");
+        await cover.evaluate((el, style) => el.setAttribute("style", style), originalGrid);
+      } finally {
+        stateResponse.resolve();
+        await continueState;
+        await page.unroute(stateUrl, holdState);
+      }
       const widget = page.locator('[data-widget="home-countdown"]');
       // The keyboard moves the bottom-right corner, as dragging that corner does.
       await widget.focus();
