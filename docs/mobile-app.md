@@ -16,7 +16,7 @@ What the app adds on top of the website:
 | Wall mode on `/display/`: screen stays on, status bar hidden (Android: navigation bar too) | Yes | Yes |
 | Share When I'm Home (opt-in home geofence that feeds the wall's Who's Home) | Region monitoring | Play services geofence |
 
-The phone's settings are the **This Phone** card on the Family page (only shown in the app). Plans are not sold in the
+The phone’s settings are under **More › This Phone** in the app. Plans are not sold in the
 app: inside it the upgrade dialog shows no price or checkout, and the marketing and pricing pages open `/app/`.
 
 ## What you need to do
@@ -90,6 +90,15 @@ In **Android Studio**, wait for Gradle sync and press Run with your phone plugge
 
 Push notifications only arrive on a real device. Development builds from Xcode use Apple's sandbox, release builds
 the production APNs server; the app reports which, so the server picks the right one.
+
+### Android app updates
+
+In **More › This Phone**, Android shows the installed app version, **What’s New**, and **Check for Updates**.
+GitHub APK installs check shortly after opening and on return to the app after 12 hours. When a newer build
+is available, the app shows its release notes and a **Download Update** button. Open the downloaded APK to
+confirm the update in Android. Release-signed GitHub builds can update in place when the signing key matches.
+CI debug builds use a new key each time. Download the new APK, uninstall the previous build, then open the APK
+and sign in again. Play-installed copies open Google Play for updates and release notes.
 
 ### 5. Store listings (you)
 

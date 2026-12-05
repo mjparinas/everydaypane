@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { inNativeApp, nativePlugin, pushPlugin, safeAppPath, type LocationState } from "@/lib/nativeApp";
 
@@ -128,7 +128,7 @@ export function NativeAppBridge() {
 }
 
 /** "This Phone" on the family page in the app: notifications, sharing when you're home, and the wall. */
-export function ThisPhoneCard() {
+export function ThisPhoneCard({ children }: { children?: ReactNode }) {
   const [app, setApp] = useState(false);
   const [reg, setReg] = useState<Registered | null>(null);
   const [location, setLocation] = useState<LocationState | null>(null);
@@ -266,6 +266,7 @@ export function ThisPhoneCard() {
           </a>
         </>
       )}
+      {children}
       {note && (
         <p className="text-sm text-bad" role="alert">
           {note}

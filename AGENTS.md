@@ -192,6 +192,8 @@ on/off switch for every widget, smart-home provider, music and to-do service and
 **Govee** (API key, Settings › Smart home), **Philips Hue** (OAuth, Settings › Smart home), **LIFX** (personal token, Settings › Smart home), Amazon Photos, **photo sources** (Bing, Reddit, weather albums, Immich API keys, Dropbox/Box/SmugMug OAuth, OneDrive via Microsoft, Flickr API key, iCloud published URLs), the photo library (Vercel Blob), Home Assistant (Cloudflare Tunnel + Access), Spotify, Sonos, garbage
 zone lookup, sports teams to follow, TransLink (the TTC, Calgary, Edmonton, Halifax, King County Metro and BC Transit feeds need nothing), commute places (TomTom geocoding), optional **package tracking** key, **UniFi Site Manager** API key (Settings › UniFi network), **EcoFlow** access and secret keys, **Oura** (OAuth, Settings › Content & finance), **Airthings** (API client id and secret, Settings › Indoor air), **Rachio** (API key, Settings › Sprinklers), **Blue Riiot** (app email and password, Settings › Pool; unofficial), **LG ThinQ** personal access token (Settings › Laundry), **17TRACK** API key (Settings › Packages).
 
+**Android app updates** (Melvin, 2026-12-05): More › This Phone shows the installed app version, What’s New and Check for Updates. GitHub APK installs check on startup and on return after 12 hours, and offer the newer APK with its release notes. Google Play installs use Google Play. Android confirms the install and GitHub debug APKs require a fresh install because CI uses a new key each time. See [Mobile app setup](docs/mobile-app.md).
+
 ## In progress
 
 - **Launch & growth** (Melvin, 2026-11-23): public Free signup, Household billing UI, marketing/legal copy, SEO polish and GTM checklist — see [`docs/launch.md`](docs/launch.md).
