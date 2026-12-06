@@ -260,6 +260,25 @@ export const TEMPLATE_PREVIEWS: TemplatePreview[] = VIEW_TEMPLATES.map((t) => {
   };
 });
 
+/** Starter layouts in the homepage hero, each also drawn in the other mode for the hero's Day/Night switch
+ * (public/home/<id>-<mode>.webp). Keep in step with GALLERY in src/components/site/PaneMock.tsx. */
+export const HOME_HERO_IDS = [
+  "kitchen-glance",
+  "family-hub",
+  "calendar-wall",
+  "commute-dash",
+  "kids-routine",
+  "photo-frame",
+  "smart-home",
+  "night-clock",
+];
+
+export const HOME_MODE_TWINS: TemplatePreview[] = TEMPLATE_PREVIEWS.filter((t) => HOME_HERO_IDS.includes(t.id)).map((t) => ({
+  ...t,
+  id: `home-${t.id}-${t.mode === "night" ? "day" : "night"}`,
+  mode: t.mode === "night" ? "day" : "night",
+}));
+
 export type WidgetPreview = {
   id: string;
   type: WidgetType;

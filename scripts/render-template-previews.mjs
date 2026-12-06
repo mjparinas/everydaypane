@@ -9,6 +9,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import * as esbuild from "esbuild";
 import { chromium } from "playwright";
 import qrcode from "qrcode-generator";
+import sharp from "sharp";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const outDir = join(root, "public", "templates");
@@ -43,8 +44,17 @@ await esbuild.build({
   logLevel: "silent",
 });
 
-const { BLOG_PREVIEWS, FIXED_NOW, FEATURE_COMPOSITES, FEATURE_PREVIEWS, SAMPLE_FEEDS, TEMPLATE_PREVIEWS, WIDGET_PREVIEWS, displayShell } =
-  await import(pathToFileURL(bundled).href);
+const {
+  BLOG_PREVIEWS,
+  FIXED_NOW,
+  FEATURE_COMPOSITES,
+  FEATURE_PREVIEWS,
+  HOME_MODE_TWINS,
+  SAMPLE_FEEDS,
+  TEMPLATE_PREVIEWS,
+  WIDGET_PREVIEWS,
+  displayShell,
+} = await import(pathToFileURL(bundled).href);
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -100,7 +110,9 @@ function serveStatic(urlPath, res) {
   res.end(readFileSync(file));
 }
 
-const previews = new Map([...TEMPLATE_PREVIEWS, ...WIDGET_PREVIEWS, ...FEATURE_PREVIEWS, ...BLOG_PREVIEWS].map((t) => [t.id, t]));
+const previews = new Map(
+  [...TEMPLATE_PREVIEWS, ...HOME_MODE_TWINS, ...WIDGET_PREVIEWS, ...FEATURE_PREVIEWS, ...BLOG_PREVIEWS].map((t) => [t.id, t]),
+);
 
 const server = createServer((req, res) => {
   const url = new URL(req.url ?? "/", "http://127.0.0.1");
@@ -324,6 +336,22 @@ for (const t of TEMPLATE_PREVIEWS) {
   const file = join(outDir, `${t.id}.png`);
   await page.screenshot({ path: file, type: "png" });
   console.log(`wrote public/templates/${t.id}.png`);
+}
+
+// The homepage hero's Day/Night switch: each hero layout in the other mode, as a 1280-wide WebP so it costs little.
+const homeOutDir = join(root, "public", "home");
+mkdirSync(homeOutDir, { recursive: true });
+for (const t of HOME_MODE_TWINS) {
+  if (!wanted(t.id, "home")) continue;
+  await page.setViewportSize({ width: WIDTH, height: HEIGHT });
+  await page.goto(`${base}/preview/${t.id}/`, { waitUntil: "networkidle" });
+  await settlePreview(t.payload);
+  const name = `${t.id.replace(/^home-/, "")}.webp`;
+  await sharp(await page.screenshot({ type: "png" }))
+    .resize({ width: 1280 })
+    .webp({ quality: 82 })
+    .toFile(join(homeOutDir, name));
+  console.log(`wrote public/home/${name}`);
 }
 
 for (const t of WIDGET_PREVIEWS) {
