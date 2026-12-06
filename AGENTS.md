@@ -1396,6 +1396,10 @@ panel can be complex if you need it to be."
   grandfather Household admin and platform staff.
 - **Database:** a Turso database from the Vercel Marketplace integration, connected to the project (its `TURSO_*`
   variables are read by `src/server/db.ts`).
+- **CDN billing** (Melvin, 2026-12-06): Flat Rate CDN is off for the Vercel team. The 13 December 2026 renewal bills
+  usage as you go, the team spend budget is $50, and the sites stay on Vercel with Cloudflare as DNS only. Everyday
+  Pane was 350 thousand requests and 15.5 GB of a team total of 16.1 million requests. The analysis is in
+  `docs/vercel-cdn.md`.
 
 ## Code conventions
 
