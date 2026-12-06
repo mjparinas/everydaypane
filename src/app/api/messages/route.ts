@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { accountById } from "@/server/accounts";
 import { rateLimit } from "@/server/db";
 import { allowFamilyMutation, familyEditorAccountId, familyEditorFor, familyEditorIsAdmin, familyEditorKey } from "@/server/familyAuth";
 import { json, readJson, unauthorized } from "@/server/http";
@@ -47,5 +48,8 @@ export async function POST(req: Request) {
   const m = await postMessage(accountId, { ...parsed.data, postedBy: actor });
   // Everyone else in the household with the app hears about it.
   pushLater(() => pushNewMessage(accountId, m));
-  return json({ message: forPerson(m, actor, familyEditorIsAdmin(editor)) }, 201);
+  // Household walls hear about a note over the long-poll in a second or two; Free walls on their 30-second timer.
+  // The phone says which, so "On the wall" is never a promise the plan doesn't keep.
+  const instant = (await accountById(accountId))?.plan === "paid";
+  return json({ message: forPerson(m, actor, familyEditorIsAdmin(editor)), instant }, 201);
 }

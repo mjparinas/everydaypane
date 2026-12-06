@@ -10,6 +10,7 @@ import {
   approveDeviceSignIn,
   claimDeviceSignIn,
   DEVICE_SIGN_IN_MS,
+  deviceSignInStatus,
   pollDeviceSignIn,
   selectDisplayUnlock,
   startDeviceSignIn,
@@ -142,6 +143,31 @@ describe("phone QR wall unlock", () => {
     );
     const ready = await pollDeviceSignIn(req("/api/auth/device/poll/", { method: "POST", ip }), started.code, started.pollSecret);
     expect((await ready.json()).status).toBe("ready");
+  });
+
+  it("tells the approving phone when the wall has claimed unlock", async () => {
+    const { device } = await addDevice(LEGACY_ACCOUNT_ID, "Kitchen", null);
+    const started = await start();
+    const cookie = await cookieFor("admin@example.com");
+    const session = { email: "admin@example.com", accountId: LEGACY_ACCOUNT_ID, role: "admin" as const };
+    await approveDeviceSignIn(req("/api/auth/device/approve/", { method: "POST", headers: { cookie } }), session, started.code, device.id);
+    const approved = await deviceSignInStatus(
+      req("/api/auth/device/status/", { method: "POST", headers: { cookie } }),
+      session,
+      started.code,
+    );
+    expect(await approved.json()).toEqual({ status: "approved", name: "Kitchen" });
+
+    const ready = await pollDeviceSignIn(req("/api/auth/device/poll/", { method: "POST" }), started.code, started.pollSecret);
+    const handoff = ((await ready.json()) as { handoff: string }).handoff;
+    await claimDeviceSignIn(req("/api/auth/device/claim/", { method: "POST" }), handoff);
+
+    const claimed = await deviceSignInStatus(
+      req("/api/auth/device/status/", { method: "POST", headers: { cookie } }),
+      session,
+      started.code,
+    );
+    expect(await claimed.json()).toEqual({ status: "claimed", name: "Kitchen" });
   });
 
   it("expires after ten minutes", async () => {

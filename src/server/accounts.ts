@@ -209,6 +209,9 @@ export async function createAccount(
     now,
   ]);
   await upsertMember(id, e, "admin", now);
+  // Platform admin Log and Overview "Good News" (Melvin, 2026-12-05).
+  const { recordEvent } = await import("./adminAnalytics");
+  await recordEvent("household_created", { trial }, id, undefined, now);
   return (await accountById(id))!;
 }
 

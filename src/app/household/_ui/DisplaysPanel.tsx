@@ -216,7 +216,7 @@ function GetKitchenOnline({ name, wallUrl, editUrl }: { name: string; wallUrl: s
       <p className="text-sm font-semibold text-ink">Get {name} online</p>
       <ol className="list-decimal space-y-1 pl-5 text-sm">
         <li>
-          Open this wall address on the kitchen panel (or cast a browser tab to it):
+          Open this wall address on {name} (or cast a browser tab to it):
           <div className="mt-1">
             <Address url={wallUrl} />
           </div>

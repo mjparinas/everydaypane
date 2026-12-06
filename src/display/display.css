@@ -874,6 +874,9 @@ html.portrait-view .stage {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.wx-note {
+  color: var(--accent);
+}
 .wx-hilo {
   margin-left: auto;
   display: grid;
@@ -1204,6 +1207,17 @@ html.portrait-view .stage {
   flex: 1 1 auto;
   min-height: 0;
   font-size: calc(min(12cqh, 7cqw) * var(--font-scale, 1));
+  animation: cd-hero-in 0.9s ease-out both;
+}
+@keyframes cd-hero-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 .cd-hero .cd-emoji {
   font-size: 1.6em;
@@ -4925,7 +4939,15 @@ html.portrait-view .stage {
   .boot-logo,
   .bell,
   .ring,
-  .alert-strip.show {
+  .alert-strip.show,
+  .cell,
+  .cd-hero,
+  .ch-done .ch-check,
+  .ch-all,
+  .ch-pop,
+  .ch-burst i,
+  .sh-done .sh-check,
+  .sp-new .sp-score {
     animation: none;
   }
   .tm-ringing .tm-main,
@@ -4938,8 +4960,9 @@ html.portrait-view .stage {
     animation: none;
     opacity: 0.9;
   }
-  .sp-flash {
-    animation: none;
+  .ch-pop,
+  .ch-burst {
+    display: none;
   }
 }
 

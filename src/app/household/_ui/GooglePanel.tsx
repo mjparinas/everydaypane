@@ -23,7 +23,7 @@ async function fetchStatus(): Promise<Status> {
 }
 
 const RESULTS: Record<string, string> = {
-  connected: "Google Calendar is connected. Pick the calendars to show below, then Save.",
+  connected: "Google Calendar is connected. Pick the calendars to show below, then Publish to Wall.",
   cancelled: "Connecting Google Calendar was cancelled.",
   expired: "That took too long. Try connecting again.",
   failed: "Google didn't accept the connection. Try again.",

@@ -36,15 +36,29 @@ export async function overviewStats(days: number) {
      GROUP BY day ORDER BY day ASC`,
     [start, end],
   );
+  const recent = await query<{ name: string; at: number; account_id: string | null }>(
+    `SELECT name, at, account_id FROM admin_events
+     WHERE name IN ('household_created', 'display_created', 'household_upgraded', 'trial_started')
+     ORDER BY at DESC LIMIT 12`,
+  );
+  const milestones: string[] = [];
+  const marks = new Set([1, 10, 25, 50, 100, 250, 500, 1000]);
+  if (marks.has(revenue.paid)) milestones.push(revenue.paid === 1 ? "First paid household" : `${revenue.paid} paid households`);
+  const totalAccounts = revenue.free + revenue.paid;
+  if (marks.has(totalAccounts)) milestones.push(`${totalAccounts} household${totalAccounts === 1 ? "" : "s"} signed up`);
   return {
     signups,
     signupsDelta: pct(signups, prevSignups),
+    signupsFromZero: prevSignups === 0 && signups > 0,
     displays,
     displaysDelta: pct(displays, prevDisplays),
+    displaysFromZero: prevDisplays === 0 && displays > 0,
     free: revenue.free,
     paid: revenue.paid,
     grossMrr: revenue.grossMrr,
     openReports: await openReportCount(),
+    milestones,
+    recent: recent.map((r) => ({ name: r.name, at: Number(r.at), accountId: r.account_id })),
     needsYou: [
       ...todo.slice(0, 5),
       ...tasks.slice(0, 3).map((t) => ({ key: t.id, kind: "people" as const, title: t.text, detail: "Manual task", href: "To Do" })),

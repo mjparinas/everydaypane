@@ -71,6 +71,12 @@ interface PushPlugin {
   ): Promise<Listener>;
 }
 
+/** @capacitor/haptics, as much of it as the pages use. The strings are the plugin's own enum values. */
+interface HapticsPlugin {
+  impact(opts: { style: "LIGHT" | "MEDIUM" | "HEAVY" }): Promise<void>;
+  notification(opts: { type: "SUCCESS" | "WARNING" | "ERROR" }): Promise<void>;
+}
+
 interface CapacitorGlobal {
   isNativePlatform?: () => boolean;
   nativePromise?: (plugin: string, method: string, options: unknown) => Promise<unknown>;
@@ -116,6 +122,7 @@ export function nativePlatform(ua = typeof navigator === "undefined" ? "" : navi
 
 export const nativePlugin = () => plugin<EverydaypanePlugin>("Everydaypane");
 export const pushPlugin = () => plugin<PushPlugin>("PushNotifications");
+export const hapticsPlugin = () => plugin<HapticsPlugin>("Haptics");
 
 /** A tapped notification's path, only if it is one of ours (never another site). */
 export function safeAppPath(value: unknown): string | null {

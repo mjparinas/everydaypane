@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { familyAuthError, useFamilyAuth, useFamilyFetch } from "@/components/FamilyAuth";
 import { CHORE_PERIODS, PERIOD_LABELS, type ChorePeriod } from "@/lib/chores";
 import type { ChoresData } from "@/lib/display/types";
+import { haptic } from "@/lib/haptics";
 
 import { KidsChoresSkeleton } from "./Skeleton";
 
@@ -126,6 +127,8 @@ export function KidsChores() {
       setPending(null);
       return;
     }
+    if (p.kind === "toggle" && p.done) haptic("light");
+    if (p.kind === "redeem") haptic("success");
     setPending(null);
     setPin("");
   }

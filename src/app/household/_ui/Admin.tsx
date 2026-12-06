@@ -165,13 +165,47 @@ function SaveBar({ compact }: { compact?: boolean }) {
   );
 }
 
+/** True under Tailwind's `sm` (640px). SSR and the first paint stay false so desktop e2e never sees a second Published line. */
+function usePhoneWidth(): boolean {
+  return useSyncExternalStore(
+    (onStoreChange) => {
+      const mq = window.matchMedia("(max-width: 639px)");
+      mq.addEventListener("change", onStoreChange);
+      return () => mq.removeEventListener("change", onStoreChange);
+    },
+    () => window.matchMedia("(max-width: 639px)").matches,
+    () => false,
+  );
+}
+
 function MobileSaveDock() {
   const status = useAdmin((s) => s.status);
   const dirty = useDirty();
-  // Thumb-reach Publish when there's something to do (or a conflict) — not for every idle visit.
-  if (!dirty && status.kind !== "conflict" && status.kind !== "saving" && status.kind !== "error" && status.kind !== "invalid") {
+  const { isPaid } = usePlan();
+  const phone = usePhoneWidth();
+  // Thumb-reach Publish when there's something to do (or a conflict). After a successful publish the header SaveBar
+  // is `hidden sm:block`, so phones need their own line — mounted only when the viewport is narrow, because Playwright
+  // strict mode matches CSS-hidden duplicates of the same text (Melvin, 2026-12-05).
+  if (
+    !dirty &&
+    status.kind !== "conflict" &&
+    status.kind !== "saving" &&
+    status.kind !== "error" &&
+    status.kind !== "invalid" &&
+    !(status.kind === "saved" && phone)
+  ) {
     return null;
   }
+  if (!dirty && status.kind === "saved" && phone) {
+    return (
+      <div className="fixed inset-x-0 bottom-14 z-[21] border-t border-line bg-panel px-3 py-2" role="status">
+        <p className="text-sm text-soft">
+          {isPaid ? "Published. Displays update right away." : "Published. Displays update within 30 seconds."}
+        </p>
+      </div>
+    );
+  }
+  if (!dirty && status.kind === "saved") return null;
   return (
     <div className="fixed inset-x-0 bottom-14 z-[21] border-t border-line bg-panel px-3 py-2 md:hidden">
       <SaveBar compact />

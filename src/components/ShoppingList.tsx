@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 
 
 import { familyAuthError, useFamilyAuth, useFamilyFetch } from "@/components/FamilyAuth";
 import type { ShoppingData, ShoppingItem } from "@/lib/display/types";
+import { haptic } from "@/lib/haptics";
 import { groupByCategory, SHOPPING_CATEGORIES, SHOPPING_CATEGORY_LABELS, type ShoppingCategory } from "@/lib/shopping";
 import { guessCategory } from "@/lib/shoppingGuess";
 import {
@@ -55,6 +56,9 @@ export function ShoppingList() {
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  // After the last open item is ticked, keep the wall's "All Bought" wording instead of the cold empty list
+  // (Melvin, 2026-12-05: shopping emptied on a phone). Cleared when something new is added.
+  const [allBought, setAllBought] = useState(false);
 
   const baseRef = useRef<ShoppingItem[] | null>(null);
   const pendingRef = useRef<PendingChange[]>([]);
@@ -223,6 +227,7 @@ export function ShoppingList() {
     const next = text.trim();
     if (!next) return;
     setNote("");
+    setAllBought(false);
     if (offline || (typeof navigator !== "undefined" && !navigator.onLine)) {
       queueOfflineAdd(next, low);
       return;
@@ -248,13 +253,23 @@ export function ShoppingList() {
   async function toggle(item: ShoppingItem) {
     setNote("");
     const nextDone = !item.done;
+    const openBefore = (baseRef.current ?? []).filter((i) => !i.done).length;
+    const finishing = nextDone && openBefore === 1 && !item.done;
     if (item.id.startsWith(PENDING_PREFIX)) {
       queueOfflineDone(item.id, nextDone);
+      if (finishing) {
+        setAllBought(true);
+        haptic("success");
+      } else if (nextDone) haptic("light");
       return;
     }
     if (offline || (typeof navigator !== "undefined" && !navigator.onLine)) {
       queueOfflineDone(item.id, nextDone);
       setOffline(true);
+      if (finishing) {
+        setAllBought(true);
+        haptic("success");
+      } else if (nextDone) haptic("light");
       return;
     }
     setBusy(true);
@@ -265,10 +280,19 @@ export function ShoppingList() {
         body: JSON.stringify({ done: nextDone }),
       });
       if (!r.ok) return setError(await errorOf(r, "Couldn't update that."));
+      if (finishing) {
+        setAllBought(true);
+        haptic("success");
+      } else if (nextDone) haptic("light");
+      else setAllBought(false);
       await sync();
     } catch {
       queueOfflineDone(item.id, nextDone);
       setOffline(true);
+      if (finishing) {
+        setAllBought(true);
+        haptic("success");
+      } else if (nextDone) haptic("light");
     } finally {
       setBusy(false);
     }
@@ -415,9 +439,20 @@ export function ShoppingList() {
       )}
       {note && <p className="text-sm text-soft">{note}</p>}
       {items.length === 0 ? (
-        <p className="text-sm text-soft">Nothing on the list yet.</p>
+        allBought ? (
+          <p className="text-sm font-semibold text-good" role="status">
+            All Bought
+          </p>
+        ) : (
+          <p className="text-sm text-soft">Nothing on the list yet.</p>
+        )
       ) : (
         <div className="grid gap-3">
+          {open.length === 0 && (
+            <p className="text-sm font-semibold text-good" role="status">
+              All Bought
+            </p>
+          )}
           {groupByCategory(open).map((g) => (
             <section key={g.category} aria-label={SHOPPING_CATEGORY_LABELS[g.category]}>
               <h3 className="text-xs font-bold tracking-wide text-soft uppercase">{SHOPPING_CATEGORY_LABELS[g.category]}</h3>

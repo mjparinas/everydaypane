@@ -12,7 +12,9 @@ export function PhoneApprove({ initialCode, signedInAs }: { initialCode: string 
   const [code, setCode] = useState(initialCode ?? "");
   const [deviceId, setDeviceId] = useState("");
   const [devices, setDevices] = useState<DeviceRow[] | null>(null);
-  const [state, setState] = useState<{ kind: "idle" | "sending" | "done" | "error"; message?: string }>({ kind: "idle" });
+  const [state, setState] = useState<{ kind: "idle" | "sending" | "done" | "error"; message?: string; code?: string }>({
+    kind: "idle",
+  });
 
   const normalized = normalizeDeviceCode(code);
   const display = normalized ? formatDeviceCode(normalized) : code;
@@ -64,8 +66,37 @@ export function PhoneApprove({ initialCode, signedInAs }: { initialCode: string 
       setState({ kind: "error", message: body.error ?? "Couldn't approve that display." });
       return;
     }
-    setState({ kind: "done", message: body.message ?? "Approved. The display is unlocking now." });
+    setState({ kind: "done", message: body.message ?? "Approved. The display is unlocking now.", code: normalized });
   }
+
+  useEffect(() => {
+    if (state.kind !== "done" || !state.code) return;
+    let live = true;
+    let tries = 0;
+    const poll = window.setInterval(() => {
+      tries += 1;
+      if (tries > 45) {
+        window.clearInterval(poll);
+        return;
+      }
+      void fetch("/api/auth/device/status/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: state.code }),
+      })
+        .then(async (r) => (await r.json().catch(() => ({}))) as { status?: string; name?: string })
+        .then((body) => {
+          if (!live || body.status !== "claimed" || !body.name) return;
+          window.clearInterval(poll);
+          setState({ kind: "done", message: `${body.name} is unlocked.` });
+        })
+        .catch(() => undefined);
+    }, 2_000);
+    return () => {
+      live = false;
+      window.clearInterval(poll);
+    };
+  }, [state.kind, state.code]);
 
   if (!signedInAs) {
     const next = normalized ? `/signin/phone/?code=${encodeURIComponent(formatDeviceCode(normalized))}` : "/signin/phone/";

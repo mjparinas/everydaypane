@@ -148,7 +148,7 @@ export function ViewsPanel() {
     setViewId(id);
     setSelected(null);
     setEditingView(true);
-    setNotice(`Added “${template.name}”. Save when you're happy with it.`);
+    setNotice(`Added “${template.name}”. Publish to Wall when you're happy with it.`);
     // Templates sit below a long gallery; bring the live preview back into view.
     requestAnimationFrame(() => {
       previewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
