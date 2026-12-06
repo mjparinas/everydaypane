@@ -176,23 +176,6 @@ export function HomeView() {
           </div>
         </section>
 
-        <section aria-label="Everydaypane at a glance" className="border-y border-line bg-panel/70">
-          <dl className="mx-auto grid max-w-6xl grid-cols-2 gap-6 px-4 py-9 text-center sm:grid-cols-4">
-            {[
-              { value: WIDGET_COUNT, label: "widgets on the wall" },
-              { value: "Fast", label: "optimized for the wall" },
-              { value: "0", label: "ads, ever" },
-              { value: "Live", label: "calendars, weather & photos" },
-            ].map((f) => (
-              <div key={f.label}>
-                <dt className="sr-only">{f.label}</dt>
-                <dd className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">{f.value}</dd>
-                <dd className="mt-1 text-sm text-soft">{f.label}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-
         <section id="try-it" className="mx-auto max-w-6xl px-4 py-16">
           <Eyebrow>Try it here</Eyebrow>
           <h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Your Phone Is the Remote</h2>
