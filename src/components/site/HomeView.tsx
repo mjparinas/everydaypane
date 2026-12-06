@@ -3,15 +3,22 @@ import Link from "next/link";
 import { Wordmark } from "@/components/Wordmark";
 import { latestPosts } from "@/content/posts";
 import { BRAND } from "@/lib/brand";
+import { WIDGET_TYPES } from "@/lib/config/widgets";
 import { faqJsonLd, HOME_FAQS } from "@/lib/faqs";
+import { FEATURE_WIDGET_GROUPS } from "@/lib/marketingFeatures";
 import { MARKETING_PLAN_TABLE, MARKETING_PLANS, usd, yearlySavings } from "@/lib/marketingPlans";
 import { pageMeta } from "@/lib/pageMeta";
+import { FREE_WIDGET_TYPES } from "@/lib/plans";
 import { DISPLAY_PATH, SIGNUP_PATH, SITE_URL } from "@/lib/site";
 
 import { TrialCta } from "./CheckoutButtons";
+import { ChoreDemo } from "./ChoreDemo";
+import { NoteDemo } from "./NoteDemo";
 import { IdleFrameMock, PaneMock } from "./PaneMock";
+import { SeasonalCountdown } from "./SeasonalCountdown";
 import { SiteBeacon } from "./SiteBeacon";
 import { Check, CtaBanner, Eyebrow, JsonLd, organizationJsonLd, SiteFooter, SiteHeader } from "./SiteChrome";
+import { WidgetBrowser, type BrowserGroup } from "./WidgetBrowser";
 
 export const homeMetadata = pageMeta({
   title: `${BRAND.name}: ${BRAND.tagline}`,
@@ -72,39 +79,14 @@ const VALUE = [
   },
 ];
 
-const ALL_WIDGETS = [
-  "Clock",
-  "Date",
-  "Sunrise & sunset",
-  "Weather",
-  "Air quality",
-  "WiFi QR",
-  "Countdowns",
-  "Schedule",
-  "Month calendar",
-  "Garbage day",
-  "Photos",
-  "Home Assistant",
-  "Camera",
-  "Music",
-  "Note",
-  "Message board",
-  "Meals",
-  "Shopping list",
-  "Who's home",
-  "School status",
-  "Alerts",
-  "Chore chart",
-  "Sports scores",
-  "To-dos",
-  "TransLink",
-  "Commute",
-  "Rain radar",
-  "Timers",
-  "Pomodoro",
-  "BC Ferries",
-  "Earth wind map",
-];
+/** "70+" from the widget registry, so the claim grows with it. */
+const WIDGET_COUNT = `${Math.floor(WIDGET_TYPES.length / 10) * 10}+`;
+
+const FREE_TYPES: readonly string[] = FREE_WIDGET_TYPES;
+const WIDGET_GROUPS: BrowserGroup[] = FEATURE_WIDGET_GROUPS.map((g) => ({
+  title: g.title,
+  items: g.items.map((w) => ({ ...w, free: FREE_TYPES.includes(w.type) })),
+}));
 
 export function HomeView() {
   const paid = MARKETING_PLANS.find((p) => p.id === "paid")!;
@@ -197,7 +179,7 @@ export function HomeView() {
         <section aria-label="Everydaypane at a glance" className="border-y border-line bg-panel/70">
           <dl className="mx-auto grid max-w-6xl grid-cols-2 gap-6 px-4 py-9 text-center sm:grid-cols-4">
             {[
-              { value: "30+", label: "widgets on the wall" },
+              { value: WIDGET_COUNT, label: "widgets on the wall" },
               { value: "Fast", label: "optimized for the wall" },
               { value: "0", label: "ads, ever" },
               { value: "Live", label: "calendars, weather & photos" },
@@ -211,6 +193,22 @@ export function HomeView() {
           </dl>
         </section>
 
+        <section id="try-it" className="mx-auto max-w-6xl px-4 py-16">
+          <Eyebrow>Try it here</Eyebrow>
+          <h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Your Phone Is the Remote</h2>
+          <p className="mt-3 max-w-2xl text-soft">
+            Post a note from the Everydaypane app or any phone browser and it pops up on the wall in a second or two, in your colour, until
+            someone taps Dismiss. Go on, send one.
+          </p>
+          <div className="mt-8">
+            <NoteDemo />
+          </div>
+          <div className="mt-12 grid gap-5 md:grid-cols-2">
+            <ChoreDemo />
+            <SeasonalCountdown />
+          </div>
+        </section>
+
         <section className="mx-auto max-w-6xl px-4 py-16">
           <Eyebrow>Three steps</Eyebrow>
           <h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">From Sign-In to a Living Wall</h2>
@@ -218,8 +216,8 @@ export function HomeView() {
             {[
               {
                 n: "1",
-                t: "Open the admin on your phone",
-                d: "Sign in with an email code. Drag widgets onto a 12×8 grid sized for 1920×1080, with live preview as you edit.",
+                t: "Open the household panel on your phone",
+                d: "Sign in with Google or an email code. Drag widgets onto a 12×8 grid sized for 1920×1080, with live preview as you edit.",
               },
               {
                 n: "2",
@@ -317,15 +315,10 @@ export function HomeView() {
             <Eyebrow>Everything on the pane</Eyebrow>
             <h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Widgets, Listed</h2>
             <p className="mt-3 max-w-2xl text-soft">
-              Thirty-plus widget types, each with its own settings. Free covers the essentials; Household unlocks the rest.
+              {WIDGET_COUNT} widget types, each with its own settings. Free covers the essentials; Household unlocks the rest. Point at one
+              to see it as it looks on the wall.
             </p>
-            <ul className="mt-8 flex flex-wrap gap-2">
-              {ALL_WIDGETS.map((w) => (
-                <li key={w} className="rounded-full border border-line bg-panel px-3.5 py-1.5 text-sm font-semibold">
-                  {w}
-                </li>
-              ))}
-            </ul>
+            <WidgetBrowser groups={WIDGET_GROUPS} start="weather" />
             <p className="mt-6">
               <Link href="/features/" className="font-semibold text-brand hover:underline">
                 Full Feature List →

@@ -40,32 +40,52 @@ const SHOTS: Record<Variant, Shot> = {
   },
 };
 
+type Mode = "day" | "night";
+
+/** A hero layout: its starter screenshot in `mode`, and the other mode at public/home/<id>-<other>.webp (rendered by
+ * `npm run templates:previews` from HOME_HERO_IDS in scripts/template-preview-data.ts). */
+type HeroShot = Shot & { id: string; mode: Mode };
+
+const hero = (id: string, shot: Shot, mode: Mode = "day"): HeroShot => ({ ...shot, id, mode });
+
 /** Hero gallery — a few more starter layouts so the pane keeps moving. */
-const GALLERY: Shot[] = [
-  SHOTS.morning,
-  SHOTS.family,
-  {
+const GALLERY: HeroShot[] = [
+  hero("kitchen-glance", SHOTS.morning),
+  hero("family-hub", SHOTS.family),
+  hero("calendar-wall", {
     src: "/templates/calendar-wall.png",
     title: "Calendar Wall — Month Grid with the Week Ahead",
     width: 1280,
     height: 720,
-  },
-  SHOTS.commute,
-  {
+  }),
+  hero("commute-dash", SHOTS.commute),
+  hero("kids-routine", {
     src: "/templates/kids-routine.png",
     title: "Kids Routine — Chores, Timers and the Day's Plan",
     width: 1280,
     height: 720,
-  },
-  SHOTS.photos,
-  {
+  }),
+  hero("photo-frame", SHOTS.photos),
+  hero("smart-home", {
     src: "/templates/smart-home.png",
     title: "Smart Home — Lights, Climate and Who's Home",
     width: 1280,
     height: 720,
-  },
-  SHOTS.night,
+  }),
+  hero("night-clock", SHOTS.night, "night"),
 ];
+
+const srcFor = (shot: HeroShot, mode: Mode) => (mode === shot.mode ? shot.src : `/home/${shot.id}-${mode}.webp`);
+
+type Period = { name: string; start: string; mode: Mode };
+
+/** The wall's own parts of the day: the hero opens on what a wall would show where the visitor is right now. */
+function periodAt(hour: number): Period {
+  if (hour >= 5 && hour < 12) return { name: "Morning", start: "kitchen-glance", mode: "day" };
+  if (hour >= 12 && hour < 17) return { name: "Afternoon", start: "family-hub", mode: "day" };
+  if (hour >= 17 && hour < 21) return { name: "Evening", start: "kids-routine", mode: hour >= 19 ? "night" : "day" };
+  return { name: "Overnight", start: "night-clock", mode: "night" };
+}
 
 const CYCLE_MS = 4500;
 
@@ -114,6 +134,32 @@ export function PaneMock({
 function PaneGallery({ className = "", priority = false }: { className?: string; priority?: boolean }) {
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
+  // `shown` lists the modes whose twins may load, so a visitor who never switches downloads nothing extra.
+  const [look, setLook] = useState<{ mode: Mode; shown: Mode[] }>({ mode: "day", shown: [] });
+  const [now, setNow] = useState<Date | null>(null);
+  const mode = look.mode;
+
+  const showMode = (m: Mode) => setLook((l) => ({ mode: m, shown: l.shown.includes(m) ? l.shown : [...l.shown, m] }));
+
+  useEffect(() => {
+    const tick = () => setNow(new Date());
+    const first = window.setTimeout(() => {
+      const period = periodAt(new Date().getHours());
+      tick();
+      setIndex(
+        Math.max(
+          0,
+          GALLERY.findIndex((s) => s.id === period.start),
+        ),
+      );
+      showMode(period.mode);
+    }, 0);
+    const id = window.setInterval(tick, 15_000);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(id);
+    };
+  }, []);
 
   useEffect(() => {
     if (paused || GALLERY.length < 2) return;
@@ -126,6 +172,7 @@ function PaneGallery({ className = "", priority = false }: { className?: string;
   }, [paused]);
 
   const active = GALLERY[index]!;
+  const period = now ? periodAt(now.getHours()) : null;
 
   return (
     <figure
@@ -138,27 +185,50 @@ function PaneGallery({ className = "", priority = false }: { className?: string;
       }}
     >
       <div className="pane-bezel">
-        <div className="pane-chrome" aria-hidden>
-          <span />
-          <span />
-          <span />
+        <div className="pane-chrome pane-chrome-live">
+          <span aria-hidden />
+          <span aria-hidden />
+          <span aria-hidden />
+          {now && period ? (
+            <time className="pane-now" dateTime={now.toISOString()}>
+              {period.name} where you are · {now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
+            </time>
+          ) : null}
         </div>
         <div className="pane-gallery" aria-roledescription="carousel" aria-label="Everydaypane starter screens">
-          {GALLERY.map((shot, i) => (
-            // eslint-disable-next-line @next/next/no-img-element -- static marketing shot from /public
-            <img
-              key={shot.src}
-              className={`pane-shot pane-gallery-shot${i === index ? " is-active" : ""}`}
-              src={shot.src}
-              alt={i === index ? shot.title : ""}
-              width={shot.width}
-              height={shot.height}
-              loading={i === 0 && priority ? "eager" : "lazy"}
-              decoding="async"
-              fetchPriority={i === 0 && priority ? "high" : undefined}
-              aria-hidden={i === index ? undefined : true}
-            />
-          ))}
+          {GALLERY.flatMap((shot, i) =>
+            (["day", "night"] as const)
+              .filter((m) => m === shot.mode || look.shown.includes(m))
+              .map((m) => {
+                const on = i === index && m === mode;
+                const eager = i === 0 && m === shot.mode && priority;
+                return (
+                  // eslint-disable-next-line @next/next/no-img-element -- static marketing shot from /public
+                  <img
+                    key={`${shot.id}-${m}`}
+                    className={`pane-shot pane-gallery-shot${on ? " is-active" : ""}`}
+                    src={srcFor(shot, m)}
+                    alt={on ? `${shot.title}${m === shot.mode ? "" : `, in ${m} mode`}` : ""}
+                    width={shot.width}
+                    height={shot.height}
+                    loading={eager ? "eager" : "lazy"}
+                    decoding="async"
+                    fetchPriority={eager ? "high" : undefined}
+                    aria-hidden={on ? undefined : true}
+                  />
+                );
+              }),
+          )}
+          <button
+            type="button"
+            className="pane-mode"
+            aria-pressed={mode === "night"}
+            aria-label={mode === "night" ? "Show the wall in day mode" : "Show the wall in night mode"}
+            onClick={() => showMode(mode === "night" ? "day" : "night")}
+          >
+            <span aria-hidden="true">{mode === "night" ? "☀︎" : "☾"}</span>
+            {mode === "night" ? "Day" : "Night"}
+          </button>
         </div>
         <div className="pane-gallery-dots" role="tablist" aria-label="Choose a screen">
           {GALLERY.map((shot, i) => (
