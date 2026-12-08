@@ -885,7 +885,10 @@ panel can be complex if you need it to be."
   `/nodes/<id>/children?tempLink=true`, no sign-in); "photos of people" uses `/drive/v1/search` with
   `people:(…)` and the admin's pasted Amazon cookies (encrypted `amazon.cookie` secret). Lists are cached 30 minutes;
   displays get ids and sizes only, and images come through `/api/display/photo/`, which fetches only photos the server
-  listed (never a URL from the request) at the width the cell draws (`viewBox`). Expired temporary links are listed again.
+  listed (never a URL from the request) at the width the cell draws (`viewBox`). Camera RAW (Sony ARW and similar) is
+  special: Amazon's `viewBox` demosaic often ignores as-shot white balance and looks yellow/warm, so a JPEG/HEIC twin
+  with the same basename is preferred when listing, and a lone RAW is served from the camera's embedded JPEG
+  (`src/server/rawPreview.ts`) instead of Amazon's demosaic. Expired temporary links are listed again.
   Amazon turns cloud servers away at times (a 503 robot page, seen 2026-11-17), so Amazon albums are listed every six
   hours, a 503 is retried once after a pause, a refusal isn't retried for 20 minutes, and the last good list is served
   meanwhile. We wait and retry; we never disguise the server or route around Amazon's blocking (for example through

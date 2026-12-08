@@ -16,6 +16,7 @@ import { listSmugmug } from "./photos/smugmug";
 import { MAX_PHOTOS, type Listed } from "./photos/types";
 import { listWeatherAlbums } from "./photos/weatherAlbums";
 import { fetchPublicHttps, publicHttpsUrl } from "./publicUrl";
+import { extractRawPreview, isRawPhoto, photoStem, preferDisplayablePhotos } from "./rawPreview";
 import { getSecret } from "./secrets";
 
 // Photos (Melvin, 2026-11-17: Amazon Photos, choosable by person). Three kinds of source, all listed and cached by the
@@ -29,6 +30,8 @@ import { getSecret } from "./secrets";
 // - urls: a plain list of image addresses.
 //
 // The proxy only ever fetches photos it listed itself: a request names a source and a photo id, never a URL.
+// Sony/Canon/Nikon RAW: Amazon's viewBox demosaic often looks yellow (wrong white balance), so JPEG twins win
+// when listing, and a lone RAW is served from the camera's embedded JPEG (src/server/rawPreview.ts).
 
 const LIST_TTL = 30 * 60_000;
 // Amazon turns cloud servers away now and then (a 503 robot page, seen 2026-11-17). So Amazon albums are listed rarely,
@@ -61,16 +64,21 @@ export function parseShareUrl(url: string): { origin: string; shareId: string } 
 
 interface AmazonNode {
   id?: string;
+  name?: string;
   kind?: string;
   status?: string;
   tempLink?: string;
   contentProperties?: {
     contentType?: string;
     contentDate?: string;
+    extension?: string;
     video?: unknown;
     image?: { width?: number; height?: number; dateTimeOriginal?: string; orientation?: string | number };
   };
 }
+
+/** How much of a RAW file we pull to find the camera JPEG (Sony ARW previews sit near the start). */
+const RAW_PREVIEW_BYTES = 8 * 1024 * 1024;
 
 async function amazonJson(url: string, headers: Record<string, string> = {}, deadline = Infinity): Promise<unknown> {
   const get = () => {
@@ -117,7 +125,13 @@ export function photoFromNode(n: AmazonNode): Listed | null {
   // EXIF orientations 5 to 8 are rotated a quarter turn: the stored width is the shown height.
   if ([5, 6, 7, 8].includes(Number(cp?.image?.orientation))) [w, h] = [h, w];
   const taken = cp?.image?.dateTimeOriginal ?? cp?.contentDate ?? null;
-  return { id: n.id, url: n.tempLink, w, h, taken: taken ? taken.slice(0, 10) : null };
+  const name = n.name ?? (cp?.extension ? `${n.id}.${cp.extension}` : undefined);
+  const raw = isRawPhoto(cp?.contentType, name ?? cp?.extension);
+  const listed: Listed = { id: n.id, url: n.tempLink, w, h, taken: taken ? taken.slice(0, 10) : null };
+  if (raw) listed.raw = true;
+  const stem = photoStem(name, n.id);
+  if (stem !== n.id) listed.stem = stem;
+  return listed;
 }
 
 /** A cold album can show what loaded while it waits to retry, but only complete lists go in the cache. */
@@ -176,7 +190,7 @@ async function listShare(url: string): Promise<Listed[]> {
       if (!data.length || offset >= (page.count ?? 0)) break;
     }
   }
-  return [...photos.values()].slice(0, MAX_AMAZON_SHARE_PHOTOS);
+  return preferDisplayablePhotos([...photos.values()]).slice(0, MAX_AMAZON_SHARE_PHOTOS);
 }
 
 // ---- Amazon people (needs the admin's cookies) ----
@@ -221,7 +235,7 @@ async function listPeople(accountId: string, personIds: string[]): Promise<Liste
     offset += data.length;
     if (!data.length || offset >= (page.count ?? 0)) break;
   }
-  return photos;
+  return preferDisplayablePhotos(photos);
 }
 
 export interface AmazonPerson {
@@ -406,9 +420,16 @@ export async function photoImage(
     source.kind === "flickr" ||
     source.kind === "smugmug" ||
     source.kind === "onedrive";
-  const sized = (p: Listed) => (direct ? p.url : `${p.url}${p.url.includes("?") ? "&" : "?"}viewBox=${w},${w}`);
-  const init = { signal: AbortSignal.timeout(20_000), headers: { "User-Agent": "Mozilla/5.0 (Everydaypane photo frame)" } };
-  const get = (p: Listed) => (direct ? fetchPublicHttps(p.url, init) : fetch(sized(p), init));
+  const amazon = source.kind === "amazonShare" || source.kind === "amazonPeople";
+  // Amazon's viewBox demosaic on Sony (and other) RAW often ignores as-shot white balance and looks yellow.
+  // For RAW we pull the start of the original file and use the camera's embedded JPEG instead.
+  const sized = (p: Listed) => (direct || p.raw ? p.url : `${p.url}${p.url.includes("?") ? "&" : "?"}viewBox=${w},${w}`);
+  const initFor = (p: Listed) => {
+    const headers: Record<string, string> = { "User-Agent": "Mozilla/5.0 (Everydaypane photo frame)" };
+    if (p.raw && amazon) headers.Range = `bytes=0-${RAW_PREVIEW_BYTES - 1}`;
+    return { signal: AbortSignal.timeout(p.raw ? 30_000 : 20_000), headers };
+  };
+  const get = (p: Listed) => (direct ? fetchPublicHttps(p.url, initFor(p)) : fetch(sized(p), initFor(p)));
   let r: Response;
   try {
     r = await get(photo);
@@ -436,17 +457,51 @@ export async function photoImage(
     if (!photo) return null;
     r = await get(photo);
   }
-  if (!r.ok) {
+  if (!r.ok && !(photo.raw && r.status === 206)) {
     console.error(`[photos] photo ${source.kind} answered ${r.status} (${r.headers.get("content-type") ?? "no type"})`);
     return null;
   }
-  // Amazon's download links often say "binary/octet-stream", so the type is read from the picture itself.
+  // A CDN that ignores Range may send the whole RAW; refuse huge bodies and fall back to viewBox.
+  const length = Number(r.headers.get("content-length") || 0);
+  if (photo.raw && r.status === 200 && length > RAW_PREVIEW_BYTES * 1.5) {
+    await r.body?.cancel().catch(() => undefined);
+    return amazonRawViewBoxFallback(photo, w);
+  }
   const bytes = new Uint8Array(await r.arrayBuffer());
+  if (photo.raw) {
+    const preview = extractRawPreview(bytes);
+    if (preview) {
+      // Copy so the body is a plain ArrayBuffer-backed Uint8Array (subarray views upset Response's types).
+      const jpeg = Uint8Array.from(preview.jpeg);
+      return new Response(jpeg, {
+        headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff" },
+      });
+    }
+    // No embedded JPEG in the bytes we got — last resort is Amazon's demosaic (may still look warm).
+    return amazonRawViewBoxFallback(photo, w);
+  }
+  // Amazon's download links often say "binary/octet-stream", so the type is read from the picture itself.
   const type = imageType(bytes, r.headers.get("content-type") ?? "");
   if (!type) {
     console.error(`[photos] photo ${source.kind} wasn't a picture the screen can show (${r.headers.get("content-type") ?? "no type"})`);
     return null;
   }
+  return new Response(bytes, {
+    headers: { "Content-Type": type, "Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff" },
+  });
+}
+
+/** Amazon's resized demosaic for a RAW file — only when the camera JPEG can't be read. */
+async function amazonRawViewBoxFallback(photo: Listed, w: number): Promise<Response | null> {
+  const url = `${photo.url}${photo.url.includes("?") ? "&" : "?"}viewBox=${w},${w}`;
+  const r = await fetch(url, {
+    signal: AbortSignal.timeout(20_000),
+    headers: { "User-Agent": "Mozilla/5.0 (Everydaypane photo frame)" },
+  });
+  if (!r.ok) return null;
+  const bytes = new Uint8Array(await r.arrayBuffer());
+  const type = imageType(bytes, r.headers.get("content-type") ?? "");
+  if (!type) return null;
   return new Response(bytes, {
     headers: { "Content-Type": type, "Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff" },
   });
