@@ -6,6 +6,10 @@ export interface Listed {
   w: number;
   h: number;
   taken: string | null;
+  /** Camera RAW; the proxy serves the camera's embedded JPEG (as-shot white balance). */
+  raw?: boolean;
+  /** Lowercase basename without extension, used to prefer JPEG over a RAW twin. */
+  stem?: string;
 }
 
 export const MAX_PHOTOS = 1500;
