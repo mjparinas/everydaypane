@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  extractRawPreview,
-  isRawPhoto,
-  photoStem,
-  preferDisplayablePhotos,
-  withJpegOrientation,
-} from "./rawPreview";
+import { extractRawPreview, isRawPhoto, photoStem, preferDisplayablePhotos, withJpegOrientation } from "./rawPreview";
 
 /** Tiny greyscale JPEG (1×1) used as an embedded preview inside a fake ARW. */
 const TINY_JPEG = Uint8Array.from([

@@ -423,8 +423,7 @@ export async function photoImage(
   const amazon = source.kind === "amazonShare" || source.kind === "amazonPeople";
   // Amazon's viewBox demosaic on Sony (and other) RAW often ignores as-shot white balance and looks yellow.
   // For RAW we pull the start of the original file and use the camera's embedded JPEG instead.
-  const sized = (p: Listed) =>
-    direct || p.raw ? p.url : `${p.url}${p.url.includes("?") ? "&" : "?"}viewBox=${w},${w}`;
+  const sized = (p: Listed) => (direct || p.raw ? p.url : `${p.url}${p.url.includes("?") ? "&" : "?"}viewBox=${w},${w}`);
   const initFor = (p: Listed) => {
     const headers: Record<string, string> = { "User-Agent": "Mozilla/5.0 (Everydaypane photo frame)" };
     if (p.raw && amazon) headers.Range = `bytes=0-${RAW_PREVIEW_BYTES - 1}`;

@@ -149,7 +149,9 @@ describe("photo routes", () => {
 
   it("prefers a JPEG twin over Sony RAW, and serves the camera JPEG from a lone RAW", async () => {
     // Minimal little-endian TIFF ARW with an embedded JPEG (as-shot white balance).
-    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0xff, 0xd9]);
+    const jpeg = new Uint8Array([
+      0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0xff, 0xd9,
+    ]);
     const arw = new Uint8Array(400);
     const view = new DataView(arw.buffer);
     view.setUint8(0, 0x49);
@@ -186,7 +188,11 @@ describe("photo routes", () => {
                 }),
                 node("jpg-twin", {
                   name: "DSC0001.JPG",
-                  contentProperties: { contentType: "image/jpeg", extension: "jpg", image: { width: 6000, height: 4000, dateTimeOriginal: "2026-07-01T10:00:00.000Z" } },
+                  contentProperties: {
+                    contentType: "image/jpeg",
+                    extension: "jpg",
+                    image: { width: 6000, height: 4000, dateTimeOriginal: "2026-07-01T10:00:00.000Z" },
+                  },
                 }),
                 node("raw-only", {
                   name: "DSC0002.ARW",
@@ -200,7 +206,9 @@ describe("photo routes", () => {
           return Promise.resolve(new Response(jpeg, { headers: { "content-type": "image/jpeg" } }));
         }
         if (url.includes("/presigned/raw-only") && !url.includes("viewBox")) {
-          return Promise.resolve(new Response(arw, { status: 206, headers: { "content-type": "application/octet-stream", "content-range": "bytes 0-399/400" } }));
+          return Promise.resolve(
+            new Response(arw, { status: 206, headers: { "content-type": "application/octet-stream", "content-range": "bytes 0-399/400" } }),
+          );
         }
         return Promise.resolve(new Response("unexpected", { status: 500 }));
       }),
