@@ -73,6 +73,10 @@ export function trialMail(m: TrialMailInput): { subject: string; text: string; h
   const when = m.daysLeft === 0 ? "today" : "tomorrow";
   const subject = last ? `Your Household trial ends ${when}` : `${m.daysLeft} days left in your Household trial`;
   const title = last ? (m.daysLeft === 0 ? "Your Trial Ends Today" : "Your Trial Ends Tomorrow") : "Here's Your Trial So Far";
+  const empathy =
+    "If the wall has been quieter than you hoped, you're not alone. Life gets busy.";
+  const resume =
+    "Everydaypane makes it easy to pick things back up — your notes, chores and widgets are still where you left them; they only pause on Free.";
   const intro = used.length
     ? last
       ? `Before Household switches off ${when}, here's what your family has been using:`
@@ -95,12 +99,15 @@ export function trialMail(m: TrialMailInput): { subject: string; text: string; h
     "",
     intro,
     "",
+    ...(last ? [empathy, resume, ""] : []),
     ...points.map((p) => `• ${p}`),
     "",
     after,
     price,
     "",
     `${cta.label}: ${cta.href}`,
+    "",
+    `— Team ${BRAND.name}`,
     "",
     "--",
     why,
@@ -110,6 +117,7 @@ export function trialMail(m: TrialMailInput): { subject: string; text: string; h
 
   const p = (s: string, extra = "") => `<p style="margin:0 0 14px${extra}">${escapeHtml(s)}</p>`;
   const bodyHtml = [
+    ...(last ? [p(empathy), p(resume)] : []),
     p(intro),
     `<ul style="margin:0 0 14px;padding-left:20px">${points.map((pt) => `<li style="margin:0 0 8px">${escapeHtml(pt)}</li>`).join("")}</ul>`,
     p(after),
@@ -126,7 +134,8 @@ export function trialMail(m: TrialMailInput): { subject: string; text: string; h
       text: last ? "Household trial · Last day" : `Household trial · ${m.daysLeft} days left`,
       pill: { label: "Household", bg: "#fff1cc", ink: "#8a5a00" },
     },
-    legalHtml: `${escapeHtml(why)}<br><a href="${unsub}" style="color:${EMAIL.soft}">Unsubscribe from these emails</a> · ${escapeHtml(BRAND.name)}, ${escapeHtml(m.postalAddress)}`,
+    footnote: `— Team ${BRAND.name}`,
+    legalHtml: `${escapeHtml(why)}<br>Cancel anytime from Household billing.<br><a href="${unsub}" style="color:${EMAIL.soft}">Unsubscribe from these emails</a> · ${escapeHtml(BRAND.name)}, ${escapeHtml(m.postalAddress)}`,
   });
   return { subject, text, html };
 }
