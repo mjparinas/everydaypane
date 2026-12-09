@@ -73,8 +73,7 @@ export function trialMail(m: TrialMailInput): { subject: string; text: string; h
   const when = m.daysLeft === 0 ? "today" : "tomorrow";
   const subject = last ? `Your Household trial ends ${when}` : `${m.daysLeft} days left in your Household trial`;
   const title = last ? (m.daysLeft === 0 ? "Your Trial Ends Today" : "Your Trial Ends Tomorrow") : "Here's Your Trial So Far";
-  const empathy =
-    "If the wall has been quieter than you hoped, you're not alone. Life gets busy.";
+  const empathy = "If the wall has been quieter than you hoped, you're not alone. Life gets busy.";
   const resume =
     "Everydaypane makes it easy to pick things back up — your notes, chores and widgets are still where you left them; they only pause on Free.";
   const intro = used.length

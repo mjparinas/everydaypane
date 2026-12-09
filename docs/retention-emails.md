@@ -18,5 +18,5 @@ Everydaypane borrows patterns from Fitbod (trial ending) and Math Makers (post-c
 ## Staff checklist
 
 1. Ensure `MAIL_POSTAL_ADDRESS` and Resend are configured (production).
-2. Optional: add a `COMEBACK` promo code in Platform › Codes (`household` kind) for redemption before or beside Stripe checkout.
+2. Optional: in **Platform › Codes**, create a `household` code whose string matches `COMEBACK_PROMO_CODE` in `src/lib/comebackEmail.ts` (default **`COMEBACK`**). Redemption uses `redeemCode` in `src/server/adminCodes.ts` (household billing / Settings)—there is no Stripe coupon seed; production staff create the code in admin with the desired max uses.
 3. Watch `onboarding_sends` for `comeback-3` and `comeback-14` if you need to debug timing.

@@ -32,7 +32,9 @@ export function comebackMail(m: ComebackMailInput): { subject: string; text: str
     : "Would you be willing to give Household another try? Nothing you set up was deleted — subscribe and it all stays as it is.";
   const price = `Household is $${household.priceYearly} a year (about $${(household.priceYearly / 12).toFixed(2)} a month) or $${household.priceMonthly} a month.`;
   const cta = { label: "Keep Household", href: `${m.siteUrl}/household/#upgrade` };
-  const preheader = followUp ? `Redeem ${COMEBACK_PROMO_CODE} at checkout · ${price}` : `Use ${COMEBACK_PROMO_CODE} at checkout when you're ready.`;
+  const preheader = followUp
+    ? `Redeem ${COMEBACK_PROMO_CODE} at checkout · ${price}`
+    : `Use ${COMEBACK_PROMO_CODE} at checkout when you're ready.`;
   const why = "You're getting this because your household no longer has Household.";
 
   const text = [

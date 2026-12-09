@@ -85,7 +85,9 @@ export async function gatherComebackDue(
     const at = await lapseAt(c, now);
     if (at === null || at < since) continue;
     const tz = await zoneOf(c.account_id);
-    if (sentRows.some((r) => r.account_id === c.account_id && r.email === c.email && localDay(Number(r.sent_at), tz) === localDay(now, tz))) {
+    if (
+      sentRows.some((r) => r.account_id === c.account_id && r.email === c.email && localDay(Number(r.sent_at), tz) === localDay(now, tz))
+    ) {
       continue;
     }
     const daysSince = dayNumber(localDay(now, tz)) - dayNumber(localDay(at, tz));
@@ -111,11 +113,7 @@ export async function gatherComebackDue(
   return due;
 }
 
-export async function sendClaimedComeback(
-  due: ComebackDue[],
-  now: number,
-  send: typeof fetch,
-): Promise<number> {
+export async function sendClaimedComeback(due: ComebackDue[], now: number, send: typeof fetch): Promise<number> {
   let sent = 0;
   for (let i = 0; i < due.length; i += BATCH) {
     const chunk = due.slice(i, i + BATCH);
