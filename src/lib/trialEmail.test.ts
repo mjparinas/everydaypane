@@ -38,6 +38,18 @@ describe("trial-ending emails", () => {
     expect(m.text).toContain("chore chart");
     expect(m.text).toContain("On December 15 the wall goes back to Free");
     expect(m.html).toContain("/household/#upgrade");
+    const last = trialMail({
+      step: "trial-13",
+      endsOn: "December 15",
+      daysLeft: 1,
+      usage: none,
+      siteUrl: "https://www.everydaypane.com",
+      unsubscribeUrl: "https://www.everydaypane.com/api/email/unsubscribe/?e=a",
+      postalAddress: "1 Main St",
+    });
+    expect(last.text).toContain("quieter than you hoped");
+    expect(last.text).toContain("Team Everydaypane");
+    expect(last.html).toContain("only pause on Free");
   });
 
   it("says today or tomorrow on the last email", () => {

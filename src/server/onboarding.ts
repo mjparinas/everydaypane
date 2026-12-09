@@ -11,6 +11,7 @@ import { dueTrialStep, TRIAL_STEPS, trialMail, type TrialUsage } from "@/lib/tri
 
 import { LEGACY_ACCOUNT_ID } from "./accounts";
 import { getAutomations } from "./adminAutomations";
+import { gatherComebackDue } from "./comeback";
 import { loadConfig } from "./config";
 import { query, run } from "./db";
 import { env } from "./env";
@@ -148,6 +149,7 @@ export async function runOnboarding(now = Date.now(), send: typeof fetch = fetch
   };
   const usages = new Map<string, TrialUsage>();
 
+  const skipToday = new Set<string>();
   for (const c of candidates) {
     const key = `${c.account_id} ${c.email}`;
     const trialEnds = c.trial_ends_at === null ? null : Number(c.trial_ends_at);
@@ -183,6 +185,7 @@ export async function runOnboarding(now = Date.now(), send: typeof fetch = fetch
             headers: { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
           },
         });
+        skipToday.add(key);
         continue;
       }
     }
@@ -217,7 +220,16 @@ export async function runOnboarding(now = Date.now(), send: typeof fetch = fetch
         headers: { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
       },
     });
+    skipToday.add(key);
   }
+
+  const comebackDue = await gatherComebackDue(now, postal || "(postal address not set)", sentRows, zones, zoneOf, skipToday);
+  for (const d of comebackDue)
+    due.push({
+      c: { account_id: d.c.account_id, plan: "free", created_at: 0, trial_ends_at: d.c.trial_ends_at, email: d.c.email },
+      step: d.step,
+      mail: d.mail,
+    });
 
   let sent = 0;
   for (let i = 0; i < due.length; i += BATCH) {

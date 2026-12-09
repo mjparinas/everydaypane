@@ -238,8 +238,18 @@ export async function endTrial(accountId: string, now = Date.now()): Promise<voi
   await run("UPDATE accounts SET trial_ends_at = ? WHERE id = ? AND (trial_ends_at IS NULL OR trial_ends_at > ?)", [now, accountId, now]);
 }
 
-export async function setAccountPlan(accountId: string, plan: PlanId): Promise<void> {
+export async function setAccountPlan(accountId: string, plan: PlanId, now = Date.now()): Promise<void> {
   if (!PLAN_IDS.includes(plan)) throw new Error("Invalid plan");
+  const prev = (await query<{ plan: string }>("SELECT plan FROM accounts WHERE id = ?", [accountId]))[0]?.plan;
+  if (plan === "paid") {
+    await run("UPDATE accounts SET plan = ?, household_lapsed_at = NULL WHERE id = ?", [plan, accountId]);
+    await run("DELETE FROM onboarding_sends WHERE account_id = ? AND step IN ('comeback-3', 'comeback-14')", [accountId]);
+    return;
+  }
+  if (plan === "free" && prev === "paid") {
+    await run("UPDATE accounts SET plan = ?, household_lapsed_at = ? WHERE id = ?", [plan, now, accountId]);
+    return;
+  }
   await run("UPDATE accounts SET plan = ? WHERE id = ?", [plan, accountId]);
 }
 
