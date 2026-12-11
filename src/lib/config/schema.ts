@@ -67,10 +67,12 @@ export type Theme = z.infer<typeof themeSchema>;
 
 // ---- Widgets ----
 
-/** Calendar colours and faces (calendar-board inspired, 2026-12-10). Off for faces so older widgets look the same. */
+/** Calendar colours and faces (calendar-board inspired, 2026-12-10). Faces show for an assigned person until switched off. */
 const calendarLook = {
   showColours: z.boolean().default(true),
   showAvatars: z.boolean().default(false),
+  // Set when Show Faces is changed, so an older saved "off" (the first default) still shows assigned faces.
+  facesSet: z.boolean().optional(),
   avatarStyle: z.enum(["person", "photo", "initials"]).default("person"),
   colourBy: z.enum(["calendar", "person"]).default("calendar"),
   showPeople: z.boolean().default(false),

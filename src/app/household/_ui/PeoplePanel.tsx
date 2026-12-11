@@ -2,6 +2,9 @@
 
 import { useState } from "react";
 
+import { personTag } from "@/lib/familyPeople";
+import { PHOTO_ACCEPT } from "@/lib/photoUpload";
+
 import { Colour, ConfirmButton, Section, Select, Text } from "./fields";
 import { shrink } from "./LibraryAlbum";
 import { newId, useAdmin } from "./store";
@@ -45,7 +48,8 @@ export function PeoplePanel() {
   return (
     <Section id="settings-people" title="People">
       <p className="text-sm text-soft">
-        Give each person a colour and a face. Assign them to a calendar, then turn on faces or the people row in that calendar widget.
+        Give each person a colour and a face. On a shared calendar, put their tag in the event title, such as Dentist @Sam. A whole calendar
+        can still belong to one person. Show People on a calendar widget adds a row of faces that filters events.
       </p>
       {people.map((p) => (
         <div key={p.id} className="grid gap-2 rounded-xl border border-line p-3">
@@ -76,6 +80,7 @@ export function PeoplePanel() {
               />
             </div>
           </div>
+          <p className="text-sm text-soft">Tag {personTag(p, people)}</p>
           <div className="grid grid-cols-2 gap-3">
             <Colour
               label="Colour"
@@ -106,7 +111,7 @@ export function PeoplePanel() {
             {p.photo ? "Change Photo" : "Add Photo"}
             <input
               type="file"
-              accept="image/*"
+              accept={PHOTO_ACCEPT}
               className="sr-only"
               onChange={(e) => {
                 const file = e.target.files?.[0];

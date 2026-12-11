@@ -222,6 +222,8 @@ const COLUMNS = [
   `ALTER TABLE mobile_devices ADD COLUMN notify_timers INTEGER NOT NULL DEFAULT 1`,
   // Library videos for the photo saver (2026-12-10). Null means a picture, as every earlier row is.
   `ALTER TABLE photos ADD COLUMN kind TEXT`,
+  // People picked on a family calendar event, as a JSON list of person ids (2026-12-10).
+  `ALTER TABLE family_events ADD COLUMN people TEXT`,
 ];
 
 async function migrate(c: Client): Promise<void> {

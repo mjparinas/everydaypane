@@ -12,10 +12,12 @@ import type { CountdownEvent, DashboardConfig, TimerPreset, Widget } from "@/lib
 import { WIDGETS } from "@/lib/config/widgets";
 import { DRIVEBC_LICENCE, DRIVEBC_MAX_CAMERAS, DRIVEBC_REFRESH } from "@/lib/drivebc";
 import { EARTH_OVERLAY_LABELS, EARTH_OVERLAYS, EARTH_ZOOM_LABELS, EARTH_ZOOMS } from "@/lib/earth";
+import { facesShown } from "@/lib/familyPeople";
 import { musicFlag, smartHomeFlag, tasksFlag } from "@/lib/featureFlags";
 import { FERRY_ROUTES, ferryRouteName } from "@/lib/ferries";
 import { GAS_FUEL_LABELS, GAS_FUELS, GAS_RADIUS_MAX, GAS_RADIUS_MIN, GAS_SORT_LABELS, GAS_SORTS } from "@/lib/gas";
 import { MEAL_LABELS, MEAL_SLOTS } from "@/lib/meals";
+import { PHOTO_ACCEPT } from "@/lib/photoUpload";
 import { regionOf } from "@/lib/regions";
 import { RIVER_PRESETS, RIVER_STATION_RE } from "@/lib/rivers";
 import { LIGHT_PROVIDERS, type DirectSmartProvider } from "@/lib/smartHome";
@@ -48,6 +50,7 @@ const PROVIDER_NAMES: Partial<Record<string, string>> = { govee: "Govee", hue: "
 type CalendarLookWidget = {
   showColours: boolean;
   showAvatars: boolean;
+  facesSet?: boolean;
   avatarStyle: "person" | "photo" | "initials";
   colourBy: "calendar" | "person";
   showPeople: boolean;
@@ -69,10 +72,15 @@ function CalendarLook({ w, onChange }: { w: CalendarLookWidget; onChange: (chang
       <Toggle
         label="Show Faces"
         hint="A small face or initials beside each event that belongs to someone."
-        checked={w.showAvatars === true}
-        onChange={(v) => onChange((x) => void (x.showAvatars = v))}
+        checked={facesShown(w)}
+        onChange={(v) =>
+          onChange((x) => {
+            x.showAvatars = v;
+            x.facesSet = true;
+          })
+        }
       />
-      {w.showAvatars && (
+      {facesShown(w) && (
         <Select
           label="Faces"
           value={w.avatarStyle ?? "person"}
@@ -2496,7 +2504,7 @@ function CountdownPhoto({ photo, onChange }: { photo: string | undefined; onChan
       )}
       <label className="btn-ghost cursor-pointer">
         {busy ? "Uploading…" : photo ? "Change Photo" : "Add a Photo"}
-        <input type="file" accept="image/*" className="sr-only" disabled={busy} onChange={(e) => void upload(e.target.files?.[0])} />
+        <input type="file" accept={PHOTO_ACCEPT} className="sr-only" disabled={busy} onChange={(e) => void upload(e.target.files?.[0])} />
       </label>
       {photo && !busy && (
         <button type="button" className="btn-ghost text-bad" onClick={() => onChange(undefined)}>

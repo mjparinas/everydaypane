@@ -1,6 +1,6 @@
 import { addDays, byDay, dayLabel, eventDays, eventTime, isWeekend, localDate, monthGrid, weeksFrom } from "@/lib/calendar";
 import type { CalendarData, CalendarEvent } from "@/lib/display/types";
-import { initialsOf } from "@/lib/familyPeople";
+import { facesShown, initialsOf } from "@/lib/familyPeople";
 
 import { imageUrl, subscribe } from "../api";
 import { fill, fillTile, h, setText } from "../dom";
@@ -11,6 +11,7 @@ import type { Mount } from "./types";
 type CalendarLook = {
   showColours?: boolean;
   showAvatars?: boolean;
+  facesSet?: boolean;
   avatarStyle?: "person" | "photo" | "initials";
   colourBy?: "calendar" | "person";
   showPeople?: boolean;
@@ -22,20 +23,37 @@ function eventColour(e: CalendarEvent, w: CalendarLook): string {
   return e.color;
 }
 
-function faceNode(e: CalendarEvent, w: CalendarLook): HTMLElement | null {
-  if (!w.showAvatars || !e.personName) return null;
-  const style = w.avatarStyle === "photo" || w.avatarStyle === "initials" ? w.avatarStyle : (e.personFace ?? "initials");
+type FacePerson = { name: string; color: string; photo?: string; face?: "photo" | "initials" };
+
+function oneFace(person: FacePerson, e: CalendarEvent, w: CalendarLook): HTMLElement {
+  const style = w.avatarStyle === "photo" || w.avatarStyle === "initials" ? w.avatarStyle : (person.face ?? "initials");
   const face = h("span", {
     class: "cal-face",
-    style: `--face:${e.personColor ?? e.color}`,
-    title: e.personName,
+    style: `--face:${person.color || e.color}`,
+    title: person.name,
     "aria-hidden": "true",
   });
-  if (style === "photo" && e.personPhoto) {
-    const img = h("img", { alt: "", src: imageUrl("avatar-photo", { i: e.personPhoto }) });
-    face.append(img);
-  } else face.textContent = initialsOf(e.personName);
+  if (style === "photo" && person.photo) {
+    face.append(h("img", { alt: "", src: imageUrl("avatar-photo", { i: person.photo }) }));
+  } else face.textContent = initialsOf(person.name);
   return face;
+}
+
+function faceNode(e: CalendarEvent, w: CalendarLook, limit = 3): HTMLElement | null {
+  if (!facesShown(w) || !e.personName) return null;
+  const people: FacePerson[] = e.people?.length
+    ? e.people
+    : [{ name: e.personName, color: e.personColor ?? e.color, photo: e.personPhoto, face: e.personFace }];
+  if (people.length === 1) return oneFace(people[0]!, e, w);
+  const group = h("span", { class: "cal-faces", "aria-hidden": "true" });
+  for (const person of people.slice(0, limit)) group.append(oneFace(person, e, w));
+  if (people.length > limit) group.append(h("span", { class: "cal-face-more" }, `+${people.length - limit}`));
+  return group;
+}
+
+function peopleNames(e: CalendarEvent): string | undefined {
+  if (e.people?.length) return e.people.map((p) => p.name).join(", ");
+  return e.personName;
 }
 
 function peopleRow(
@@ -70,7 +88,7 @@ function peopleRow(
 }
 
 function visibleEvents(events: CalendarEvent[], person: string): CalendarEvent[] {
-  return person ? events.filter((e) => e.personId === person) : events;
+  return person ? events.filter((e) => e.personId === person || e.people?.some((p) => p.id === person)) : events;
 }
 
 // The today schedule and the month view. Both share one calendar feed (refreshed every five minutes) and redraw once a
@@ -253,7 +271,7 @@ export const calendarMonth: Mount<"calendarMonth"> = (el, w, ctx) => {
             h(
               "div",
               { class: `mo-ev${e.allDay ? " mo-all" : ""}`, style: `--c:${eventColour(e, w)}` },
-              faceNode(e, w),
+              faceNode(e, w, 1),
               e.allDay ? null : h("span", { class: "mo-t" }, eventTime(e, d, ctx.timeZone, ctx.hour12).replace(/^Until /, "→")),
               e.title,
             ),
@@ -352,12 +370,16 @@ function openDayDetails(
               faceNode(event, look),
               h(
                 "div",
-                { class: "mo-detail-meta" },
-                h("span", { class: "mo-detail-time" }, eventTime(event, date, ctx.timeZone, ctx.hour12)),
-                h("span", { class: "mo-detail-source" }, event.personName ?? event.calendar),
+                { class: "mo-detail-body" },
+                h(
+                  "div",
+                  { class: "mo-detail-meta" },
+                  h("span", { class: "mo-detail-time" }, eventTime(event, date, ctx.timeZone, ctx.hour12)),
+                  h("span", { class: "mo-detail-source" }, peopleNames(event) ?? event.calendar),
+                ),
+                h("div", { class: "mo-detail-name" }, event.title),
+                event.location ? h("div", { class: "mo-detail-location" }, event.location) : null,
               ),
-              h("div", { class: "mo-detail-name" }, event.title),
-              event.location ? h("div", { class: "mo-detail-location" }, event.location) : null,
             ),
           ),
         )

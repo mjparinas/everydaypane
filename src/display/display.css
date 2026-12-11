@@ -374,6 +374,24 @@ html.portrait-view .stage {
   grid-template-columns: auto auto 5.2em minmax(0, 1fr);
   align-items: center;
 }
+.cal-faces {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.12em;
+  vertical-align: middle;
+}
+.cal-face-more {
+  margin-right: 0.2em;
+  color: var(--muted);
+  font-size: 0.7em;
+  font-weight: 700;
+}
+.mo-ev .cal-faces,
+.wk-ev .cal-faces,
+.un-row .cal-faces,
+.mo-detail-event .cal-faces {
+  margin-right: 0.25em;
+}
 .cal-people {
   display: flex;
   flex-wrap: wrap;
@@ -403,11 +421,28 @@ html.portrait-view .stage {
 }
 .mo-ev .cal-face,
 .wk-ev .cal-face,
-.un-row .cal-face,
-.mo-detail-event .cal-face {
+.un-row .cal-face {
   width: 1.1em;
   height: 1.1em;
   margin-right: 0.25em;
+}
+.mo-detail-event .cal-face {
+  width: 2.25rem;
+  height: 2.25rem;
+  margin-right: 0;
+  font-size: 0.72rem;
+}
+.mo-detail-event > .cal-face,
+.mo-detail-event > .cal-faces {
+  flex: 0 0 auto;
+  margin-top: 0.1rem;
+}
+.mo-detail-event .cal-faces {
+  gap: 0.2rem;
+}
+.mo-detail-body {
+  min-width: 0;
+  flex: 1;
 }
 .ch-cols-rewards .ch-col {
   align-content: start;
@@ -1774,6 +1809,13 @@ html.view-paging.bar-bottom .lock-display {
     line-height: 1.2;
     white-space: normal;
   }
+  .ag-row-face {
+    grid-template-columns: auto auto minmax(0, 1fr);
+  }
+  .ag-row-face .ag-time,
+  .ag-row-face .ag-title {
+    grid-column: 3;
+  }
 }
 .ag-free {
   font-size: 1em;
@@ -1986,6 +2028,9 @@ html.view-paging.bar-bottom .lock-display {
   gap: 0.7rem;
 }
 .mo-detail-event {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
   padding: 0.85rem 1rem;
   border-left: 4px solid var(--c);
   border-radius: calc(var(--radius) / 2);

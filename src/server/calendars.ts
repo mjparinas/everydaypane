@@ -67,7 +67,11 @@ export async function combinedFeed(accountId: string, config: DashboardConfig, n
       events: attachPeople(
         sortEvents([...(google?.value.events ?? []), ...(m365?.value.events ?? []), ...linked, ...family]).slice(0, 1000),
         config,
-      ).map((e) => (config.calendarTitleCase ? { ...e, title: titleCase(e.title) } : e)),
+      ).map((e) => {
+        const next = config.calendarTitleCase ? { ...e, title: titleCase(e.title) } : { ...e };
+        delete next.taggedPersonIds;
+        return next;
+      }),
     },
     connected: true,
     stale: (google?.stale ?? false) || (m365?.stale ?? false),

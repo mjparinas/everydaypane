@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { CHORE_PERIODS, daysLabel, PERIOD_LABELS, WEEKDAYS, type ChorePeriod } from "@/lib/chores";
 import type { Chore } from "@/lib/config/schema";
+import { PHOTO_ACCEPT } from "@/lib/photoUpload";
 
 import { Colour, ConfirmButton, Range, Section, Select, Stepper, Text, Toggle } from "./fields";
 import { shrink } from "./LibraryAlbum";
@@ -116,7 +117,7 @@ export function ChoresPanel() {
               {p.photo ? "Change Photo" : "Add Photo"}
               <input
                 type="file"
-                accept="image/*"
+                accept={PHOTO_ACCEPT}
                 className="sr-only"
                 onChange={(e) => {
                   const file = e.target.files?.[0];

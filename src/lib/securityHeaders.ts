@@ -30,7 +30,7 @@ export function contentSecurityPolicy(opts: {
   const impeccableLiveDev = isDev ? " http://localhost:8400" : "";
   const script =
     opts.script === "nonce" && opts.nonce
-      ? `'self' 'nonce-${opts.nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ""}${impeccableLiveDev}`
+      ? `'self' 'nonce-${opts.nonce}' 'strict-dynamic' 'wasm-unsafe-eval'${isDev ? " 'unsafe-eval'" : ""}${impeccableLiveDev}`
       : `'self' 'wasm-unsafe-eval'${isDev ? " 'unsafe-eval'" : ""}${impeccableLiveDev}`;
   // Clerk Frontend API (and Cloudflare Turnstile challenges). Production uses a DNS Frontend API host
   // (clerk.everydaypane.com); `*.clerk.com` does not cover that, so list it explicitly. Optional

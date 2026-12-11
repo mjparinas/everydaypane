@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { familyAuthError, useFamilyAuth, useFamilyFetch } from "@/components/FamilyAuth";
 import { haptic } from "@/lib/haptics";
-import { isPicture, prepareUpload } from "@/lib/photoUpload";
+import { isPicture, PHOTO_ACCEPT, prepareUpload } from "@/lib/photoUpload";
 
 // Family photos from phones (Melvin, 2026-11-26: photo frame polish). On /family/ and `/d/<token>/edit/`: pick photos,
 // they're shrunk on the phone and added to a library album that the admin opened to the family, and the wall puts each
@@ -140,7 +140,7 @@ export function FamilyPhotos() {
         <input
           ref={input}
           type="file"
-          accept="image/*"
+          accept={PHOTO_ACCEPT}
           multiple
           className="sr-only"
           disabled={Boolean(busy)}

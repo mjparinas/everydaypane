@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { exifDate } from "./photoUpload";
+import { exifDate, heicDate, isHeicBytes, isPicture, PHOTO_ACCEPT } from "./photoUpload";
 
 /** A JPEG start with an EXIF block: IFD0 holding DateTime and a pointer to the Exif IFD with DateTimeOriginal. */
 function jpegWithExif(original: string | null, modified: string, little = true): Uint8Array {
@@ -48,5 +48,38 @@ describe("exifDate", () => {
     expect(exifDate(jpegWithExif(null, "0000:00:00 00:00:00"))).toBeNull();
     expect(exifDate(Uint8Array.from([0x89, 0x50, 0x4e, 0x47]))).toBeNull();
     expect(exifDate(Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, 0xda]))).toBeNull();
+  });
+});
+
+describe("HEIC photos", () => {
+  const heic = Uint8Array.from([
+    0, 0, 0, 0x24, 0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63, 0, 0, 0, 0, 0x6d, 0x69, 0x66, 0x31, 0x4d, 0x69, 0x50, 0x72, 0x6d, 0x69,
+    0x61, 0x66, 0x4d, 0x69, 0x48, 0x42, 0x68, 0x65, 0x69, 0x63,
+  ]);
+
+  it("recognises an iPhone HEIC file and leaves AVIF alone", () => {
+    expect(isHeicBytes(heic)).toBe(true);
+    expect(
+      isHeicBytes(Uint8Array.from([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69, 0x66, 0, 0, 0, 0, 0x6d, 0x69, 0x66, 0x31])),
+    ).toBe(false);
+    expect(isHeicBytes(Uint8Array.from([0xff, 0xd8, 0xff, 0xdb]))).toBe(false);
+  });
+
+  it("lets the picker offer HEIC files", () => {
+    expect(PHOTO_ACCEPT).toContain(".heic");
+    expect(PHOTO_ACCEPT).toContain("image/heic");
+    expect(isPicture({ type: "", name: "IMG_0001.HEIC" } as File)).toBe(true);
+    expect(isPicture({ type: "image/heic", name: "photo.heic" } as File)).toBe(true);
+  });
+
+  it("reads the day a HEIC photo was taken", () => {
+    const jpeg = jpegWithExif("2019:11:26 09:12:00", "2024:01:02 10:00:00");
+    const marker = jpeg.subarray(6);
+    expect(String.fromCharCode(...marker.subarray(0, 4))).toBe("Exif");
+    const bytes = new Uint8Array(heic.length + marker.length);
+    bytes.set(heic);
+    bytes.set(marker, heic.length);
+    expect(heicDate(bytes)).toBe("2019-11-26");
+    expect(heicDate(heic)).toBeNull();
   });
 });

@@ -113,10 +113,82 @@ describe("month calendar day details", () => {
     expect(document.querySelector(".mo-detail-event")?.getAttribute("style")).toContain("#c4a574");
     expect(document.querySelector(".mo-detail-source")?.textContent).toBe("Family");
     expect(document.querySelector(".mo-detail-location")?.textContent).toBe("Home");
+    expect(document.querySelector(".mo-detail-event .cal-face")).toBeNull();
     expect(el.querySelector(".mo-days.mo-scroll")).not.toBeNull();
 
     document.querySelector<HTMLButtonElement>(".mo-modal-close")?.click();
     expect(document.querySelector('[role="dialog"]')).toBeNull();
+    stop();
+  });
+
+  it("shows each person's face beside the events in the day details popup", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-22T12:00:00-07:00"));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve(
+          Response.json({
+            ...data,
+            events: [
+              {
+                id: "sam",
+                title: "Dentist",
+                start: "2026-11-22T16:00:00-07:00",
+                end: "2026-11-22T17:00:00-07:00",
+                allDay: false,
+                color: "#5b8def",
+                calendar: "Family",
+                personId: "sam",
+                personName: "Sam",
+                personColor: "#e8590c",
+                personFace: "initials",
+                people: [{ id: "sam", name: "Sam", color: "#e8590c", face: "initials" }],
+              },
+              {
+                id: "both",
+                title: "Soccer",
+                start: "2026-11-22T18:00:00-07:00",
+                end: "2026-11-22T19:00:00-07:00",
+                allDay: false,
+                color: "#5b8def",
+                calendar: "Family",
+                personId: "sam",
+                personName: "Sam",
+                personColor: "#e8590c",
+                personFace: "initials",
+                people: [
+                  { id: "sam", name: "Sam", color: "#e8590c", face: "initials" },
+                  { id: "alex", name: "Alex", color: "#1c7ed6", face: "initials" },
+                ],
+              },
+              {
+                id: "plain",
+                title: "Pick up milk",
+                start: "2026-11-22T19:00:00-07:00",
+                end: "2026-11-22T19:30:00-07:00",
+                allDay: false,
+                color: "#5b8def",
+                calendar: "Family",
+              },
+            ],
+          } satisfies CalendarData),
+        ),
+      ),
+    );
+    const el = document.createElement("div");
+    const widget = { ...newWidget("calendarMonth", "m", { x: 0, y: 0 }), showDayDetails: true, showAvatars: true };
+    const stop = calendarMonth(el, widget, ctx);
+    await vi.advanceTimersByTimeAsync(0);
+
+    el.querySelector<HTMLButtonElement>('.mo-day[data-date="2026-11-22"]')?.click();
+    const rows = [...document.querySelectorAll(".mo-detail-event")];
+    expect(rows).toHaveLength(3);
+    expect([...rows[0]!.querySelectorAll(".cal-face")].map((face) => face.textContent)).toEqual(["SA"]);
+    expect([...rows[1]!.querySelectorAll(".cal-face")].map((face) => face.textContent)).toEqual(["SA", "AL"]);
+    expect(rows[1]!.querySelector(".mo-detail-source")?.textContent).toBe("Sam, Alex");
+    expect(rows[2]!.querySelector(".cal-face")).toBeNull();
+    expect(rows[0]!.querySelector(".mo-detail-body .mo-detail-name")?.textContent).toBe("Dentist");
     stop();
   });
 
