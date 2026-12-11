@@ -376,15 +376,11 @@ html.portrait-view .stage {
 }
 .cal-faces {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.12em;
+  max-width: 100%;
   vertical-align: middle;
-}
-.cal-face-more {
-  margin-right: 0.2em;
-  color: var(--muted);
-  font-size: 0.7em;
-  font-weight: 700;
 }
 .mo-ev .cal-faces,
 .wk-ev .cal-faces,
