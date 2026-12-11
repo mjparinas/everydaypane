@@ -174,6 +174,14 @@ export function ScreenSaverPanel() {
             checked={s.showToday === true}
             onChange={(v) => edit((c) => void (c.screenSaver.showToday = v))}
           />
+          {s.showToday === true && (
+            <Toggle
+              label="Show Faces"
+              hint="A small face or initials beside each of today's activities that belongs to someone."
+              checked={s.showAvatars !== false}
+              onChange={(v) => edit((c) => void (c.screenSaver.showAvatars = v))}
+            />
+          )}
           <Toggle
             label="Play Videos"
             hint="Clips uploaded to a library album play between the photos."

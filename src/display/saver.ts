@@ -7,6 +7,7 @@ import { PREVIEW, subscribe } from "./api";
 import { fill, h } from "./dom";
 import { fmt } from "./format";
 import { everyMinute } from "./ticker";
+import { calendarFace } from "./widgets/calendar";
 import { HA_EVERY } from "./widgets/ha";
 import { createPhotoRotation, photos } from "./widgets/photos";
 
@@ -126,18 +127,22 @@ export function screenSaver(
         const today = localDate(d.getTime(), tz);
         const events = calendar ? (byDay(calendar.events, tz).get(today) ?? []) : [];
         const ahead = events.filter((e) => e.allDay || Date.parse(e.end) > d.getTime()).slice(0, 6);
+        const faces = s.showAvatars !== false;
+        const look = { showAvatars: faces, facesSet: true, avatarStyle: "person" as const };
         fill(
           list,
           ...(ahead.length
-            ? ahead.map((e) =>
-                h(
+            ? ahead.map((e) => {
+                const face = faces ? calendarFace(e, look) : null;
+                return h(
                   "li",
-                  {},
+                  { class: faces ? "sv-today-with-face" : undefined },
                   h("span", { class: "sv-today-dot", style: `background:${e.personColor ?? e.color}` }),
+                  faces ? (face ?? h("span", { class: "sv-today-face-gap", "aria-hidden": "true" })) : null,
                   h("span", { class: "sv-today-when" }, eventTime(e, today, tz, p.hour12)),
                   e.title,
-                ),
-              )
+                );
+              })
             : [h("li", { class: "sv-today-empty" }, calendar ? "Nothing else today" : "Today's activities")]),
         );
         const dinner = mealData?.meals[today]?.dinner;

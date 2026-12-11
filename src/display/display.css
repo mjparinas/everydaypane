@@ -334,6 +334,20 @@ html.portrait-view .stage {
   gap: 8px;
   align-items: baseline;
 }
+.sv-today-list li.sv-today-with-face {
+  grid-template-columns: auto auto 5.4em minmax(0, 1fr);
+  align-items: center;
+}
+.sv-today-list .cal-face {
+  font-size: 0.78em;
+}
+.sv-today-list .cal-faces {
+  max-width: 4.8em;
+}
+.sv-today-face-gap {
+  width: 1.05em;
+  height: 1.05em;
+}
 .sv-today-dot {
   width: 0.55em;
   height: 0.55em;

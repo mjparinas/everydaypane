@@ -25,6 +25,12 @@ describe("config schema", () => {
     expect(configSchema.safeParse(c).success).toBe(true);
   });
 
+  it("shows faces on today's summary for a screen saver saved before that setting existed", () => {
+    const c = defaultConfig() as unknown as { screenSaver: Record<string, unknown> };
+    delete c.screenSaver.showAvatars;
+    expect(configSchema.parse(c).screenSaver.showAvatars).toBe(true);
+  });
+
   it("gives a screen saver saved before the photo delay the slower one-minute default", () => {
     const c = defaultConfig() as unknown as { screenSaver: Record<string, unknown> };
     delete c.screenSaver.photoSeconds;
