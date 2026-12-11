@@ -8,361 +8,145 @@
         "role": "primary",
         "displayName": "Kitchen Indigo",
         "canonical": "#3b5bdb",
-        "tonalRamp": [
-          "#1a274f",
-          "#24356e",
-          "#2f4490",
-          "#3b5bdb",
-          "#5c78e3",
-          "#8496eb",
-          "#b0bbf4",
-          "#dde2fb"
-        ]
+        "tonalRamp": ["#1a274f", "#24356e", "#2f4490", "#3b5bdb", "#5c78e3", "#8496eb", "#b0bbf4", "#dde2fb"]
       },
       "brand-ink": {
         "role": "primary",
         "displayName": "Brand Ink",
         "canonical": "#ffffff",
-        "tonalRamp": [
-          "#526077",
-          "#8490a3",
-          "#b3b9c6",
-          "#d5d8e0",
-          "#e8eaef",
-          "#f2f3f6",
-          "#f8f8fa",
-          "#ffffff"
-        ]
+        "tonalRamp": ["#526077", "#8490a3", "#b3b9c6", "#d5d8e0", "#e8eaef", "#f2f3f6", "#f8f8fa", "#ffffff"]
       },
       "brand-deep": {
         "role": "primary",
         "displayName": "Indigo Deep",
         "canonical": "#2a3796",
-        "tonalRamp": [
-          "#141a48",
-          "#1c2466",
-          "#232e80",
-          "#2a3796",
-          "#4554b0",
-          "#6f7bc4",
-          "#a3aad9",
-          "#d6d9ee"
-        ]
+        "tonalRamp": ["#141a48", "#1c2466", "#232e80", "#2a3796", "#4554b0", "#6f7bc4", "#a3aad9", "#d6d9ee"]
       },
       "brand-mid": {
         "role": "primary",
         "displayName": "Indigo Mid",
         "canonical": "#4c6ef5",
-        "tonalRamp": [
-          "#1e2c6e",
-          "#2b3f9c",
-          "#3a54c9",
-          "#4c6ef5",
-          "#6f8af7",
-          "#97a9f9",
-          "#c2cdfc",
-          "#e4e9fe"
-        ]
+        "tonalRamp": ["#1e2c6e", "#2b3f9c", "#3a54c9", "#4c6ef5", "#6f8af7", "#97a9f9", "#c2cdfc", "#e4e9fe"]
       },
       "ink": {
         "role": "neutral",
         "displayName": "Slate Ink",
         "canonical": "#0f172a",
-        "tonalRamp": [
-          "#0f172a",
-          "#1e293b",
-          "#334155",
-          "#475569",
-          "#64748b",
-          "#94a3b8",
-          "#cbd5e1",
-          "#f1f5f9"
-        ]
+        "tonalRamp": ["#0f172a", "#1e293b", "#334155", "#475569", "#64748b", "#94a3b8", "#cbd5e1", "#f1f5f9"]
       },
       "soft": {
         "role": "neutral",
         "displayName": "Soft Slate",
         "canonical": "#526077",
-        "tonalRamp": [
-          "#2a3344",
-          "#3a465c",
-          "#46556a",
-          "#526077",
-          "#6e7c91",
-          "#93a0b3",
-          "#c0c7d3",
-          "#e8ebf0"
-        ]
+        "tonalRamp": ["#2a3344", "#3a465c", "#46556a", "#526077", "#6e7c91", "#93a0b3", "#c0c7d3", "#e8ebf0"]
       },
       "bg": {
         "role": "neutral",
         "displayName": "Cool Paper",
         "canonical": "#f6f7fb",
-        "tonalRamp": [
-          "#9aa3b8",
-          "#b8bfce",
-          "#d0d5e0",
-          "#e2e5ee",
-          "#eceef5",
-          "#f2f3f8",
-          "#f6f7fb",
-          "#fcfcfe"
-        ]
+        "tonalRamp": ["#9aa3b8", "#b8bfce", "#d0d5e0", "#e2e5ee", "#eceef5", "#f2f3f8", "#f6f7fb", "#fcfcfe"]
       },
       "panel": {
         "role": "neutral",
         "displayName": "Panel White",
         "canonical": "#ffffff",
-        "tonalRamp": [
-          "#c5cad6",
-          "#d8dce5",
-          "#e4e7ef",
-          "#eef0f5",
-          "#f5f6f9",
-          "#fafafc",
-          "#fdfdfe",
-          "#ffffff"
-        ]
+        "tonalRamp": ["#c5cad6", "#d8dce5", "#e4e7ef", "#eef0f5", "#f5f6f9", "#fafafc", "#fdfdfe", "#ffffff"]
       },
       "line": {
         "role": "neutral",
         "displayName": "Hairline",
         "canonical": "#e4e7ef",
-        "tonalRamp": [
-          "#8b93a8",
-          "#a8afc0",
-          "#c4c9d6",
-          "#d5d9e3",
-          "#e4e7ef",
-          "#eef0f5",
-          "#f5f6f9",
-          "#fbfbfc"
-        ]
+        "tonalRamp": ["#8b93a8", "#a8afc0", "#c4c9d6", "#d5d9e3", "#e4e7ef", "#eef0f5", "#f5f6f9", "#fbfbfc"]
       },
       "sun": {
         "role": "secondary",
         "displayName": "Sun Amber",
         "canonical": "#f59e0b",
-        "tonalRamp": [
-          "#78350f",
-          "#92400e",
-          "#b45309",
-          "#d97706",
-          "#f59e0b",
-          "#fbbf24",
-          "#fcd34d",
-          "#fef3c7"
-        ]
+        "tonalRamp": ["#78350f", "#92400e", "#b45309", "#d97706", "#f59e0b", "#fbbf24", "#fcd34d", "#fef3c7"]
       },
       "sky": {
         "role": "secondary",
         "displayName": "Sky Cyan",
         "canonical": "#38bdf8",
-        "tonalRamp": [
-          "#0c4a6e",
-          "#075985",
-          "#0369a1",
-          "#0284c7",
-          "#0ea5e9",
-          "#38bdf8",
-          "#7dd3fc",
-          "#e0f2fe"
-        ]
+        "tonalRamp": ["#0c4a6e", "#075985", "#0369a1", "#0284c7", "#0ea5e9", "#38bdf8", "#7dd3fc", "#e0f2fe"]
       },
       "good": {
         "role": "tertiary",
         "displayName": "Good Green",
         "canonical": "#2b8a3e",
-        "tonalRamp": [
-          "#14532d",
-          "#166534",
-          "#15803d",
-          "#16a34a",
-          "#2b8a3e",
-          "#4ade80",
-          "#86efac",
-          "#dcfce7"
-        ]
+        "tonalRamp": ["#14532d", "#166534", "#15803d", "#16a34a", "#2b8a3e", "#4ade80", "#86efac", "#dcfce7"]
       },
       "bad": {
         "role": "tertiary",
         "displayName": "Alert Red",
         "canonical": "#c92a2a",
-        "tonalRamp": [
-          "#7f1d1d",
-          "#991b1b",
-          "#b91c1c",
-          "#c92a2a",
-          "#ef4444",
-          "#f87171",
-          "#fca5a5",
-          "#fee2e2"
-        ]
+        "tonalRamp": ["#7f1d1d", "#991b1b", "#b91c1c", "#c92a2a", "#ef4444", "#f87171", "#fca5a5", "#fee2e2"]
       },
       "pane-bezel": {
         "role": "neutral",
         "displayName": "Pane Bezel",
         "canonical": "#0b1220",
-        "tonalRamp": [
-          "#020617",
-          "#0b1220",
-          "#111827",
-          "#1e293b",
-          "#334155",
-          "#64748b",
-          "#94a3b8",
-          "#e2e8f0"
-        ]
+        "tonalRamp": ["#020617", "#0b1220", "#111827", "#1e293b", "#334155", "#64748b", "#94a3b8", "#e2e8f0"]
       },
       "pane-shot": {
         "role": "neutral",
         "displayName": "Pane Shot",
         "canonical": "#111827",
-        "tonalRamp": [
-          "#030712",
-          "#0b1220",
-          "#111827",
-          "#1f2937",
-          "#374151",
-          "#6b7280",
-          "#9ca3af",
-          "#e5e7eb"
-        ]
+        "tonalRamp": ["#030712", "#0b1220", "#111827", "#1f2937", "#374151", "#6b7280", "#9ca3af", "#e5e7eb"]
       },
       "brand-night": {
         "role": "primary",
         "displayName": "Night Indigo",
         "canonical": "#8ea2ff",
-        "tonalRamp": [
-          "#2a3796",
-          "#3b5bdb",
-          "#5c78e3",
-          "#8ea2ff",
-          "#a8b6ff",
-          "#c4ceff",
-          "#dde3ff",
-          "#eef1ff"
-        ]
+        "tonalRamp": ["#2a3796", "#3b5bdb", "#5c78e3", "#8ea2ff", "#a8b6ff", "#c4ceff", "#dde3ff", "#eef1ff"]
       },
       "bg-night": {
         "role": "neutral",
         "displayName": "Night Paper",
         "canonical": "#0a0e17",
-        "tonalRamp": [
-          "#05070c",
-          "#0a0e17",
-          "#121826",
-          "#1a2233",
-          "#232c3f",
-          "#3a465c",
-          "#97a3ba",
-          "#e8edf7"
-        ]
+        "tonalRamp": ["#05070c", "#0a0e17", "#121826", "#1a2233", "#232c3f", "#3a465c", "#97a3ba", "#e8edf7"]
       },
       "panel-night": {
         "role": "neutral",
         "displayName": "Night Panel",
         "canonical": "#121826",
-        "tonalRamp": [
-          "#0a0e17",
-          "#0e1420",
-          "#121826",
-          "#1a2233",
-          "#232c3f",
-          "#3a465c",
-          "#97a3ba",
-          "#e8edf7"
-        ]
+        "tonalRamp": ["#0a0e17", "#0e1420", "#121826", "#1a2233", "#232c3f", "#3a465c", "#97a3ba", "#e8edf7"]
       },
       "line-night": {
         "role": "neutral",
         "displayName": "Night Hairline",
         "canonical": "#232c3f",
-        "tonalRamp": [
-          "#0a0e17",
-          "#121826",
-          "#1a2233",
-          "#232c3f",
-          "#3a465c",
-          "#526077",
-          "#97a3ba",
-          "#e8edf7"
-        ]
+        "tonalRamp": ["#0a0e17", "#121826", "#1a2233", "#232c3f", "#3a465c", "#526077", "#97a3ba", "#e8edf7"]
       },
       "ink-night": {
         "role": "neutral",
         "displayName": "Night Ink",
         "canonical": "#e8edf7",
-        "tonalRamp": [
-          "#526077",
-          "#6e7c91",
-          "#97a3ba",
-          "#b8c0d0",
-          "#d0d6e2",
-          "#e0e5ef",
-          "#e8edf7",
-          "#f5f7fb"
-        ]
+        "tonalRamp": ["#526077", "#6e7c91", "#97a3ba", "#b8c0d0", "#d0d6e2", "#e0e5ef", "#e8edf7", "#f5f7fb"]
       },
       "soft-night": {
         "role": "neutral",
         "displayName": "Night Soft",
         "canonical": "#97a3ba",
-        "tonalRamp": [
-          "#3a465c",
-          "#526077",
-          "#6e7c91",
-          "#8490a3",
-          "#97a3ba",
-          "#b3b9c6",
-          "#d0d5e0",
-          "#e8ebf0"
-        ]
+        "tonalRamp": ["#3a465c", "#526077", "#6e7c91", "#8490a3", "#97a3ba", "#b3b9c6", "#d0d5e0", "#e8ebf0"]
       },
       "brand-ink-night": {
         "role": "primary",
         "displayName": "Night Brand Ink",
         "canonical": "#0a0e17",
-        "tonalRamp": [
-          "#0a0e17",
-          "#121826",
-          "#232c3f",
-          "#3a465c",
-          "#526077",
-          "#97a3ba",
-          "#e8edf7",
-          "#f6f7fb"
-        ]
+        "tonalRamp": ["#0a0e17", "#121826", "#232c3f", "#3a465c", "#526077", "#97a3ba", "#e8edf7", "#f6f7fb"]
       },
       "good-night": {
         "role": "tertiary",
         "displayName": "Night Good Green",
         "canonical": "#69db7c",
-        "tonalRamp": [
-          "#14532d",
-          "#166534",
-          "#2b8a3e",
-          "#40c057",
-          "#69db7c",
-          "#8ce99a",
-          "#b2f2bb",
-          "#ebfbee"
-        ]
+        "tonalRamp": ["#14532d", "#166534", "#2b8a3e", "#40c057", "#69db7c", "#8ce99a", "#b2f2bb", "#ebfbee"]
       },
       "bad-night": {
         "role": "tertiary",
         "displayName": "Night Alert Red",
         "canonical": "#ff8787",
-        "tonalRamp": [
-          "#7f1d1d",
-          "#991b1b",
-          "#c92a2a",
-          "#e03131",
-          "#ff8787",
-          "#ffa8a8",
-          "#ffc9c9",
-          "#fff5f5"
-        ]
+        "tonalRamp": ["#7f1d1d", "#991b1b", "#c92a2a", "#e03131", "#ff8787", "#ffa8a8", "#ffc9c9", "#fff5f5"]
       }
     },
     "typographyMeta": {
