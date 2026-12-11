@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { newWidget } from "@/lib/config/widgets";
 import type { CalendarData, DisplayPayload } from "@/lib/display/types";
 
-import { agenda, calendarMonth, monthHeading } from "./calendar";
+import { agenda, calendarMonth, calendarUpNext, calendarWeek, monthHeading } from "./calendar";
 
 const ctx = { payload: {} as DisplayPayload, timeZone: "America/Vancouver", hour12: true };
 
@@ -81,6 +81,94 @@ describe("agenda widget", () => {
     expect(el.querySelector(".w-label")?.textContent).toBe("Schedule");
     expect([...el.querySelectorAll(".ag-head")].map((n) => n.textContent)).toEqual(["Today", "Tomorrow"]);
     stop();
+  });
+});
+
+const sharedPeople = [
+  { id: "sam", name: "Sam", color: "#e8590c", face: "photo" as const, photo: "sam-face" },
+  { id: "alex", name: "Alex", color: "#1c7ed6", face: "photo" as const, photo: "alex-face" },
+  { id: "jo", name: "Jo", color: "#2f9e44", face: "photo" as const, photo: "jo-face" },
+  { id: "kim", name: "Kim", color: "#9c36b5", face: "photo" as const, photo: "kim-face" },
+];
+
+const sharedEvent = {
+  id: "both",
+  title: "Soccer",
+  start: "2026-11-22T18:00:00-07:00",
+  end: "2026-11-22T19:00:00-07:00",
+  allDay: false,
+  color: "#5b8def",
+  calendar: "Family",
+  personId: "sam",
+  personName: "Sam",
+  personColor: "#e8590c",
+  personFace: "photo" as const,
+  personPhoto: "sam-face",
+  people: sharedPeople,
+};
+
+function facePhotos(root: ParentNode): string[] {
+  return [...root.querySelectorAll(".cal-face img")].map((img) => img.getAttribute("src") ?? "");
+}
+
+describe("calendar people faces", () => {
+  it("shows every person's photo on a month event, including the second", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-22T12:00:00-07:00"));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(Response.json({ ...data, events: [sharedEvent] } satisfies CalendarData))),
+    );
+    const el = document.createElement("div");
+    const widget = { ...newWidget("calendarMonth", "m", { x: 0, y: 0 }), showAvatars: true, avatarStyle: "photo" as const };
+    const stop = calendarMonth(el, widget, ctx);
+    await vi.advanceTimersByTimeAsync(0);
+    const event = el.querySelector('.mo-day[data-date="2026-11-22"] .mo-ev');
+    expect(facePhotos(event!)).toEqual([
+      expect.stringContaining("sam-face"),
+      expect.stringContaining("alex-face"),
+      expect.stringContaining("jo-face"),
+      expect.stringContaining("kim-face"),
+    ]);
+    expect(event?.querySelector(".cal-face-more")).toBeNull();
+    expect(event?.textContent).not.toMatch(/\+\d/);
+    stop();
+  });
+
+  it("shows every person's photo on the schedule, week and up next", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-22T12:00:00-07:00"));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(Response.json({ ...data, events: [sharedEvent] } satisfies CalendarData))),
+    );
+    const expected = [
+      expect.stringContaining("sam-face"),
+      expect.stringContaining("alex-face"),
+      expect.stringContaining("jo-face"),
+      expect.stringContaining("kim-face"),
+    ];
+
+    const agendaEl = document.createElement("div");
+    const stopAgenda = agenda(agendaEl, { ...newWidget("agenda", "a", { x: 0, y: 0 }), range: "today", avatarStyle: "photo" }, ctx);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(facePhotos(agendaEl)).toEqual(expected);
+    expect(agendaEl.querySelector(".cal-face-more")).toBeNull();
+    stopAgenda();
+
+    const weekEl = document.createElement("div");
+    const stopWeek = calendarWeek(weekEl, { ...newWidget("calendarWeek", "w", { x: 0, y: 0 }), avatarStyle: "photo" }, ctx);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(facePhotos(weekEl)).toEqual(expected);
+    expect(weekEl.querySelector(".cal-face-more")).toBeNull();
+    stopWeek();
+
+    const nextEl = document.createElement("div");
+    const stopNext = calendarUpNext(nextEl, { ...newWidget("calendarUpNext", "u", { x: 0, y: 0 }), avatarStyle: "photo" }, ctx);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(facePhotos(nextEl)).toEqual(expected);
+    expect(nextEl.querySelector(".cal-face-more")).toBeNull();
+    stopNext();
   });
 });
 

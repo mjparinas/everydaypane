@@ -39,15 +39,14 @@ function oneFace(person: FacePerson, e: CalendarEvent, w: CalendarLook): HTMLEle
   return face;
 }
 
-function faceNode(e: CalendarEvent, w: CalendarLook, limit = 3): HTMLElement | null {
+function faceNode(e: CalendarEvent, w: CalendarLook): HTMLElement | null {
   if (!facesShown(w) || !e.personName) return null;
   const people: FacePerson[] = e.people?.length
     ? e.people
     : [{ name: e.personName, color: e.personColor ?? e.color, photo: e.personPhoto, face: e.personFace }];
   if (people.length === 1) return oneFace(people[0]!, e, w);
   const group = h("span", { class: "cal-faces", "aria-hidden": "true" });
-  for (const person of people.slice(0, limit)) group.append(oneFace(person, e, w));
-  if (people.length > limit) group.append(h("span", { class: "cal-face-more" }, `+${people.length - limit}`));
+  for (const person of people) group.append(oneFace(person, e, w));
   return group;
 }
 
@@ -271,7 +270,7 @@ export const calendarMonth: Mount<"calendarMonth"> = (el, w, ctx) => {
             h(
               "div",
               { class: `mo-ev${e.allDay ? " mo-all" : ""}`, style: `--c:${eventColour(e, w)}` },
-              faceNode(e, w, 1),
+              faceNode(e, w),
               e.allDay ? null : h("span", { class: "mo-t" }, eventTime(e, d, ctx.timeZone, ctx.hour12).replace(/^Until /, "→")),
               e.title,
             ),
