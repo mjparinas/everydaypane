@@ -335,18 +335,22 @@ html.portrait-view .stage {
   align-items: baseline;
 }
 .sv-today-list li.sv-today-with-face {
-  grid-template-columns: auto auto 5.4em minmax(0, 1fr);
+  /* Fixed face slot so one vs two faces doesn't shove the time or title. */
+  grid-template-columns: auto 2.5em 5.4em minmax(0, 1fr);
   align-items: center;
 }
 .sv-today-list .cal-face {
   font-size: 0.78em;
+  justify-self: start;
 }
 .sv-today-list .cal-faces {
-  max-width: 4.8em;
+  max-width: 2.5em;
+  justify-self: start;
 }
 .sv-today-face-gap {
   width: 1.05em;
   height: 1.05em;
+  justify-self: start;
 }
 .sv-today-dot {
   width: 0.55em;
