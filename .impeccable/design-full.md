@@ -23,6 +23,9 @@ colors:
   line-night: "#232c3f"
   ink-night: "#e8edf7"
   soft-night: "#97a3ba"
+  brand-ink-night: "#0a0e17"
+  good-night: "#69db7c"
+  bad-night: "#ff8787"
 typography:
   display:
     fontFamily: "Manrope Variable, Manrope, ui-sans-serif, system-ui, sans-serif"
@@ -86,6 +89,15 @@ components:
     textColor: "{colors.soft}"
     rounded: "0.5rem"
     padding: "0.5rem 0.75rem"
+  toggle:
+    backgroundColor: "{colors.line}"
+    rounded: "{rounded.pill}"
+    height: "1.75rem"
+    width: "3rem"
+  household-badge:
+    textColor: "{colors.brand}"
+    rounded: "0.375rem"
+    padding: "0.125rem 0.375rem"
 ---
 
 # Design System: Everydaypane
@@ -132,7 +144,7 @@ Cool paper neutrals with one indigo voice; amber and sky appear as secondary war
 - **Pane Bezel / Shot** (`{colors.pane-bezel}`, `{colors.pane-shot}`): Marketing device mock chassis and screenshot well.
 
 ### Night (prefers-color-scheme)
-Dark marketing/admin tokens flip paper to night navy (`{colors.bg-night}` … `{colors.soft-night}`) and lift brand to `{colors.brand-night}` so indigo stays legible on dark panels.
+Dark marketing/admin tokens flip paper to night navy (`{colors.bg-night}` … `{colors.soft-night}`) and lift brand to `{colors.brand-night}` so indigo stays legible on dark panels. On that fill, Brand Ink becomes `{colors.brand-ink-night}` so text on primary buttons stays dark. Good Green lifts to `{colors.good-night}` and Alert Red to `{colors.bad-night}`.
 
 ### Named Rules
 **The One Pane Rule.** Kitchen Indigo is the single brand voice on a screen; do not introduce a second primary accent for “interest.”
@@ -212,6 +224,25 @@ Gently curved product chrome: **0.75rem** on buttons/fields, **1rem** on cards, 
 - Sticky frosted header; idle Soft Slate links; hover Panel + Ink
 - Primary nav CTA uses `btn-primary`
 - Footer: panel-tinted band, semibold column titles, soft link list
+
+### Toggle
+- **Shape:** Pill track (`{rounded.pill}`), 1.75rem by 3rem, with a white knob. The pill is an indicator, not a button.
+- **Off:** Hairline track. **On:** Kitchen Indigo track, knob slides right.
+- **Hit area:** The label row is at least 2.75rem tall.
+- **Focus:** Brand ring on the track (`ring-brand/40`).
+
+### Household Badge
+- **Shape:** Small rectangle (`rounded-md`), not a pill.
+- **Style:** Brand text on a light brand wash, uppercase, extra-small and semibold. Marks a blocked Household control.
+
+### Crop Dialog
+- **Shape:** Card on a dimmed scrim, max width 32rem, scrollable on a short screen.
+- **Style:** Uses `card`, `btn-primary` for Crop and the chosen shape, and `btn-ghost` for the other shapes, Use Whole Photo, and Skip This Photo.
+- **Crop box:** White outline, brand corner handles, dimmed surround. Face and countdown photos stay square; library and family uploads may choose Free, Square, 4:3, 16:9, or 3:4.
+
+### Slide Drawer
+- **Shape:** Right panel, full height, up to 24rem wide, Hairline left border, `shadow-xl`.
+- **Motion:** Slides in from the right over 180ms. A dimmed scrim closes it, and Escape does the same.
 
 ### Signature: Pane mock
 Marketing device frame — dark bezel, traffic-light dots, rounded screenshot well. Used to show real template/widget previews without personal photos.

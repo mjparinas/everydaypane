@@ -117,9 +117,16 @@ export async function decodePicture(file: Blob): Promise<ImageBitmap> {
   return heicTo({ blob: file, type: "bitmap" });
 }
 
-export async function prepareUpload(file: File): Promise<{ blob: Blob; w: number; h: number; taken: string | null }> {
+export async function takenOn(file: Blob): Promise<string | null> {
   const head = new Uint8Array(await file.slice(0, 128 * 1024).arrayBuffer());
-  const taken = isHeicBytes(head) ? heicDate(new Uint8Array(await file.arrayBuffer())) : exifDate(head);
+  return isHeicBytes(head) ? heicDate(new Uint8Array(await file.arrayBuffer())) : exifDate(head);
+}
+
+export async function prepareUpload(
+  file: Blob,
+  takenDate?: string | null,
+): Promise<{ blob: Blob; w: number; h: number; taken: string | null }> {
+  const taken = takenDate === undefined ? await takenOn(file) : takenDate;
   const bitmap = await decodePicture(file);
   const k = Math.min(1, UPLOAD_MAX_SIDE / Math.max(bitmap.width, bitmap.height));
   const w = Math.max(1, Math.round(bitmap.width * k));
@@ -139,7 +146,7 @@ export async function prepareUpload(file: File): Promise<{ blob: Blob; w: number
 export const isPicture = (f: File) => f.type.startsWith("image/") || /\.(heic|heif|hif|jpe?g|png|webp|gif|avif)$/i.test(f.name);
 
 /** Shrinks a chosen picture to a JPEG, including HEIC photos from an iPhone. */
-export async function shrinkPicture(file: File, maxSide = UPLOAD_MAX_SIDE): Promise<{ blob: Blob; w: number; h: number }> {
+export async function shrinkPicture(file: Blob, maxSide = UPLOAD_MAX_SIDE): Promise<{ blob: Blob; w: number; h: number }> {
   const bitmap = await decodePicture(file);
   const k = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
   const w = Math.max(1, Math.round(bitmap.width * k));

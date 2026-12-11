@@ -3,6 +3,7 @@ import "server-only";
 import { z } from "zod";
 
 import { configSchema, type DashboardConfig } from "@/lib/config/schema";
+import { unifyFamilyMembers } from "@/lib/familyPeople";
 
 import { upgrade, type StoredConfig } from "./config";
 
@@ -84,6 +85,7 @@ export function readBackup(input: unknown, current: DashboardConfig): RestorePar
   const parsed = configSchema.safeParse(upgrade(env.data.config));
   if (!parsed.success) return { ok: false, error: "The backup's settings aren't valid.", issues: parsed.error.issues };
   const config = parsed.data;
+  unifyFamilyMembers(config);
   if (env.data.wifiPasswords !== "included") keepWifiPasswords(config, current);
   const widgets = config.views.reduce((n, v) => n + v.widgets.length, 0);
   return { ok: true, config, summary: { views: config.views.length, widgets, themes: config.themes.length } };

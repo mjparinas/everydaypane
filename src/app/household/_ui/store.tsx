@@ -4,6 +4,7 @@ import { createContext, createElement, useContext, useState, type ReactNode } fr
 import { createStore, useStore, type StoreApi } from "zustand";
 
 import type { DashboardConfig } from "@/lib/config/schema";
+import { syncChorePeople, unifyFamilyMembers } from "@/lib/familyPeople";
 
 // The admin panel's working copy of the settings document. Every edit changes the copy; Save sends the whole document
 // with the version it started from, so a save made on a stale copy (another phone saved first) is refused with 409
@@ -71,15 +72,22 @@ export function describeIssue(config: DashboardConfig, issues: unknown): string 
 const createAdminStore = (initial: DashboardConfig, initialVersion: number) => {
   // Bumps on every save so a response from an earlier attempt can't overwrite a newer one.
   let saveGeneration = 0;
+  const start = structuredClone(initial);
+  unifyFamilyMembers(start);
   return createStore<AdminState>()((set, get) => ({
-    config: initial,
+    config: start,
     version: initialVersion,
-    saved: JSON.stringify(initial),
+    saved: JSON.stringify(start),
     status: { kind: "idle" },
-    init: (config, version) => set({ config, version, saved: JSON.stringify(config), status: { kind: "idle" } }),
+    init: (config, version) => {
+      const next = structuredClone(config);
+      unifyFamilyMembers(next);
+      set({ config: next, version, saved: JSON.stringify(next), status: { kind: "idle" } });
+    },
     edit: (change) => {
       const draft = structuredClone(get().config);
       change(draft);
+      syncChorePeople(draft);
       const status = get().status;
       // A save in flight stays "saving", so a second Save is ignored until it lands. A conflict stays up until
       // "Keep editing" or "Load their changes".

@@ -192,7 +192,7 @@ export function FamilyTasks() {
                 l === list ? "border-brand bg-brand text-white" : "border-line bg-panel text-ink"
               }`}
             >
-              {l.name}
+              {l.personName ? `${l.name} · ${l.personName}` : l.name}
               {providers.size > 1 && <span className="sr-only"> ({PROVIDER_NAMES[l.provider]})</span>}
             </button>
           ))}

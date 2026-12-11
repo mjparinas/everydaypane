@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { defaultConfig } from "./config/defaults";
 import { configSchema } from "./config/schema";
 import type { CalendarEvent } from "./display/types";
-import { attachPeople, facesShown, initialsOf, personTag, taggedPeople } from "./familyPeople";
+import { attachPeople, facesShown, forgetFamilyMember, initialsOf, personTag, taggedPeople, unifyFamilyMembers } from "./familyPeople";
 import { SCREEN_SAVER_OFF } from "./screenSaver";
 
 const event = (calendarKey: string, calendar: string): CalendarEvent => ({
@@ -107,5 +107,50 @@ describe("calendar people", () => {
     expect(parsed.actionBar).toEqual({ enabled: false, showViews: true, showDayNight: true });
     expect(parsed.viewPaging).toEqual({ enabled: false });
     expect(parsed.screenSaver).toEqual(SCREEN_SAVER_OFF);
+  });
+
+  it("brings chore kids into the family roster and keeps their chart ids", () => {
+    const config = defaultConfig();
+    config.chores.people = [{ id: "ana", name: "Ana", emoji: "🦊", color: "#e8590c", goal: 10, face: "icon" }];
+    config.chores.items = [
+      { id: "bed", name: "Make the bed", emoji: "", stars: 1, days: [1], personIds: ["ana"], rotate: "none", period: "anytime" },
+    ];
+    unifyFamilyMembers(config);
+    expect(config.familyPeople.people).toMatchObject([{ id: "ana", name: "Ana", doesChores: true, emoji: "🦊", goal: 10 }]);
+    expect(config.chores.people).toMatchObject([{ id: "ana", name: "Ana", emoji: "🦊", goal: 10 }]);
+  });
+
+  it("joins a chore kid to a family member with the same name", () => {
+    const config = defaultConfig();
+    config.familyPeople.people = [{ id: "sam", name: "Sam", color: "#2f9e44", face: "initials", emoji: "", goal: 0, choreFace: "icon" }];
+    config.chores.people = [{ id: "kid-sam", name: "Sam", emoji: "🐻", color: "#1c7ed6", goal: 4, face: "icon" }];
+    config.chores.items = [
+      { id: "bed", name: "Make the bed", emoji: "", stars: 1, days: [1], personIds: ["kid-sam"], rotate: "none", period: "anytime" },
+    ];
+    unifyFamilyMembers(config);
+    expect(config.familyPeople.people).toHaveLength(1);
+    expect(config.familyPeople.people[0]).toMatchObject({ id: "sam", doesChores: true, emoji: "🐻" });
+    expect(config.chores.items[0]?.personIds).toEqual(["sam"]);
+    expect(config.chores.people.map((p) => p.id)).toEqual(["sam"]);
+  });
+
+  it("removes a family member from calendars, task lists and chores", () => {
+    const config = defaultConfig();
+    config.familyPeople = {
+      people: [{ id: "sam", name: "Sam", color: "#2f9e44", face: "initials", emoji: "", goal: 0, doesChores: true, choreFace: "icon" }],
+      familyPersonId: "sam",
+    };
+    config.integrations.google.calendars = [{ id: "home", name: "Home", color: "#1c7ed6", enabled: true, personId: "sam" }];
+    config.integrations.tasks.lists = [{ id: "g1", name: "Home", enabled: true, personId: "sam" }];
+    config.chores.items = [
+      { id: "bed", name: "Make the bed", emoji: "", stars: 1, days: [1], personIds: ["sam"], rotate: "none", period: "anytime" },
+    ];
+    forgetFamilyMember(config, "sam");
+    expect(config.familyPeople.people).toEqual([]);
+    expect(config.familyPeople.familyPersonId).toBeUndefined();
+    expect(config.integrations.google.calendars[0]?.personId).toBeUndefined();
+    expect(config.integrations.tasks.lists[0]?.personId).toBeUndefined();
+    expect(config.chores.items).toEqual([]);
+    expect(config.chores.people).toEqual([]);
   });
 });

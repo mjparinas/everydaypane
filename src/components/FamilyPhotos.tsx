@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 
 import { familyAuthError, useFamilyAuth, useFamilyFetch } from "@/components/FamilyAuth";
+import { usePhotoCrop } from "@/components/PhotoCrop";
 import { haptic } from "@/lib/haptics";
-import { isPicture, PHOTO_ACCEPT, prepareUpload } from "@/lib/photoUpload";
+import { isPicture, PHOTO_ACCEPT, prepareUpload, takenOn } from "@/lib/photoUpload";
 
 // Family photos from phones (Melvin, 2026-11-26: photo frame polish). On /family/ and `/d/<token>/edit/`: pick photos,
 // they're shrunk on the phone and added to a library album that the admin opened to the family, and the wall puts each
@@ -32,6 +33,7 @@ export function FamilyPhotos() {
   const [note, setNote] = useState("");
   const [added, setAdded] = useState<Added[]>([]);
   const input = useRef<HTMLInputElement>(null);
+  const crop = usePhotoCrop();
 
   useEffect(() => {
     let live = true;
@@ -64,7 +66,10 @@ export function FamilyPhotos() {
     for (const [i, file] of list.entries()) {
       setBusy(list.length > 1 ? `Adding ${i + 1} of ${list.length}…` : "Adding…");
       try {
-        const { blob, w, h, taken } = await prepareUpload(file);
+        const cropped = await crop.ask(file, { title: list.length > 1 ? `Crop Photo ${i + 1} of ${list.length}` : "Crop Photo" });
+        if (!cropped) continue;
+        const takenOnFile = await takenOn(file);
+        const { blob, w, h, taken } = await prepareUpload(cropped, takenOnFile);
         const r = await familyFetch(`/api/family/photos/?album=${encodeURIComponent(album)}`, {
           method: "POST",
           headers: {
@@ -157,6 +162,7 @@ export function FamilyPhotos() {
           {note}
         </p>
       )}
+      {crop.dialog}
       {added.length > 0 && (
         <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4" aria-label="Just added">
           {added.map((item) => (

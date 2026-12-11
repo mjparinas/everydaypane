@@ -1,5 +1,123 @@
-import type { DashboardConfig, FamilyPerson } from "./config/schema";
+import type { ChorePerson, DashboardConfig, FamilyPerson } from "./config/schema";
 import type { CalendarEvent } from "./display/types";
+
+export const MAX_FAMILY_PEOPLE = 12;
+export const MAX_CHORE_PEOPLE = 8;
+
+const foldName = (name: string) => name.trim().toLocaleLowerCase();
+
+function choreFaceOf(person: FamilyPerson): ChorePerson["face"] {
+  if (person.choreFace) return person.choreFace;
+  if (person.face === "photo" && person.photo) return "photo";
+  return person.emoji ? "icon" : "initials";
+}
+
+function asChorePerson(person: FamilyPerson): ChorePerson {
+  return {
+    id: person.id,
+    name: person.name,
+    emoji: person.emoji ?? "",
+    color: person.color,
+    goal: person.goal ?? 0,
+    face: choreFaceOf(person),
+    ...(person.photo ? { photo: person.photo } : {}),
+  };
+}
+
+function copyKid(kid: ChorePerson): FamilyPerson {
+  return {
+    id: kid.id,
+    name: kid.name.slice(0, 30),
+    color: kid.color,
+    face: kid.face === "photo" ? "photo" : "initials",
+    emoji: kid.emoji,
+    goal: kid.goal,
+    doesChores: true,
+    choreFace: kid.face,
+    ...(kid.photo ? { photo: kid.photo } : {}),
+  };
+}
+
+function remapChoreIds(config: DashboardConfig, idMap: Map<string, string>): void {
+  if (![...idMap].some(([from, to]) => from !== to)) return;
+  for (const item of config.chores.items) item.personIds = [...new Set(item.personIds.map((id) => idMap.get(id) ?? id))];
+  for (const view of config.views) {
+    for (const w of view.widgets) {
+      if (w.type === "chores") w.personIds = [...new Set(w.personIds.map((id) => idMap.get(id) ?? id))];
+    }
+  }
+}
+
+/** Writes the chore chart's people from family members marked as doing chores. */
+export function syncChorePeople(config: DashboardConfig): void {
+  const fromMembers = config.familyPeople.people
+    .filter((p) => p.doesChores === true)
+    .slice(0, MAX_CHORE_PEOPLE)
+    .map(asChorePerson);
+  const known = new Set(config.familyPeople.people.map((p) => p.id));
+  const leftover = config.familyPeople.people.length >= MAX_FAMILY_PEOPLE ? config.chores.people.filter((p) => !known.has(p.id)) : [];
+  config.chores.people = [...fromMembers, ...leftover].slice(0, MAX_CHORE_PEOPLE);
+}
+
+/**
+ * Brings older chore kids into the family roster, then keeps the chart in step with those members.
+ * A kid with the same id or the same name as a family member is the same person.
+ */
+export function unifyFamilyMembers(config: DashboardConfig): void {
+  const people = config.familyPeople.people;
+  const idMap = new Map<string, string>();
+  const choreIds = new Set(config.chores.people.map((p) => p.id));
+
+  for (const kid of config.chores.people) {
+    const sameId = people.find((p) => p.id === kid.id);
+    if (sameId) {
+      idMap.set(kid.id, sameId.id);
+      if (sameId.doesChores === undefined) sameId.doesChores = true;
+      if (!sameId.emoji && kid.emoji) sameId.emoji = kid.emoji;
+      if (!sameId.goal && kid.goal) sameId.goal = kid.goal;
+      if (!sameId.photo && kid.photo) sameId.photo = kid.photo;
+      if (sameId.choreFace === "icon" && kid.face !== "icon") sameId.choreFace = kid.face;
+      continue;
+    }
+    const sameName = people.find(
+      (p) => foldName(p.name) === foldName(kid.name) && p.id !== kid.id && !choreIds.has(p.id) && p.doesChores !== true,
+    );
+    if (sameName) {
+      idMap.set(kid.id, sameName.id);
+      sameName.doesChores = true;
+      if (!sameName.emoji && kid.emoji) sameName.emoji = kid.emoji;
+      if (!sameName.goal && kid.goal) sameName.goal = kid.goal;
+      if (!sameName.photo && kid.photo) sameName.photo = kid.photo;
+      sameName.choreFace = kid.face;
+      continue;
+    }
+    if (people.length < MAX_FAMILY_PEOPLE) {
+      people.push(copyKid(kid));
+      idMap.set(kid.id, kid.id);
+    }
+  }
+
+  remapChoreIds(config, idMap);
+  syncChorePeople(config);
+}
+
+/** Drops a removed family member from calendars, task lists and the chore chart. */
+export function forgetFamilyMember(config: DashboardConfig, personId: string): void {
+  config.familyPeople.people = config.familyPeople.people.filter((p) => p.id !== personId);
+  if (config.familyPeople.familyPersonId === personId) delete config.familyPeople.familyPersonId;
+  for (const cal of config.integrations.google.calendars) if (cal.personId === personId) delete cal.personId;
+  for (const cal of config.integrations.microsoft.calendars) if (cal.personId === personId) delete cal.personId;
+  for (const cal of config.integrations.icals) if (cal.personId === personId) delete cal.personId;
+  for (const list of config.integrations.tasks.lists) if (list.personId === personId) delete list.personId;
+  for (const list of config.integrations.microsoft.todoLists) if (list.personId === personId) delete list.personId;
+  for (const list of config.integrations.todoist.lists) if (list.personId === personId) delete list.personId;
+  for (const item of config.chores.items) item.personIds = item.personIds.filter((id) => id !== personId);
+  config.chores.items = config.chores.items.filter((item) => item.personIds.length > 0);
+  for (const view of config.views) {
+    for (const w of view.widgets) if (w.type === "chores") w.personIds = w.personIds.filter((id) => id !== personId);
+  }
+  syncChorePeople(config);
+}
 
 // Calendar people (calendar-board inspired, 2026-12-10): each calendar can belong to a person, and the feed carries
 // that person's name, colour and face so the wall can draw an avatar next to the event.

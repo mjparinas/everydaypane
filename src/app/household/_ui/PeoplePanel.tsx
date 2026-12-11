@@ -2,18 +2,18 @@
 
 import { useState } from "react";
 
-import { personTag } from "@/lib/familyPeople";
+import { usePhotoCrop } from "@/components/PhotoCrop";
+import { forgetFamilyMember, MAX_CHORE_PEOPLE, MAX_FAMILY_PEOPLE, personTag, syncChorePeople } from "@/lib/familyPeople";
 import { PHOTO_ACCEPT } from "@/lib/photoUpload";
 
-import { Colour, ConfirmButton, Section, Select, Text } from "./fields";
+import { Colour, ConfirmButton, Range, Section, Select, Text, Toggle } from "./fields";
 import { shrink } from "./LibraryAlbum";
 import { newId, useAdmin } from "./store";
 
-const MAX_PEOPLE = 12;
 const COLOURS = ["#e8590c", "#1c7ed6", "#2f9e44", "#ae3ec9", "#f08c00", "#0ca678", "#d6336c", "#4263eb"];
 const AVATAR_SIDE = 256;
 
-async function uploadFace(file: File): Promise<string | null> {
+async function uploadFace(file: Blob): Promise<string | null> {
   const { blob, w, h } = await shrink(file, AVATAR_SIDE);
   const r = await fetch("/api/household/avatar-photo/", {
     method: "POST",
@@ -44,12 +44,14 @@ export function PeoplePanel() {
   const edit = useAdmin((s) => s.edit);
   const [name, setName] = useState("");
   const [error, setError] = useState("");
+  const crop = usePhotoCrop();
+  const onChart = people.filter((p) => p.doesChores).length;
 
   return (
-    <Section id="settings-people" title="People">
+    <Section id="settings-people" title="Family Members">
       <p className="text-sm text-soft">
-        Give each person a colour and a face. On a shared calendar, put their tag in the event title, such as Dentist @Sam. A whole calendar
-        can still belong to one person. Show People on a calendar widget adds a row of faces that filters events.
+        Add each person once. Calendars, task lists, family events and the chore chart all use this list. On a shared calendar, put their
+        tag in the event title, such as Dentist @Sam.
       </p>
       {people.map((p) => (
         <div key={p.id} className="grid gap-2 rounded-xl border border-line p-3">
@@ -118,34 +120,88 @@ export function PeoplePanel() {
                 e.target.value = "";
                 if (!file) return;
                 setError("");
-                void uploadFace(file).then((id) => {
+                void crop.ask(file, { aspect: 1, title: "Crop Photo" }).then(async (cropped) => {
+                  if (!cropped) return;
+                  const id = await uploadFace(cropped);
                   if (!id) return setError("That photo couldn't be added.");
                   edit((c) => {
                     const person = c.familyPeople.people.find((x) => x.id === p.id);
                     if (person) {
                       person.photo = id;
                       person.face = "photo";
+                      if (person.doesChores) person.choreFace = "photo";
                     }
                   });
                 });
               }}
             />
           </label>
-          <ConfirmButton
-            label="Remove"
-            onConfirm={() =>
+          <Toggle
+            label="On the Chore Chart"
+            checked={p.doesChores === true}
+            hint={onChart >= MAX_CHORE_PEOPLE && !p.doesChores ? "The chore chart holds eight people." : undefined}
+            onChange={(on) => {
+              if (on && onChart >= MAX_CHORE_PEOPLE) return;
               edit((c) => {
-                c.familyPeople.people = c.familyPeople.people.filter((x) => x.id !== p.id);
-                if (c.familyPeople.familyPersonId === p.id) delete c.familyPeople.familyPersonId;
-                for (const cal of c.integrations.google.calendars) if (cal.personId === p.id) delete cal.personId;
-                for (const cal of c.integrations.microsoft.calendars) if (cal.personId === p.id) delete cal.personId;
-                for (const cal of c.integrations.icals) if (cal.personId === p.id) delete cal.personId;
-              })
-            }
+                const person = c.familyPeople.people.find((x) => x.id === p.id);
+                if (!person) return;
+                person.doesChores = on;
+                syncChorePeople(c);
+              });
+            }}
           />
+          {p.doesChores && (
+            <div className="grid gap-3">
+              <div className="grid grid-cols-2 gap-3">
+                <Text
+                  label="Chore Icon"
+                  value={p.emoji ?? ""}
+                  maxLength={8}
+                  placeholder="🦊"
+                  onChange={(v) =>
+                    edit((c) => {
+                      const person = c.familyPeople.people.find((x) => x.id === p.id);
+                      if (person) person.emoji = v;
+                    })
+                  }
+                />
+                <Select
+                  label="Chore Face"
+                  value={p.choreFace ?? "icon"}
+                  options={[
+                    { value: "icon", label: "Icon" },
+                    { value: "photo", label: "Photo" },
+                    { value: "initials", label: "Initials" },
+                  ]}
+                  onChange={(v) =>
+                    edit((c) => {
+                      const person = c.familyPeople.people.find((x) => x.id === p.id);
+                      if (person) person.choreFace = v;
+                    })
+                  }
+                />
+              </div>
+              <Range
+                label="Weekly Star Goal"
+                value={p.goal ?? 0}
+                min={0}
+                max={500}
+                step={1}
+                format={(n) => (n === 0 ? "None" : String(n))}
+                hint="0 for none."
+                onChange={(v) =>
+                  edit((c) => {
+                    const person = c.familyPeople.people.find((x) => x.id === p.id);
+                    if (person) person.goal = v;
+                  })
+                }
+              />
+            </div>
+          )}
+          <ConfirmButton label="Remove" onConfirm={() => edit((c) => forgetFamilyMember(c, p.id))} />
         </div>
       ))}
-      {people.length < MAX_PEOPLE && (
+      {people.length < MAX_FAMILY_PEOPLE && (
         <form
           className="flex items-end gap-2"
           onSubmit={(e) => {
@@ -153,9 +209,18 @@ export function PeoplePanel() {
             const next = name.trim();
             if (!next) return;
             edit((c) => {
-              if (c.familyPeople.people.length >= MAX_PEOPLE) return;
+              if (c.familyPeople.people.length >= MAX_FAMILY_PEOPLE) return;
               const color = COLOURS[c.familyPeople.people.length % COLOURS.length] ?? "#1c7ed6";
-              c.familyPeople.people.push({ id: newId("person"), name: next, color, face: "initials" });
+              c.familyPeople.people.push({
+                id: newId("person"),
+                name: next,
+                color,
+                face: "initials",
+                emoji: "",
+                goal: 0,
+                doesChores: false,
+                choreFace: "icon",
+              });
             });
             setName("");
           }}
@@ -177,6 +242,7 @@ export function PeoplePanel() {
         />
       )}
       {error && <p className="text-sm text-bad">{error}</p>}
+      {crop.dialog}
     </Section>
   );
 }

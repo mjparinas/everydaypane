@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 
+import { usePhotoCrop } from "@/components/PhotoCrop";
 import { SelectSkeleton } from "@/components/Skeleton";
 import { AIRTHINGS_KINDS, AIRTHINGS_LABELS } from "@/lib/airthings";
 import { POOL_KINDS, POOL_LABELS } from "@/lib/blueRiiot";
@@ -1472,7 +1473,8 @@ function TypeSettings({
           />
           {people.length === 0 ? (
             <p className="text-xs text-soft">
-              Add the kids and their chores under <SettingsLink href="#settings/chores">Settings › Chores</SettingsLink>.
+              Add family members under <SettingsLink href="#settings/people">Settings › Family Members</SettingsLink>, then switch them on
+              under <SettingsLink href="#settings/chores">Settings › Chores</SettingsLink>.
             </p>
           ) : (
             <>
@@ -2468,12 +2470,15 @@ const COUNTDOWN_PHOTO_SIDE = 800;
 function CountdownPhoto({ photo, onChange }: { photo: string | undefined; onChange: (id: string | undefined) => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const crop = usePhotoCrop();
   async function upload(file: File | undefined) {
     if (!file) return;
     setError("");
+    const cropped = await crop.ask(file, { aspect: 1, title: "Crop Photo" });
+    if (!cropped) return;
     setBusy(true);
     try {
-      const { blob, w, h } = await shrink(file, COUNTDOWN_PHOTO_SIDE);
+      const { blob, w, h } = await shrink(cropped, COUNTDOWN_PHOTO_SIDE);
       const r = await fetch("/api/household/countdown-photo/", {
         method: "POST",
         headers: { "Content-Type": "image/jpeg", "x-photo-width": String(w), "x-photo-height": String(h) },
@@ -2512,6 +2517,7 @@ function CountdownPhoto({ photo, onChange }: { photo: string | undefined; onChan
         </button>
       )}
       {error && <p className="text-xs text-bad">{error}</p>}
+      {crop.dialog}
     </div>
   );
 }

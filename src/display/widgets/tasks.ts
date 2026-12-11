@@ -28,7 +28,7 @@ export function shownLists(
   provider: "google" | "microsoft" | "todoist",
   listIds: string[],
   count: number,
-): { id: string; name: string; tasks: TaskItem[] }[] {
+): { id: string; name: string; tasks: TaskItem[]; personName?: string; personColor?: string }[] {
   let left = count;
   return providerLists(data, provider)
     .lists.filter((l) => listIds.length === 0 || listIds.includes(l.id))
@@ -134,9 +134,11 @@ export const tasks: Mount<"tasks"> = (el, w, ctx) => {
     if (!lists.length) return fill(root, h("div", { class: "w-empty" }, "Pick task lists under Settings."));
     const several = lists.length > 1;
     const empty = lists.every((l) => l.tasks.length === 0);
+    const only = lists[0];
+    const onlyLabel = only?.personName ? `${only.name} · ${only.personName}` : only?.name;
     fill(
       root,
-      w.title || !several ? h("div", { class: "w-label" }, w.title || lists[0]?.name || "Tasks") : null,
+      w.title || !several ? h("div", { class: "w-label" }, w.title || onlyLabel || "Tasks") : null,
       empty
         ? h("div", { class: "w-empty" }, "All done 🎉")
         : h(
@@ -148,7 +150,13 @@ export const tasks: Mount<"tasks"> = (el, w, ctx) => {
                 h(
                   "section",
                   {},
-                  several ? h("div", { class: "tk-list" }, l.name) : null,
+                  several || l.personName
+                    ? h(
+                        "div",
+                        { class: "tk-list", ...(l.personColor ? { style: `color:${l.personColor}` } : {}) },
+                        l.personName ? `${l.name} · ${l.personName}` : l.name,
+                      )
+                    : null,
                   h("ul", { class: "tk-items" }, ...l.tasks.map((t) => row(l.id, t, today))),
                 ),
               ),

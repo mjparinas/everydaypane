@@ -1008,6 +1008,11 @@ export const familyPersonSchema = z.object({
     .regex(/^[A-Za-z0-9_-]{8,40}$/)
     .optional(),
   face: z.enum(["photo", "initials"]).default("photo"),
+  // Chore-chart details live on the family member so chores, calendars and tasks share one roster.
+  emoji: z.string().max(8).optional(),
+  goal: z.number().int().min(0).max(500).optional(),
+  doesChores: z.boolean().optional(),
+  choreFace: z.enum(["icon", "photo", "initials"]).optional(),
 });
 export type FamilyPerson = z.infer<typeof familyPersonSchema>;
 export type ChorePerson = z.infer<typeof chorePersonSchema>;
@@ -1258,7 +1263,7 @@ export const configSchema = z
             .max(50),
           // Microsoft To Do lists (Phase 3, src/server/microsoftToDo.ts).
           todoLists: z
-            .array(z.object({ id: z.string().max(255), name: z.string().max(120), enabled: z.boolean() }))
+            .array(z.object({ id: z.string().max(255), name: z.string().max(120), enabled: z.boolean(), personId: id.optional() }))
             .max(50)
             .default([]),
         })
@@ -1266,10 +1271,18 @@ export const configSchema = z
       // The Google Tasks lists of the connected account that widgets may show (src/server/googleTasks.ts). Defaults to
       // none, so a document saved before Tasks existed still loads.
       tasks: z
-        .object({ lists: z.array(z.object({ id: z.string().max(255), name: z.string().max(120), enabled: z.boolean() })).max(50) })
+        .object({
+          lists: z
+            .array(z.object({ id: z.string().max(255), name: z.string().max(120), enabled: z.boolean(), personId: id.optional() }))
+            .max(50),
+        })
         .default({ lists: [] }),
       todoist: z
-        .object({ lists: z.array(z.object({ id: z.string().max(64), name: z.string().max(120), enabled: z.boolean() })).max(50) })
+        .object({
+          lists: z
+            .array(z.object({ id: z.string().max(64), name: z.string().max(120), enabled: z.boolean(), personId: id.optional() }))
+            .max(50),
+        })
         .default({ lists: [] }),
       // Calendar links (iCal), shown with Google's events. Their addresses are stored secrets (src/server/ical.ts).
       icals: z

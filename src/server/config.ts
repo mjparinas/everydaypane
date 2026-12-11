@@ -2,6 +2,7 @@ import "server-only";
 
 import { defaultConfig, defaultConfigForPlan } from "@/lib/config/defaults";
 import { configSchema, type DashboardConfig } from "@/lib/config/schema";
+import { unifyFamilyMembers } from "@/lib/familyPeople";
 
 import { accountById, ensureAccountsSeeded, LEGACY_ACCOUNT_ID } from "./accounts";
 import { pruneAvatarPhotos } from "./avatarPhotos";
@@ -39,6 +40,7 @@ export async function loadConfig(accountId: string): Promise<StoredConfig> {
     };
   }
   const parsed = configSchema.safeParse(upgrade(JSON.parse(row.json) as unknown));
+  if (parsed.success) unifyFamilyMembers(parsed.data);
   return {
     config: parsed.success ? parsed.data : await emptyDefault(accountId),
     version: Number(row.version),
@@ -62,6 +64,7 @@ export async function saveConfig(accountId: string, input: unknown, baseVersion:
   await ensureAccountsSeeded();
   const parsed = configSchema.safeParse(input);
   if (!parsed.success) return { ok: false, status: 422, error: "The dashboard settings aren't valid", issues: parsed.error.issues };
+  unifyFamilyMembers(parsed.data);
   const haUrl = parsed.data.integrations.homeAssistant.url;
   if (haUrl && !publicHaUrl(haUrl)) {
     return { ok: false, status: 422, error: "Home Assistant needs a public https address." };

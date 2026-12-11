@@ -46,12 +46,12 @@ import { TIME_ZONES } from "./WidgetSettings";
 
 // Jump nav tiers (H1, 2026-11-24; distilled 2026-11-24 critique): Home → Everyday (≤4) → Advanced.
 const GROUPS = [
-  { id: "home", label: "Home", tier: "Home", sections: ["dashboard", "location", "plan"] },
+  { id: "home", label: "Home", tier: "Home", sections: ["dashboard", "location", "people", "plan"] },
   {
     id: "calendars",
     label: "Calendars & Tasks",
     tier: "Everyday",
-    sections: ["google", "microsoft", "icals", "tasks"],
+    sections: ["google", "microsoft", "icals", "tasks", "people"],
   },
   {
     id: "family",
@@ -200,6 +200,10 @@ export function SettingsPanel() {
             <Toggle label="12-Hour Clock" checked={config.hour12} onChange={(v) => edit((c) => void (c.hour12 = v))} />
           </Section>
 
+          <div id="settings-people" className="lg:col-span-2">
+            <PeoplePanel />
+          </div>
+
           <Section id="settings-location" title="Location">
             <p className="text-xs text-soft">Weather, air quality and sunrise come from here. A neighbourhood-level spot is plenty.</p>
             <PlaceFinder
@@ -296,8 +300,14 @@ export function SettingsPanel() {
           <div id="settings-microsoft">
             <MicrosoftPanel />
           </div>
-          <div id="settings-people" className="lg:col-span-2">
-            <PeoplePanel />
+          <div className="lg:col-span-2">
+            <p className="text-sm text-soft">
+              Calendar people come from{" "}
+              <a className="font-medium text-brand underline-offset-2 hover:underline" href="#settings/people">
+                Settings › Family Members
+              </a>
+              .
+            </p>
           </div>
           <div className="lg:col-span-2">
             <Section id="settings-calendar-titles" title="Event Titles">

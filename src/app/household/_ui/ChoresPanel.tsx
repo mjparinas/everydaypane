@@ -4,20 +4,17 @@ import { useState } from "react";
 
 import { CHORE_PERIODS, daysLabel, PERIOD_LABELS, WEEKDAYS, type ChorePeriod } from "@/lib/chores";
 import type { Chore } from "@/lib/config/schema";
-import { PHOTO_ACCEPT } from "@/lib/photoUpload";
+import { MAX_CHORE_PEOPLE, syncChorePeople } from "@/lib/familyPeople";
 
 import { Colour, ConfirmButton, Range, Section, Select, Stepper, Text, Toggle } from "./fields";
-import { shrink } from "./LibraryAlbum";
 import { newId, useAdmin } from "./store";
 
 // The chore chart (Melvin, 2026-11-21): the kids, and the chores that come back on set weekdays, shared by everyone on
 // them or taken in turns. Saved with the rest of the settings; ticks and stars are kept by the server
 // (src/server/chores.ts).
 
-const MAX_PEOPLE = 8;
 const MAX_CHORES = 40;
 const MAX_REWARDS = 12;
-const COLOURS = ["#e8590c", "#1c7ed6", "#2f9e44", "#ae3ec9", "#f08c00", "#0ca678", "#d6336c", "#4263eb"];
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
 
 const PERIODS: { value: ChorePeriod; label: string }[] = CHORE_PERIODS.map((value) => ({
@@ -67,8 +64,8 @@ function Chips({
 
 export function ChoresPanel() {
   const { people, items, rewards, pinSet } = useAdmin((s) => s.config.chores);
+  const members = useAdmin((s) => s.config.familyPeople.people);
   const edit = useAdmin((s) => s.edit);
-  const [kid, setKid] = useState("");
   const [chore, setChore] = useState("");
   const [reward, setReward] = useState("");
   const [pinDraft, setPinDraft] = useState("");
@@ -79,8 +76,18 @@ export function ChoresPanel() {
     patch: { name?: string; emoji?: string; color?: string; goal?: number; photo?: string; face?: "icon" | "photo" | "initials" },
   ) {
     edit((c) => {
+      const member = c.familyPeople.people.find((x) => x.id === id);
+      if (member) {
+        if (patch.name !== undefined) member.name = patch.name;
+        if (patch.emoji !== undefined) member.emoji = patch.emoji;
+        if (patch.color !== undefined) member.color = patch.color;
+        if (patch.goal !== undefined) member.goal = patch.goal;
+        if (patch.photo !== undefined) member.photo = patch.photo;
+        if (patch.face !== undefined) member.choreFace = patch.face;
+      }
       const p = c.chores.people.find((x) => x.id === id);
       if (p) Object.assign(p, patch);
+      syncChorePeople(c);
     });
   }
   function changeChore(id: string, change: (c: Chore) => void) {
@@ -98,109 +105,67 @@ export function ChoresPanel() {
       </p>
 
       <h3 className="text-sm font-semibold">Kids</h3>
-      {people.map((p) => (
+      <p className="text-xs text-soft">
+        People come from{" "}
+        <a className="font-medium text-brand underline-offset-2 hover:underline" href="#settings/people">
+          Settings › Family Members
+        </a>
+        . Switch someone on here to put them on the chart.
+      </p>
+      {members.length === 0 && <p className="text-xs text-soft">Add a family member first.</p>}
+      {members.map((p) => (
         <div key={p.id} className="grid gap-2 rounded-xl border border-line p-3">
-          <div className="grid grid-cols-[4rem_1fr] gap-3">
-            <Text label="Icon" value={p.emoji} maxLength={8} placeholder="🦊" onChange={(v) => changePerson(p.id, { emoji: v })} />
-            <Text label="Name" value={p.name} maxLength={30} onChange={(v) => changePerson(p.id, { name: v })} />
-          </div>
-          <div className="flex items-center gap-3">
-            {p.photo ? (
-              // eslint-disable-next-line @next/next/no-img-element -- a private photo through our own proxy
-              <img
-                src={`/api/display/avatar-photo/?i=${encodeURIComponent(p.photo)}`}
-                alt=""
-                className="h-11 w-11 rounded-full object-cover"
-              />
-            ) : null}
-            <label className="btn-ghost cursor-pointer">
-              {p.photo ? "Change Photo" : "Add Photo"}
-              <input
-                type="file"
-                accept={PHOTO_ACCEPT}
-                className="sr-only"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = "";
-                  if (!file) return;
-                  void shrink(file, 256).then(async ({ blob, w, h }) => {
-                    const r = await fetch("/api/household/avatar-photo/", {
-                      method: "POST",
-                      headers: { "Content-Type": "image/jpeg", "x-photo-width": String(w), "x-photo-height": String(h) },
-                      body: blob,
-                    });
-                    if (!r.ok) return;
-                    const body = (await r.json()) as { id?: string };
-                    if (body.id) changePerson(p.id, { photo: body.id, face: "photo" });
-                  });
-                }}
-              />
-            </label>
-          </div>
-          <Select
-            label="Face"
-            value={p.face ?? "icon"}
-            options={[
-              { value: "icon", label: "Icon" },
-              { value: "photo", label: "Photo" },
-              { value: "initials", label: "Initials" },
-            ]}
-            onChange={(v) => changePerson(p.id, { face: v })}
-          />
-          <div className="grid grid-cols-2 gap-3">
-            <Colour label="Colour" value={p.color} onChange={(v) => changePerson(p.id, { color: v })} />
-            <Range
-              label="Weekly Star Goal"
-              value={p.goal}
-              min={0}
-              max={500}
-              step={1}
-              format={(n) => (n === 0 ? "None" : String(n))}
-              hint="0 for none."
-              onChange={(v) => changePerson(p.id, { goal: v })}
-            />
-          </div>
-          <ConfirmButton
-            label="Remove"
-            onConfirm={() =>
+          <Toggle
+            label={p.name}
+            checked={p.doesChores === true}
+            onChange={(on) => {
+              if (on && people.length >= MAX_CHORE_PEOPLE && !p.doesChores) return;
               edit((c) => {
-                c.chores.people = c.chores.people.filter((x) => x.id !== p.id);
-                // Their chores go to the others; a chore nobody is left on goes too.
-                for (const i of c.chores.items) i.personIds = i.personIds.filter((x) => x !== p.id);
-                c.chores.items = c.chores.items.filter((i) => i.personIds.length > 0);
-                for (const v of c.views)
-                  for (const w of v.widgets) if (w.type === "chores") w.personIds = w.personIds.filter((x) => x !== p.id);
-              })
-            }
+                const member = c.familyPeople.people.find((x) => x.id === p.id);
+                if (member) member.doesChores = on;
+                syncChorePeople(c);
+              });
+            }}
           />
+          {p.doesChores && (
+            <>
+              <div className="grid grid-cols-[4rem_1fr] gap-3">
+                <Text
+                  label="Icon"
+                  value={p.emoji ?? ""}
+                  maxLength={8}
+                  placeholder="🦊"
+                  onChange={(v) => changePerson(p.id, { emoji: v })}
+                />
+                <Colour label="Colour" value={p.color} onChange={(v) => changePerson(p.id, { color: v })} />
+              </div>
+              <Select
+                label="Face"
+                value={p.choreFace ?? "icon"}
+                options={[
+                  { value: "icon", label: "Icon" },
+                  { value: "photo", label: "Photo" },
+                  { value: "initials", label: "Initials" },
+                ]}
+                onChange={(v) => changePerson(p.id, { face: v })}
+              />
+              <Range
+                label="Weekly Star Goal"
+                value={p.goal ?? 0}
+                min={0}
+                max={500}
+                step={1}
+                format={(n) => (n === 0 ? "None" : String(n))}
+                hint="0 for none."
+                onChange={(v) => changePerson(p.id, { goal: v })}
+              />
+            </>
+          )}
         </div>
       ))}
-      {people.length < MAX_PEOPLE && (
-        <form
-          className="flex items-end gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const name = kid.trim();
-            if (!name) return;
-            edit((c) => {
-              if (c.chores.people.length >= MAX_PEOPLE) return;
-              const color = COLOURS[c.chores.people.length % COLOURS.length] ?? "#1c7ed6";
-              c.chores.people.push({ id: newId("kid"), name, emoji: "", color, goal: 0, face: "icon" });
-            });
-            setKid("");
-          }}
-        >
-          <div className="min-w-0 flex-1">
-            <Text label="Add a Kid" value={kid} maxLength={30} placeholder="Name" onChange={setKid} />
-          </div>
-          <button className="btn-primary" disabled={!kid.trim()}>
-            Add
-          </button>
-        </form>
-      )}
 
       <h3 className="text-sm font-semibold">Chores</h3>
-      {people.length === 0 && <p className="text-xs text-soft">Add a kid first.</p>}
+      {people.length === 0 && <p className="text-xs text-soft">Switch on a family member first.</p>}
       {items.map((i) => (
         <div key={i.id} className="grid gap-3 rounded-xl border border-line p-3">
           <div className="grid grid-cols-[4rem_1fr_5rem] gap-3">
