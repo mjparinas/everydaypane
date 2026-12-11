@@ -36,6 +36,18 @@ describe("family events", () => {
     expect(JSON.stringify(body)).not.toContain("@example.com");
   });
 
+  it("keeps people picked on a family event", async () => {
+    const created = await createFamilyEvent(LEGACY_ACCOUNT_ID, {
+      ...event,
+      title: "Practice",
+      people: ["sam", "alex"],
+      createdBy: "kid@example.com",
+    });
+    expect(created).toMatchObject({ people: ["sam", "alex"] });
+    if (created === "invalid") return;
+    expect(toCalendar(created).taggedPersonIds).toEqual(["sam", "alex"]);
+  });
+
   it("merges into the calendar feed as Family", async () => {
     await createFamilyEvent(LEGACY_ACCOUNT_ID, { ...event, createdBy: "kid@example.com" });
     const feed = await combinedFeed(LEGACY_ACCOUNT_ID, defaultConfig());

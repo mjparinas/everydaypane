@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { defaultConfig } from "./config/defaults";
 import { configSchema } from "./config/schema";
 import type { CalendarEvent } from "./display/types";
-import { attachPeople, initialsOf } from "./familyPeople";
+import { attachPeople, facesShown, initialsOf, personTag, taggedPeople } from "./familyPeople";
 import { SCREEN_SAVER_OFF } from "./screenSaver";
 
 const event = (calendarKey: string, calendar: string): CalendarEvent => ({
@@ -18,6 +18,14 @@ const event = (calendarKey: string, calendar: string): CalendarEvent => ({
 });
 
 describe("calendar people", () => {
+  it("shows assigned faces unless that widget has had faces switched off", () => {
+    expect(facesShown({})).toBe(true);
+    expect(facesShown({ showAvatars: false })).toBe(true);
+    expect(facesShown({ showAvatars: true })).toBe(true);
+    expect(facesShown({ showAvatars: false, facesSet: true })).toBe(false);
+    expect(facesShown({ showAvatars: true, facesSet: true })).toBe(true);
+  });
+
   it("makes initials from a name", () => {
     expect(initialsOf("Sam")).toBe("SA");
     expect(initialsOf("Sam Lee")).toBe("SL");
@@ -38,6 +46,55 @@ describe("calendar people", () => {
     expect(google).toMatchObject({ personId: "sam", personName: "Sam Lee", personColor: "#2f9e44", personFace: "initials" });
     expect(family?.personId).toBe("sam");
     expect(other?.personId).toBeUndefined();
+  });
+
+  it("reads a person tag on a shared calendar and hides the tag in the title", () => {
+    const people = [
+      { id: "sam", name: "Sam Lee", color: "#2f9e44", face: "initials" as const },
+      { id: "alex", name: "Alex", color: "#1c7ed6", face: "initials" as const },
+    ];
+    expect(personTag(people[0]!, people)).toBe("@Sam");
+    expect(taggedPeople("Dentist @Sam", people)).toMatchObject({ title: "Dentist", people: [{ id: "sam" }] });
+    expect(taggedPeople("@sam Dentist", people).people.map((p) => p.id)).toEqual(["sam"]);
+    expect(taggedPeople("@Sam @Alex Soccer", people)).toMatchObject({ title: "Soccer", people: [{ id: "sam" }, { id: "alex" }] });
+    expect(taggedPeople("Sam: Dentist", people)).toMatchObject({ title: "Dentist", people: [{ id: "sam" }] });
+    expect(taggedPeople("Sam - Dentist", people).title).toBe("Dentist");
+    expect(taggedPeople("Sam's dentist", people)).toMatchObject({ title: "Sam's dentist", people: [] });
+    expect(taggedPeople("Pick up Sam", people).people).toEqual([]);
+    expect(taggedPeople("@Nobody Dentist", people)).toMatchObject({ title: "@Nobody Dentist", people: [] });
+    expect(taggedPeople("mail@sam today", people).people).toEqual([]);
+
+    const twins = [
+      { id: "sam", name: "Sam Lee", color: "#2f9e44", face: "initials" as const },
+      { id: "sam2", name: "Sam Ng", color: "#1c7ed6", face: "initials" as const },
+    ];
+    expect(personTag(twins[0]!, twins)).toBe("@SamLee");
+    expect(taggedPeople("Dentist @Sam", twins).people).toEqual([]);
+    expect(taggedPeople("Dentist @SamLee", twins).people.map((p) => p.id)).toEqual(["sam"]);
+  });
+
+  it("lets an event tag win over the person assigned to the calendar", () => {
+    const config = defaultConfig();
+    config.familyPeople = {
+      people: [
+        { id: "sam", name: "Sam", color: "#2f9e44", face: "initials" },
+        { id: "alex", name: "Alex", color: "#1c7ed6", face: "initials" },
+      ],
+    };
+    config.integrations.google.calendars = [{ id: "home", name: "Home", color: "#1c7ed6", enabled: true, personId: "alex" }];
+    const [tagged, plain, shared] = attachPeople(
+      [
+        { ...event("g:home", "Home"), title: "Dentist @Sam" },
+        { ...event("g:home", "Home"), title: "Sam's dentist" },
+        { ...event("g:other", "Other"), title: "@Sam @Alex Soccer" },
+      ],
+      config,
+    );
+    expect(tagged).toMatchObject({ title: "Dentist", personId: "sam", personColor: "#2f9e44" });
+    expect(tagged?.people?.map((p) => p.id)).toEqual(["sam"]);
+    expect(plain).toMatchObject({ title: "Sam's dentist", personId: "alex" });
+    expect(shared?.people?.map((p) => p.id)).toEqual(["sam", "alex"]);
+    expect(shared?.title).toBe("Soccer");
   });
 
   it("fills calendar faces and the action bar on documents saved before they existed", () => {

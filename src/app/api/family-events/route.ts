@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { loadConfig } from "@/server/config";
 import { rateLimit } from "@/server/db";
 import { createFamilyEvent, listFamilyEvents } from "@/server/familyEvents";
 import { allowSessionMutation, json, readJson, unauthorized } from "@/server/http";
@@ -15,6 +16,7 @@ const body = z
     allDay: z.boolean(),
     start: z.string().trim().min(1),
     end: z.string().trim().min(1),
+    people: z.array(z.string().min(1).max(64)).max(12).optional(),
   })
   .superRefine((v, ctx) => {
     if (v.allDay) {
@@ -33,7 +35,11 @@ export async function GET(req: Request) {
   if (!session) return unauthorized();
   const accountId = session.accountId;
   const admin = session.role === "admin";
-  return json({ events: (await listFamilyEvents(accountId)).map((e) => forPerson(e, session.email, admin)) });
+  const { config } = await loadConfig(accountId);
+  return json({
+    events: (await listFamilyEvents(accountId)).map((e) => forPerson(e, session.email, admin)),
+    people: config.familyPeople.people.map((p) => ({ id: p.id, name: p.name, color: p.color })),
+  });
 }
 
 export async function POST(req: Request) {
@@ -45,7 +51,9 @@ export async function POST(req: Request) {
     return json({ error: "That's a lot of events. Try again later." }, 429);
   const parsed = body.safeParse(await readJson(req, 4_000).catch(() => null));
   if (!parsed.success) return json({ error: parsed.error.issues[0]?.message ?? "Bad request" }, 400);
-  const created = await createFamilyEvent(accountId, { ...parsed.data, createdBy: session.email });
+  const known = new Set((await loadConfig(accountId)).config.familyPeople.people.map((p) => p.id));
+  const people = (parsed.data.people ?? []).filter((id) => known.has(id));
+  const created = await createFamilyEvent(accountId, { ...parsed.data, people, createdBy: session.email });
   if (created === "invalid") return json({ error: "End must be after start" }, 400);
   return json({ event: forPerson(created, session.email, session.role === "admin") }, 201);
 }

@@ -109,6 +109,10 @@ export interface CalendarEvent {
   personColor?: string;
   personPhoto?: string;
   personFace?: "photo" | "initials";
+  /** Everyone tagged on the event, first person first. */
+  people?: { id: string; name: string; color: string; photo?: string; face: "photo" | "initials" }[];
+  /** People picked on a family event, before the feed attaches their faces. */
+  taggedPersonIds?: string[];
 }
 
 export interface CalendarData {

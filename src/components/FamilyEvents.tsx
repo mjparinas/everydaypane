@@ -15,9 +15,12 @@ interface EventRow {
   createdAt: number;
   mine: boolean;
   canDelete: boolean;
+  people?: string[];
 }
 
-type Payload = { events: EventRow[] };
+type PersonChip = { id: string; name: string; color: string };
+
+type Payload = { events: EventRow[]; people?: PersonChip[] };
 
 async function loadEvents(): Promise<Payload | string> {
   try {
@@ -72,6 +75,8 @@ function defaultFormTimes(now = new Date()) {
 export function FamilyEvents() {
   const initial = defaultFormTimes();
   const [rows, setRows] = useState<EventRow[] | null>(null);
+  const [people, setPeople] = useState<PersonChip[]>([]);
+  const [picked, setPicked] = useState<string[]>([]);
   const [title, setTitle] = useState("");
   const [allDay, setAllDay] = useState(true);
   const [startDate, setStartDate] = useState(initial.startDate);
@@ -88,6 +93,7 @@ export function FamilyEvents() {
     loadEvents().then((data) => {
       if (typeof data === "string") return setError(data);
       setRows(data.events);
+      setPeople(data.people ?? []);
       setError("");
     });
 
@@ -105,7 +111,7 @@ export function FamilyEvents() {
       const r = await fetch("/api/family-events/", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: title.trim(), allDay, start, end }),
+        body: JSON.stringify({ title: title.trim(), allDay, start, end, people: picked }),
       });
       const body = (await r.json().catch(() => ({}))) as { error?: string };
       if (!r.ok) {
@@ -113,6 +119,7 @@ export function FamilyEvents() {
         return;
       }
       setTitle("");
+      setPicked([]);
       setOpen(false);
       await refresh();
     } catch {
@@ -160,6 +167,27 @@ export function FamilyEvents() {
               required
             />
           </label>
+          {people.length > 0 && (
+            <div className="grid gap-1">
+              <span className="text-sm font-semibold">Who</span>
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Who">
+                {people.map((p) => {
+                  const on = picked.includes(p.id);
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      className={on ? "btn-primary" : "btn-ghost"}
+                      aria-pressed={on}
+                      onClick={() => setPicked(on ? picked.filter((id) => id !== p.id) : [...picked, p.id])}
+                    >
+                      {p.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           <label className="flex min-h-11 items-center gap-3 text-sm font-medium">
             <input type="checkbox" className="h-5 w-5 accent-brand" checked={allDay} onChange={(e) => setAllDay(e.target.checked)} />
             All Day
@@ -238,6 +266,14 @@ export function FamilyEvents() {
               <div className="min-w-0 flex-1">
                 <div className="font-semibold">{ev.title}</div>
                 <div className="text-sm text-soft">{fmtWhen(ev)}</div>
+                {ev.people?.length ? (
+                  <div className="text-sm text-soft">
+                    {ev.people
+                      .map((id) => people.find((p) => p.id === id)?.name)
+                      .filter(Boolean)
+                      .join(", ")}
+                  </div>
+                ) : null}
               </div>
               {ev.canDelete && (
                 <button type="button" className="btn-ghost shrink-0 text-sm" onClick={() => void remove(ev.id)}>

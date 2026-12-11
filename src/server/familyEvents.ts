@@ -21,6 +21,7 @@ export interface FamilyEvent {
   allDay: boolean;
   createdAt: number;
   createdBy: string;
+  people: string[];
 }
 
 type Row = {
@@ -31,7 +32,18 @@ type Row = {
   all_day: number;
   created_at: number;
   created_by: string;
+  people?: string | null;
 };
+
+function readPeople(raw: string | null | undefined): string[] {
+  if (!raw) return [];
+  try {
+    const value = JSON.parse(raw) as unknown;
+    return Array.isArray(value) ? value.filter((id): id is string => typeof id === "string").slice(0, 12) : [];
+  } catch {
+    return [];
+  }
+}
 
 const toEvent = (r: Row): FamilyEvent => ({
   id: r.id,
@@ -41,6 +53,7 @@ const toEvent = (r: Row): FamilyEvent => ({
   allDay: Number(r.all_day) === 1,
   createdAt: Number(r.created_at),
   createdBy: r.created_by,
+  people: readPeople(r.people),
 });
 
 const dateOnly = /^\d{4}-\d{2}-\d{2}$/;
@@ -65,6 +78,7 @@ export const toCalendar = (e: FamilyEvent): CalendarEvent => ({
   color: FAMILY_COLOUR,
   calendar: FAMILY_CALENDAR,
   calendarKey: "family",
+  ...(e.people.length ? { taggedPersonIds: e.people } : {}),
 });
 
 /** Events overlapping the local date range, including from and excluding to. */
@@ -101,14 +115,25 @@ async function pruneOld(accountId: string, now: number) {
 
 export async function createFamilyEvent(
   accountId: string,
-  input: { title: string; start: string; end: string; allDay: boolean; createdBy: string },
+  input: { title: string; start: string; end: string; allDay: boolean; createdBy: string; people?: string[] },
   now = Date.now(),
 ): Promise<FamilyEvent | "invalid"> {
   if (!validSpan(input.allDay, input.start, input.end)) return "invalid";
   const id = randomToken(9);
+  const people = [...new Set(input.people ?? [])].slice(0, 12);
   await run(
-    "INSERT INTO family_events (id, account_id, title, start, end, all_day, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-    [id, accountId, input.title, input.start, input.end, input.allDay ? 1 : 0, now, input.createdBy],
+    "INSERT INTO family_events (id, account_id, title, start, end, all_day, created_at, created_by, people) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    [
+      id,
+      accountId,
+      input.title,
+      input.start,
+      input.end,
+      input.allDay ? 1 : 0,
+      now,
+      input.createdBy,
+      people.length ? JSON.stringify(people) : null,
+    ],
   );
   await pruneOld(accountId, now);
   const count = (await query<{ n: number }>("SELECT COUNT(*) AS n FROM family_events WHERE account_id = ?", [accountId]))[0]?.n ?? 0;
@@ -120,7 +145,16 @@ export async function createFamilyEvent(
     for (const r of drop) await run("DELETE FROM family_events WHERE account_id = ? AND id = ?", [accountId, r.id]);
   }
   await markChanged(accountId, "calendar");
-  return { id, title: input.title, start: input.start, end: input.end, allDay: input.allDay, createdAt: now, createdBy: input.createdBy };
+  return {
+    id,
+    title: input.title,
+    start: input.start,
+    end: input.end,
+    allDay: input.allDay,
+    createdAt: now,
+    createdBy: input.createdBy,
+    people,
+  };
 }
 
 export async function updateFamilyEvent(
