@@ -789,15 +789,98 @@ export const flows = [
     },
   },
   {
+    name: "family members are configured once and a face photo can be cropped",
+    async run({ browser, page, base, expect }) {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.goto(`${base}/household/#settings/people`);
+      await page.reload();
+      await page.getByRole("heading", { name: "Family Members" }).waitFor();
+      await page.getByLabel("Add a Person").fill("Jordan");
+      await page.getByLabel("Add a Person").press("Enter");
+      await page.getByLabel("Name").and(page.locator('[value="Jordan"]')).waitFor();
+      await page.getByRole("button", { name: "Publish to Wall", exact: true }).click();
+      await page.getByText(/Published\. Displays update/).waitFor();
+      const saved = await (await page.request.get(`${base}/api/household/config/`)).json();
+      expect(
+        saved.config.familyPeople.people.some((p) => p.name === "Jordan"),
+        "Jordan wasn't saved as a family member",
+      );
+
+      await page.goto(`${base}/household/#settings/google`);
+      await page.getByRole("link", { name: "Settings › Family Members" }).waitFor();
+      expect((await page.getByLabel("Add a Person").count()) === 0, "calendars still have their own people form");
+
+      await page.goto(`${base}/household/#settings/chores`);
+      await page.getByRole("switch", { name: "Jordan" }).waitFor();
+
+      await page.goto(`${base}/household/#settings/people`);
+      await page.getByRole("heading", { name: "Family Members" }).waitFor();
+      const png = await page.evaluate(async () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 120;
+        canvas.height = 60;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#e8590c";
+        ctx.fillRect(0, 0, 120, 60);
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+        return [...new Uint8Array(await blob.arrayBuffer())];
+      });
+      const file = { name: "jordan.png", mimeType: "image/png", buffer: Buffer.from(png) };
+      const jordan = page
+        .locator("div.rounded-xl")
+        .filter({ has: page.getByLabel("Name") })
+        .filter({ hasText: "Tag" })
+        .last();
+      await jordan.locator('input[type="file"]').setInputFiles(file);
+      const dialog = page.getByRole("dialog", { name: "Crop Photo" });
+      await dialog.waitFor();
+      await dialog.getByRole("button", { name: "Skip This Photo" }).click();
+      await dialog.waitFor({ state: "detached" });
+
+      await jordan.locator('input[type="file"]').setInputFiles(file);
+      await dialog.waitFor();
+      await dialog.getByRole("button", { name: "Use Whole Photo" }).click();
+      await dialog.waitFor({ state: "detached" });
+      await page
+        .getByText(/That photo couldn't be added|Change Photo|Add Photo/)
+        .first()
+        .waitFor();
+
+      await jordan.locator('input[type="file"]').setInputFiles(file);
+      await dialog.waitFor();
+      await dialog.getByRole("button", { name: "Crop", exact: true }).click();
+      await dialog.waitFor({ state: "detached" });
+
+      const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, storageState: await page.context().storageState() });
+      const p = await phone.newPage();
+      await p.goto(`${base}/household/#settings/people`);
+      await p.getByRole("heading", { name: "Family Members" }).waitFor();
+      const overflow = await p.evaluate(() => document.documentElement.scrollWidth > innerWidth);
+      expect(!overflow, "Family Members scrolls sideways on a phone");
+      await phone.close();
+    },
+  },
+  {
     name: "a kid ticks a chore off on the wall and earns its stars",
     async run({ browser, page, base, expect }) {
       // Settings › Chores on a phone: add a kid, then a chore for them.
       const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, storageState: await page.context().storageState() });
       const p = await phone.newPage();
-      await p.goto(`${base}/household/#settings/chores`);
-      await p.getByLabel("Add a Kid").waitFor();
-      await p.getByLabel("Add a Kid").fill("Ana");
-      await p.getByLabel("Add a Kid").press("Enter");
+      await p.goto(`${base}/household/#settings/people`);
+      await p.getByLabel("Add a Person").waitFor();
+      await p.getByLabel("Add a Person").fill("Ana");
+      await p.getByLabel("Add a Person").press("Enter");
+      await p.evaluate(() => {
+        location.hash = "#settings/chores";
+        window.dispatchEvent(new HashChangeEvent("hashchange"));
+      });
+      await p.getByRole("switch", { name: "Ana" }).waitFor();
+      // The switch itself is visually hidden; the label is what a finger hits. Centre it so the sticky
+      // settings nav and the phone tab bar don't cover it.
+      const anaSwitch = p.locator("label").filter({ has: p.getByRole("switch", { name: "Ana" }) });
+      await anaSwitch.evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await anaSwitch.click();
+      await p.getByRole("switch", { name: "Ana", checked: true }).waitFor();
       await p.getByLabel("Add a Chore").fill("Make the bed");
       await p.getByLabel("Add a Chore").press("Enter");
       await p.getByRole("group", { name: "Who" }).getByRole("button", { name: "Ana", pressed: true }).waitFor();

@@ -6,6 +6,7 @@ import { tasksFlag } from "@/lib/featureFlags";
 
 import { Section, Toggle } from "./fields";
 import { Flagged } from "./flags";
+import { PersonSelect } from "./PeoplePanel";
 import { useAdmin } from "./store";
 
 // Google Tasks (Melvin, 2026-11-17): allow Tasks on the Google connection once, then pick which of the account's
@@ -85,15 +86,32 @@ export function TasksPanel() {
       ) : (
         <>
           {status.error && <p className="text-sm text-bad">{status.error}</p>}
-          <p className="text-xs text-soft">Pick the lists that tasks widgets may show, then Publish to Wall.</p>
+          <p className="text-xs text-soft">
+            Pick the lists that tasks widgets may show, then Publish to Wall. A list can belong to a family member from Settings › Family
+            Members.
+          </p>
           <div className="grid gap-2">
             {rows.map((r) => (
-              <Toggle
-                key={r.id}
-                label={r.gone ? `${r.name} (no longer in the account)` : r.name}
-                checked={r.enabled}
-                onChange={(v) => setList(r.id, v)}
-              />
+              <div key={r.id} className="grid gap-1">
+                <Toggle
+                  label={r.gone ? `${r.name} (no longer in the account)` : r.name}
+                  checked={r.enabled}
+                  onChange={(v) => setList(r.id, v)}
+                />
+                {r.enabled && (
+                  <PersonSelect
+                    value={lists.find((l) => l.id === r.id)?.personId}
+                    onChange={(personId) =>
+                      edit((c) => {
+                        const row = c.integrations.tasks.lists.find((x) => x.id === r.id);
+                        if (!row) return;
+                        if (personId) row.personId = personId;
+                        else delete row.personId;
+                      })
+                    }
+                  />
+                )}
+              </div>
             ))}
             {!rows.length && !status.error && <p className="text-sm text-soft">This account has no task lists.</p>}
           </div>
@@ -141,12 +159,26 @@ function TodoistPanel() {
       ) : (
         <div className="grid gap-2">
           {status.lists.map((l) => (
-            <Toggle
-              key={l.id}
-              label={l.name}
-              checked={lists.find((x) => x.id === l.id)?.enabled ?? false}
-              onChange={(v) => setList(l.id, v, l.name)}
-            />
+            <div key={l.id} className="grid gap-1">
+              <Toggle
+                label={l.name}
+                checked={lists.find((x) => x.id === l.id)?.enabled ?? false}
+                onChange={(v) => setList(l.id, v, l.name)}
+              />
+              {(lists.find((x) => x.id === l.id)?.enabled ?? false) && (
+                <PersonSelect
+                  value={lists.find((x) => x.id === l.id)?.personId}
+                  onChange={(personId) =>
+                    edit((c) => {
+                      const row = c.integrations.todoist.lists.find((x) => x.id === l.id);
+                      if (!row) return;
+                      if (personId) row.personId = personId;
+                      else delete row.personId;
+                    })
+                  }
+                />
+              )}
+            </div>
           ))}
         </div>
       )}
@@ -184,19 +216,33 @@ function MicrosoftTodoPanel() {
       ) : (
         <div className="grid gap-2">
           {status.lists.map((l) => (
-            <Toggle
-              key={l.id}
-              label={l.name}
-              checked={lists.find((x) => x.id === l.id)?.enabled ?? false}
-              onChange={(v) =>
-                edit((c) => {
-                  const saved = c.integrations.microsoft.todoLists;
-                  const row = saved.find((x) => x.id === l.id);
-                  if (row) row.enabled = v;
-                  else if (saved.length < 50) saved.push({ id: l.id, name: l.name, enabled: v });
-                })
-              }
-            />
+            <div key={l.id} className="grid gap-1">
+              <Toggle
+                label={l.name}
+                checked={lists.find((x) => x.id === l.id)?.enabled ?? false}
+                onChange={(v) =>
+                  edit((c) => {
+                    const saved = c.integrations.microsoft.todoLists;
+                    const row = saved.find((x) => x.id === l.id);
+                    if (row) row.enabled = v;
+                    else if (saved.length < 50) saved.push({ id: l.id, name: l.name, enabled: v });
+                  })
+                }
+              />
+              {(lists.find((x) => x.id === l.id)?.enabled ?? false) && (
+                <PersonSelect
+                  value={lists.find((x) => x.id === l.id)?.personId}
+                  onChange={(personId) =>
+                    edit((c) => {
+                      const row = c.integrations.microsoft.todoLists.find((x) => x.id === l.id);
+                      if (!row) return;
+                      if (personId) row.personId = personId;
+                      else delete row.personId;
+                    })
+                  }
+                />
+              )}
+            </div>
           ))}
         </div>
       )}

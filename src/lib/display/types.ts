@@ -142,13 +142,15 @@ export interface TaskListFeed {
   name: string;
   provider: TaskProvider;
   tasks: TaskItem[];
+  personName?: string;
+  personColor?: string;
 }
 
 export interface TasksData {
   updatedAt: number;
-  google: { connected: boolean; lists: { id: string; name: string; tasks: TaskItem[] }[] };
-  microsoft: { connected: boolean; lists: { id: string; name: string; tasks: TaskItem[] }[] };
-  todoist: { connected: boolean; lists: { id: string; name: string; tasks: TaskItem[] }[] };
+  google: { connected: boolean; lists: { id: string; name: string; tasks: TaskItem[]; personName?: string; personColor?: string }[] };
+  microsoft: { connected: boolean; lists: { id: string; name: string; tasks: TaskItem[]; personName?: string; personColor?: string }[] };
+  todoist: { connected: boolean; lists: { id: string; name: string; tasks: TaskItem[]; personName?: string; personColor?: string }[] };
 }
 
 export type PackageCarrier = "ups" | "fedex" | "canadaPost" | "purolator" | "dhl" | "usps" | "other";

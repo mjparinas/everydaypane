@@ -23,6 +23,9 @@ colors:
   line-night: "#232c3f"
   ink-night: "#e8edf7"
   soft-night: "#97a3ba"
+  brand-ink-night: "#0a0e17"
+  good-night: "#69db7c"
+  bad-night: "#ff8787"
 typography:
   display:
     fontFamily: "Manrope Variable, Manrope, ui-sans-serif, system-ui, sans-serif"
@@ -86,13 +89,22 @@ components:
     textColor: "{colors.soft}"
     rounded: "0.5rem"
     padding: "0.5rem 0.75rem"
+  toggle:
+    backgroundColor: "{colors.line}"
+    rounded: "{rounded.pill}"
+    height: "1.75rem"
+    width: "3rem"
+  household-badge:
+    textColor: "{colors.brand}"
+    rounded: "0.375rem"
+    padding: "0.125rem 0.375rem"
 ---
 
 # Design System: Everydaypane
 
 <!-- impeccable:design-map -->
 Name: Everydaypane
-Colors: primary: brand #3b5bdb; secondary: sun #f59e0b; tertiary: good #2b8a3e; neutral: ink #0f172a; primary: brand-ink #ffffff; primary: brand-deep #2a3796; primary: brand-mid #4c6ef5 (+14 more in the sidecar)
+Colors: primary: brand #3b5bdb; secondary: sun #f59e0b; tertiary: good #2b8a3e; neutral: ink #0f172a; primary: brand-ink #ffffff; primary: brand-deep #2a3796; primary: brand-mid #4c6ef5; primary: brand-ink-night #0a0e17; tertiary: good-night #69db7c; tertiary: bad-night #ff8787 (+14 more in the sidecar)
 Fonts: Manrope Variable (display, label); Inter Variable (body)
 Spacing: control-y 2.75rem, card 1.25rem, page-x 1rem, site-max 72rem
 Radius: control 0.75rem, card 1rem, banner 1.5rem, bezel 1.25rem, mark 10px, pill 999px

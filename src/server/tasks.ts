@@ -2,6 +2,7 @@ import "server-only";
 
 import type { DashboardConfig } from "@/lib/config/schema";
 import type { TaskProvider, TasksData } from "@/lib/display/types";
+import { unifyFamilyMembers } from "@/lib/familyPeople";
 
 import { cached, forget, type Cached } from "./cache";
 import {
@@ -59,7 +60,26 @@ export async function tasksFeed(accountId: string, config: DashboardConfig, now 
       return { updatedAt: now, google, microsoft, todoist };
     },
     now,
-  );
+  ).then((feed) => ({ ...feed, value: withListPeople(feed.value, config) }));
+}
+
+function withListPeople(data: TasksData, config: DashboardConfig): TasksData {
+  unifyFamilyMembers(config);
+  const people = new Map(config.familyPeople.people.map((p) => [p.id, p]));
+  const mark = <T extends { id: string; name: string; tasks: TasksData["google"]["lists"][number]["tasks"] }>(
+    lists: T[],
+    saved: { id: string; personId?: string }[],
+  ) =>
+    lists.map((list) => {
+      const person = people.get(saved.find((s) => s.id === list.id)?.personId ?? "");
+      return person ? { ...list, personName: person.name, personColor: person.color } : { ...list };
+    });
+  return {
+    ...data,
+    google: { ...data.google, lists: mark(data.google.lists, config.integrations.tasks.lists) },
+    microsoft: { ...data.microsoft, lists: mark(data.microsoft.lists, config.integrations.microsoft.todoLists) },
+    todoist: { ...data.todoist, lists: mark(data.todoist.lists, config.integrations.todoist.lists) },
+  };
 }
 
 export async function completeTask(

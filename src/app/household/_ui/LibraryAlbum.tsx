@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+import { usePhotoCrop } from "@/components/PhotoCrop";
 import { PhotoGridSkeleton } from "@/components/Skeleton";
 import type { DashboardConfig } from "@/lib/config/schema";
-import { isPicture, PHOTO_VIDEO_ACCEPT, prepareUpload, shrinkPicture } from "@/lib/photoUpload";
+import { isPicture, PHOTO_VIDEO_ACCEPT, prepareUpload, shrinkPicture, takenOn } from "@/lib/photoUpload";
 
 import { useAdmin } from "./store";
 
@@ -81,6 +82,7 @@ export function LibraryAlbum({ sourceId }: { sourceId: string }) {
   const [google, setGoogle] = useState<{ allowed: boolean } | null>(null);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const crop = usePhotoCrop();
 
   const apply = useCallback((body: { storage: boolean; photos: Item[] }) => {
     setStorage(body.storage);
@@ -115,7 +117,10 @@ export function LibraryAlbum({ sourceId }: { sourceId: string }) {
           if (!(await uploadVideo(sourceId, file))) failed++;
           continue;
         }
-        const { blob, w, h, taken } = await prepareUpload(file);
+        const cropped = await crop.ask(file, { title: list.length > 1 ? `Crop Photo ${i + 1} of ${list.length}` : "Crop Photo" });
+        if (!cropped) continue;
+        const takenOnFile = await takenOn(file);
+        const { blob, w, h, taken } = await prepareUpload(cropped, takenOnFile);
         const r = await fetch(`/api/household/library/?source=${encodeURIComponent(sourceId)}`, {
           method: "POST",
           headers: {
@@ -268,6 +273,7 @@ export function LibraryAlbum({ sourceId }: { sourceId: string }) {
       </div>
       {busy && <p className="text-sm text-soft">{busy}</p>}
       {error && <p className="text-sm text-bad">{error}</p>}
+      {crop.dialog}
     </div>
   );
 }
