@@ -11,7 +11,9 @@ function listUrls(urls: string[]): Listed[] {
 }
 
 async function libraryPhotos(accountId: string, albumId: string): Promise<Listed[]> {
-  return (await listLibrary(accountId, albumId)).map((p) => ({ id: p.id, url: p.pathname, w: p.w, h: p.h, taken: p.taken }));
+  return (await listLibrary(accountId, albumId))
+    .filter((p) => p.kind !== "video")
+    .map((p) => ({ id: p.id, url: p.pathname, w: p.w, h: p.h, taken: p.taken }));
 }
 
 /** Picks bucket photos from today's weather code (Open-Meteo). */

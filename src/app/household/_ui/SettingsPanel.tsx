@@ -11,6 +11,7 @@ import { isHouseholdSettingsGroup } from "@/lib/plans";
 import { alertSourceLabels, REGION_IDS, regionAt, regionOf, REGIONS, type RegionId } from "@/lib/regions";
 import { TRANSIT_AGENCIES } from "@/lib/transitAgencies";
 
+import { ActionBarPanel } from "./ActionBarPanel";
 import { BackupPanel } from "./BackupPanel";
 import { CalendarLinksPanel } from "./CalendarLinksPanel";
 import { ChoresPanel } from "./ChoresPanel";
@@ -25,6 +26,7 @@ import { HomeAssistantPanel } from "./HomeAssistantPanel";
 import { MicrosoftPanel } from "./MicrosoftPanel";
 import { MusicPanel } from "./MusicPanel";
 import { PackagesSection } from "./packages";
+import { PeoplePanel } from "./PeoplePanel";
 import { PhotosPanel } from "./PhotosPanel";
 import { HouseholdBadge, HouseholdSoftLock, PlanSettingsCard, usePlan } from "./plan";
 import { ReportProblem } from "./ReportProblem";
@@ -35,6 +37,7 @@ import { SportsPanel } from "./SportsPanel";
 import { useAdmin } from "./store";
 import { AllTasksPanels } from "./TasksPanel";
 import { UnifiPanel } from "./UnifiPanel";
+import { ViewPagingPanel } from "./ViewPagingPanel";
 import { TIME_ZONES } from "./WidgetSettings";
 
 // Settings is grouped with a sticky jump nav and #settings/<section> deep links so widgets can send people here
@@ -293,6 +296,9 @@ export function SettingsPanel() {
           <div id="settings-microsoft">
             <MicrosoftPanel />
           </div>
+          <div id="settings-people" className="lg:col-span-2">
+            <PeoplePanel />
+          </div>
           <div className="lg:col-span-2">
             <Section id="settings-calendar-titles" title="Event Titles">
               <Toggle
@@ -439,6 +445,8 @@ export function SettingsPanel() {
               </Section>
             </HouseholdSoftLock>
           </FlaggedSettings>
+          <ActionBarPanel />
+          <ViewPagingPanel />
           <Section id="settings-screen-care" title="Screen Care">
             <Toggle
               label="Burn-In Protection"

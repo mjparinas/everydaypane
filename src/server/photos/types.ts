@@ -10,6 +10,8 @@ export interface Listed {
   raw?: boolean;
   /** Lowercase basename without extension, used to prefer JPEG over a RAW twin. */
   stem?: string;
+  /** A library video. Kept out of the photo list so a frame never tries to draw it as a picture. */
+  video?: boolean;
 }
 
 export const MAX_PHOTOS = 1500;

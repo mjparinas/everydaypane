@@ -1,9 +1,10 @@
+import { byDay, eventTime, localDate } from "@/lib/calendar";
 import { minutesInZone } from "@/lib/config/time";
-import type { DisplayPayload, HaData } from "@/lib/display/types";
+import type { CalendarData, DisplayPayload, HaData, MealsData } from "@/lib/display/types";
 import { saverMode, type SaverMode } from "@/lib/screenSaver";
 
 import { PREVIEW, subscribe } from "./api";
-import { h } from "./dom";
+import { fill, h } from "./dom";
 import { fmt } from "./format";
 import { everyMinute } from "./ticker";
 import { HA_EVERY } from "./widgets/ha";
@@ -96,6 +97,7 @@ export function screenSaver(
           pairPortraits: true,
           drift: true,
           memories: true,
+          playVideos: s.showVideos !== false,
         },
         {
           payload: p,
@@ -105,7 +107,57 @@ export function screenSaver(
         rotation,
       ),
     ];
-    if (s.showClock) {
+    if (s.showToday) {
+      const dayNum = h("div", { class: "sv-day" });
+      const weekday = h("div", { class: "sv-weekday" });
+      const time = h("div", { class: "sv-today-time" });
+      const list = h("ul", { class: "sv-today-list" });
+      const meals = h("div", { class: "sv-today-meals" });
+      const card = h("div", { class: "sv-today" }, h("div", { class: "sv-today-date" }, dayNum, weekday), time, list, meals);
+      el.append(card);
+      const tz = p.location.timeZone;
+      let calendar: CalendarData | null = null;
+      let mealData: MealsData | null = null;
+      const paint = (d: Date) => {
+        card.style.translate = `${Math.round(Math.random() * 24)}px ${-Math.round(Math.random() * 18)}px`;
+        dayNum.textContent = fmt(tz, { day: "numeric" }).format(d);
+        weekday.textContent = fmt(tz, { weekday: "long" }).format(d);
+        time.textContent = fmt(tz, { hour: "numeric", minute: "2-digit", hour12: p.hour12 }).format(d);
+        const today = localDate(d.getTime(), tz);
+        const events = calendar ? (byDay(calendar.events, tz).get(today) ?? []) : [];
+        const ahead = events.filter((e) => e.allDay || Date.parse(e.end) > d.getTime()).slice(0, 6);
+        fill(
+          list,
+          ...(ahead.length
+            ? ahead.map((e) =>
+                h(
+                  "li",
+                  {},
+                  h("span", { class: "sv-today-dot", style: `background:${e.personColor ?? e.color}` }),
+                  h("span", { class: "sv-today-when" }, eventTime(e, today, tz, p.hour12)),
+                  e.title,
+                ),
+              )
+            : [h("li", { class: "sv-today-empty" }, calendar ? "Nothing else today" : "Today's activities")]),
+        );
+        const dinner = mealData?.meals[today]?.dinner;
+        meals.textContent = dinner ? `Dinner · ${dinner}` : "";
+        meals.hidden = !dinner;
+      };
+      stops.push(everyMinute(paint));
+      stops.push(
+        subscribe<CalendarData>("calendar", 5 * 60_000, (data) => {
+          calendar = data;
+          paint(new Date());
+        }),
+      );
+      stops.push(
+        subscribe<MealsData>("meals", 60_000, (data) => {
+          mealData = data;
+          paint(new Date());
+        }),
+      );
+    } else if (s.showClock) {
       const time = h("div", { class: "sv-time" });
       const date = h("div", { class: "sv-date" });
       const clock = h("div", { class: "sv-clock" }, time, date);

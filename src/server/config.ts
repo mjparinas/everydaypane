@@ -4,6 +4,7 @@ import { defaultConfig, defaultConfigForPlan } from "@/lib/config/defaults";
 import { configSchema, type DashboardConfig } from "@/lib/config/schema";
 
 import { accountById, ensureAccountsSeeded, LEGACY_ACCOUNT_ID } from "./accounts";
+import { pruneAvatarPhotos } from "./avatarPhotos";
 import { pruneCountdownPhotos } from "./countdownPhotos";
 import { query, run } from "./db";
 import { publicHaUrl, sameHaUrl } from "./haUrl";
@@ -105,6 +106,7 @@ export async function saveConfig(accountId: string, input: unknown, baseVersion:
   if (previous.config.messagePopups.enabled && !parsed.data.messagePopups.enabled) await resetPopups(accountId);
   // Birthday and anniversary photos no countdown date uses any more; a storage hiccup never fails the save.
   await pruneCountdownPhotos(accountId, parsed.data, now).catch(() => 0);
+  await pruneAvatarPhotos(accountId, parsed.data, now).catch(() => 0);
   return { ok: true, version };
 }
 

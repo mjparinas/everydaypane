@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { ConfirmButton, Section, Text, Toggle } from "./fields";
+import { PersonSelect } from "./PeoplePanel";
 import { useAdmin } from "./store";
 
 // Calendar links (Melvin, 2026-11-17: "can you add support for multiple calendars"): any calendar with an iCal
@@ -70,7 +71,7 @@ export function CalendarLinksPanel() {
     void fetch(`/api/household/calendar-links/?id=${id}`, { method: "DELETE" });
   }
 
-  function change(id: string, patch: { name?: string; color?: string; enabled?: boolean }) {
+  function change(id: string, patch: { name?: string; color?: string; enabled?: boolean; personId?: string }) {
     edit((c) => {
       const link = c.integrations.icals.find((l) => l.id === id);
       if (link) Object.assign(link, patch);
@@ -115,6 +116,7 @@ export function CalendarLinksPanel() {
                 </div>
               </div>
               <Toggle label="Show on Displays" checked={l.enabled} onChange={(v) => change(l.id, { enabled: v })} />
+              {l.enabled && <PersonSelect value={l.personId} onChange={(personId) => change(l.id, { personId })} />}
               {stored[l.id] === false && <p className="text-sm text-bad">This link has lost its address. Remove it and add it again.</p>}
               <ConfirmButton label="Remove" onConfirm={() => remove(l.id)} />
             </div>

@@ -55,4 +55,24 @@ describe("display payload", () => {
   it("previews any view for an admin", () => {
     expect(displayPayload(defaultConfig(), 1, null, "calendar").views.map((v) => v.id)).toEqual(["calendar"]);
   });
+
+  it("sends every view when the action bar can switch views", () => {
+    const c = defaultConfig();
+    c.actionBar = { enabled: true, showViews: true, showDayNight: true };
+    expect(
+      displayPayload(c, 3, device("calendar"))
+        .views.map((v) => v.id)
+        .sort(),
+    ).toEqual(["calendar", "home", "morning", "night"]);
+  });
+
+  it("sends every view when the wall can page through them", () => {
+    const c = defaultConfig();
+    c.viewPaging = { enabled: true };
+    expect(
+      displayPayload(c, 3, device("calendar"))
+        .views.map((v) => v.id)
+        .sort(),
+    ).toEqual(["calendar", "home", "morning", "night"]);
+  });
 });

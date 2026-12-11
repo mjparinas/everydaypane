@@ -46,6 +46,7 @@ it("shows empty and error states and starts the slideshow when photos become ava
       pairPortraits: false,
       drift: false,
       memories: false,
+      playVideos: false,
     },
     { payload: {} as DisplayPayload, timeZone: "America/Vancouver", hour12: true },
   );
@@ -118,6 +119,7 @@ it("falls back immediately to a randomly cached photo when upstream images fail,
     pairPortraits: false,
     drift: false,
     memories: false,
+    playVideos: false,
   };
   const ctx = { payload: {} as DisplayPayload, timeZone: "America/Vancouver", hour12: true };
   const shownId = (root: HTMLElement) => {
@@ -215,6 +217,7 @@ it("keeps each slide for its configured interval when clearing old images fires 
       pairPortraits: false,
       drift: false,
       memories: false,
+      playVideos: false,
     },
     { payload: {} as DisplayPayload, timeZone: "America/Vancouver", hour12: true },
   );

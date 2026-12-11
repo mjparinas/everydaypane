@@ -18,6 +18,50 @@ interface Item {
   h: number;
   taken: string | null;
   origin: "upload" | "google";
+  kind?: "image" | "video";
+}
+
+const isVideo = (file: File) => file.type.startsWith("video/") || /\.(mp4|mov|webm|m4v)$/i.test(file.name);
+
+function videoSize(file: File): Promise<{ w: number; h: number }> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const video = document.createElement("video");
+    video.preload = "metadata";
+    video.onloadedmetadata = () => {
+      resolve({ w: video.videoWidth || 1280, h: video.videoHeight || 720 });
+      URL.revokeObjectURL(url);
+    };
+    video.onerror = () => {
+      resolve({ w: 1280, h: 720 });
+      URL.revokeObjectURL(url);
+    };
+    video.src = url;
+  });
+}
+
+async function uploadVideo(sourceId: string, file: File): Promise<boolean> {
+  if (file.size > 48 * 1024 * 1024) return false;
+  const size = await videoSize(file);
+  const start = await fetch(`/api/household/library-video/?source=${encodeURIComponent(sourceId)}&action=start`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ bytes: file.size, w: size.w, h: size.h }),
+  });
+  const started = (await start.json().catch(() => ({}))) as { id?: string; chunkBytes?: number };
+  if (!start.ok || !started.id || !started.chunkBytes) return false;
+  for (let at = 0, index = 0; at < file.size; at += started.chunkBytes, index++) {
+    const part = await fetch(
+      `/api/household/library-video/?source=${encodeURIComponent(sourceId)}&action=part&upload=${encodeURIComponent(started.id)}&index=${index}`,
+      { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file.slice(at, at + started.chunkBytes) },
+    );
+    if (!part.ok) return false;
+  }
+  const done = await fetch(
+    `/api/household/library-video/?source=${encodeURIComponent(sourceId)}&action=finish&upload=${encodeURIComponent(started.id)}`,
+    { method: "POST" },
+  );
+  return done.ok;
 }
 
 const MAX_SIDE = 2048;
@@ -79,11 +123,15 @@ export function LibraryAlbum({ sourceId }: { sourceId: string }) {
   async function upload(files: FileList | null) {
     if (!files?.length) return;
     setError("");
-    const list = [...files].filter(isPicture);
+    const list = [...files].filter((file) => isPicture(file) || isVideo(file));
     let failed = 0;
     for (const [i, file] of list.entries()) {
       setBusy(`Uploading ${i + 1} of ${list.length}…`);
       try {
+        if (isVideo(file)) {
+          if (!(await uploadVideo(sourceId, file))) failed++;
+          continue;
+        }
         const { blob, w, h, taken } = await prepareUpload(file);
         const r = await fetch(`/api/household/library/?source=${encodeURIComponent(sourceId)}`, {
           method: "POST",
@@ -170,21 +218,37 @@ export function LibraryAlbum({ sourceId }: { sourceId: string }) {
   if (!storage) return <p className="text-sm text-bad">Photo storage isn&rsquo;t set up yet.</p>;
   return (
     <div className="grid gap-2">
-      {items === null ? <PhotoGridSkeleton /> : <p className="text-sm text-soft">{`${items.length} photos`}</p>}
+      {items === null ? (
+        <PhotoGridSkeleton />
+      ) : (
+        <p className="text-sm text-soft">{`${items.length} ${items.length === 1 ? "item" : "photos and videos"}`}</p>
+      )}
       {items && items.length > 0 && (
         <div className="grid max-h-72 grid-cols-4 gap-1 overflow-y-auto sm:grid-cols-6">
           {items.slice(0, 300).map((p) => (
             <div key={p.id} className="group relative aspect-square overflow-hidden rounded-md bg-line">
-              {/* eslint-disable-next-line @next/next/no-img-element -- a private photo through our own proxy */}
-              <img
-                src={`/api/display/photo/?s=${encodeURIComponent(sourceId)}&i=${encodeURIComponent(p.id)}&w=320`}
-                alt=""
-                loading="lazy"
-                className="h-full w-full object-cover"
-              />
+              {p.kind === "video" ? (
+                <video
+                  src={`/api/display/photo/?s=${encodeURIComponent(sourceId)}&i=${encodeURIComponent(p.id)}`}
+                  muted
+                  preload="metadata"
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element -- a private photo through our own proxy
+                <img
+                  src={`/api/display/photo/?s=${encodeURIComponent(sourceId)}&i=${encodeURIComponent(p.id)}&w=320`}
+                  alt=""
+                  loading="lazy"
+                  className="h-full w-full object-cover"
+                />
+              )}
+              {p.kind === "video" && (
+                <span className="absolute bottom-1 left-1 rounded bg-black/60 px-1 text-[10px] text-white">Video</span>
+              )}
               <button
                 type="button"
-                aria-label="Remove this photo"
+                aria-label={p.kind === "video" ? "Remove this video" : "Remove this photo"}
                 className="absolute top-1 right-1 grid h-7 w-7 place-items-center rounded-full bg-black/60 text-sm text-white"
                 onClick={() => void remove(p.id)}
               >
@@ -196,10 +260,10 @@ export function LibraryAlbum({ sourceId }: { sourceId: string }) {
       )}
       <div className="flex flex-wrap gap-2">
         <label className={`btn-primary cursor-pointer ${busy ? "pointer-events-none opacity-50" : ""}`}>
-          Upload Photos
+          Upload Photos and Videos
           <input
             type="file"
-            accept="image/*"
+            accept="image/*,video/mp4,video/webm,video/quicktime,.mov"
             multiple
             className="sr-only"
             disabled={Boolean(busy)}

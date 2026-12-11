@@ -56,7 +56,17 @@ export async function choreBoard(accountId: string, config: DashboardConfig, now
     people: people.map((p) => {
       const earned = stars.get(p.id) ?? 0;
       const available = Math.max(0, earned - (spent.get(p.id) ?? 0));
-      return { id: p.id, name: p.name, emoji: p.emoji, color: p.color, goal: p.goal, stars: earned, available };
+      return {
+        id: p.id,
+        name: p.name,
+        emoji: p.emoji,
+        color: p.color,
+        goal: p.goal,
+        stars: earned,
+        available,
+        face: p.face,
+        ...(p.photo ? { photo: p.photo } : {}),
+      };
     }),
     chores: items
       .filter((c) => dueIds.has(c.id))

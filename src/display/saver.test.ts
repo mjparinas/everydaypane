@@ -169,6 +169,25 @@ describe("the display's screen saver", () => {
     b.wake();
   });
 
+  it("shows today's summary over the photos when asked", () => {
+    vi.useFakeTimers({ now: new Date("2026-11-21T20:00:00Z") });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise(() => undefined)),
+    );
+    const app = document.createElement("div");
+    document.body.append(app);
+    const p = payload({ idle: true, shows: "photos", minutes: 1, showClock: true, showToday: true });
+    const s = screenSaver(app, () => p);
+    s.update();
+    vi.advanceTimersByTime(MIN + 15_000);
+    expect(s.mode).toBe("photos");
+    expect(app.querySelector(".sv-today")).not.toBeNull();
+    expect(app.querySelector(".sv-clock")).toBeNull();
+    expect(app.querySelector(".sv-today-time")?.textContent).toBeTruthy();
+    vi.unstubAllGlobals();
+  });
+
   it("shows a clock over the photos when asked", () => {
     vi.useFakeTimers({ now: new Date("2026-11-21T20:00:00Z") });
     vi.stubGlobal(

@@ -6,6 +6,7 @@ import { CHORE_PERIODS, daysLabel, PERIOD_LABELS, WEEKDAYS, type ChorePeriod } f
 import type { Chore } from "@/lib/config/schema";
 
 import { Colour, ConfirmButton, Range, Section, Select, Stepper, Text, Toggle } from "./fields";
+import { shrink } from "./LibraryAlbum";
 import { newId, useAdmin } from "./store";
 
 // The chore chart (Melvin, 2026-11-21): the kids, and the chores that come back on set weekdays, shared by everyone on
@@ -72,7 +73,10 @@ export function ChoresPanel() {
   const [pinDraft, setPinDraft] = useState("");
   const [pinMsg, setPinMsg] = useState("");
 
-  function changePerson(id: string, patch: { name?: string; emoji?: string; color?: string; goal?: number }) {
+  function changePerson(
+    id: string,
+    patch: { name?: string; emoji?: string; color?: string; goal?: number; photo?: string; face?: "icon" | "photo" | "initials" },
+  ) {
     edit((c) => {
       const p = c.chores.people.find((x) => x.id === id);
       if (p) Object.assign(p, patch);
@@ -99,6 +103,49 @@ export function ChoresPanel() {
             <Text label="Icon" value={p.emoji} maxLength={8} placeholder="🦊" onChange={(v) => changePerson(p.id, { emoji: v })} />
             <Text label="Name" value={p.name} maxLength={30} onChange={(v) => changePerson(p.id, { name: v })} />
           </div>
+          <div className="flex items-center gap-3">
+            {p.photo ? (
+              // eslint-disable-next-line @next/next/no-img-element -- a private photo through our own proxy
+              <img
+                src={`/api/display/avatar-photo/?i=${encodeURIComponent(p.photo)}`}
+                alt=""
+                className="h-11 w-11 rounded-full object-cover"
+              />
+            ) : null}
+            <label className="btn-ghost cursor-pointer">
+              {p.photo ? "Change Photo" : "Add Photo"}
+              <input
+                type="file"
+                accept="image/*"
+                className="sr-only"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (!file) return;
+                  void shrink(file, 256).then(async ({ blob, w, h }) => {
+                    const r = await fetch("/api/household/avatar-photo/", {
+                      method: "POST",
+                      headers: { "Content-Type": "image/jpeg", "x-photo-width": String(w), "x-photo-height": String(h) },
+                      body: blob,
+                    });
+                    if (!r.ok) return;
+                    const body = (await r.json()) as { id?: string };
+                    if (body.id) changePerson(p.id, { photo: body.id, face: "photo" });
+                  });
+                }}
+              />
+            </label>
+          </div>
+          <Select
+            label="Face"
+            value={p.face ?? "icon"}
+            options={[
+              { value: "icon", label: "Icon" },
+              { value: "photo", label: "Photo" },
+              { value: "initials", label: "Initials" },
+            ]}
+            onChange={(v) => changePerson(p.id, { face: v })}
+          />
           <div className="grid grid-cols-2 gap-3">
             <Colour label="Colour" value={p.color} onChange={(v) => changePerson(p.id, { color: v })} />
             <Range
@@ -137,7 +184,7 @@ export function ChoresPanel() {
             edit((c) => {
               if (c.chores.people.length >= MAX_PEOPLE) return;
               const color = COLOURS[c.chores.people.length % COLOURS.length] ?? "#1c7ed6";
-              c.chores.people.push({ id: newId("kid"), name, emoji: "", color, goal: 0 });
+              c.chores.people.push({ id: newId("kid"), name, emoji: "", color, goal: 0, face: "icon" });
             });
             setKid("");
           }}

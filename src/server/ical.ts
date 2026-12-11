@@ -166,6 +166,7 @@ export function parseIcal(
       allDay: start.isDate,
       color: link.color,
       calendar: link.name,
+      calendarKey: `i:${link.id}`,
       ...(item.location ? { location: item.location.slice(0, 80) } : {}),
     });
   };

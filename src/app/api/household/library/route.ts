@@ -19,7 +19,10 @@ export async function GET(req: Request) {
   const source = await librarySource(accountId, req);
   if (!source) return notFound();
   const photos = await listLibrary(accountId, source);
-  return json({ storage: blobConfigured(), photos: photos.map(({ id, w, h, taken, origin }) => ({ id, w, h, taken, origin })) });
+  return json({
+    storage: blobConfigured(),
+    photos: photos.map(({ id, w, h, taken, origin, kind }) => ({ id, w, h, taken, origin, kind })),
+  });
 }
 
 export async function POST(req: Request) {

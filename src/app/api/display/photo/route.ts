@@ -15,7 +15,9 @@ export async function GET(req: Request) {
   const width = Number(url.searchParams.get("w")) || 1920;
   if (!source || !id || id.length > 200) return notFound();
   try {
-    return (await photoImage(accountId, (await loadDisplayConfig(accountId)).config, source, id, width)) ?? notFound();
+    return (
+      (await photoImage(accountId, (await loadDisplayConfig(accountId)).config, source, id, width, req.headers.get("range"))) ?? notFound()
+    );
   } catch {
     return new Response(null, { status: 502 });
   }

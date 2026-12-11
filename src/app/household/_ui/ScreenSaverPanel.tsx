@@ -168,6 +168,18 @@ export function ScreenSaverPanel() {
           )}
           <PhotoInterval value={s.photoSeconds} onChange={(v) => edit((c) => void (c.screenSaver.photoSeconds = v))} />
           <Toggle label="Show the Time and Date" checked={s.showClock} onChange={(v) => edit((c) => void (c.screenSaver.showClock = v))} />
+          <Toggle
+            label="Show Today's Summary"
+            hint="A card with the time, today's date and today's activities over the photos."
+            checked={s.showToday === true}
+            onChange={(v) => edit((c) => void (c.screenSaver.showToday = v))}
+          />
+          <Toggle
+            label="Play Videos"
+            hint="Clips uploaded to a library album play between the photos."
+            checked={s.showVideos !== false}
+            onChange={(v) => edit((c) => void (c.screenSaver.showVideos = v))}
+          />
         </>
       )}
 
