@@ -39,6 +39,11 @@ function oneFace(person: FacePerson, e: CalendarEvent, w: CalendarLook): HTMLEle
   return face;
 }
 
+/** Face or initials for an event's people, or null when faces are off or nobody is assigned. */
+export function calendarFace(e: CalendarEvent, w: CalendarLook): HTMLElement | null {
+  return faceNode(e, w);
+}
+
 function faceNode(e: CalendarEvent, w: CalendarLook): HTMLElement | null {
   if (!facesShown(w) || !e.personName) return null;
   const people: FacePerson[] = e.people?.length

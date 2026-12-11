@@ -185,7 +185,108 @@ describe("the display's screen saver", () => {
     expect(app.querySelector(".sv-today")).not.toBeNull();
     expect(app.querySelector(".sv-clock")).toBeNull();
     expect(app.querySelector(".sv-today-time")?.textContent).toBeTruthy();
+    s.wake();
     vi.unstubAllGlobals();
+  });
+
+  const summaryEvents = {
+    updatedAt: 1,
+    from: "2026-11-21",
+    to: "2026-11-22",
+    events: [
+      {
+        id: "sam",
+        title: "Dentist",
+        start: "2026-11-21T16:00:00-07:00",
+        end: "2026-11-21T17:00:00-07:00",
+        allDay: false,
+        color: "#5b8def",
+        calendar: "Family",
+        personId: "sam",
+        personName: "Sam",
+        personColor: "#e8590c",
+        personFace: "initials" as const,
+        people: [{ id: "sam", name: "Sam", color: "#e8590c", face: "initials" as const }],
+      },
+      {
+        id: "both",
+        title: "Soccer",
+        start: "2026-11-21T18:00:00-07:00",
+        end: "2026-11-21T19:00:00-07:00",
+        allDay: false,
+        color: "#5b8def",
+        calendar: "Family",
+        personId: "sam",
+        personName: "Sam",
+        personColor: "#e8590c",
+        personFace: "photo" as const,
+        personPhoto: "sam-face",
+        people: [
+          { id: "sam", name: "Sam", color: "#e8590c", face: "photo" as const, photo: "sam-face" },
+          { id: "alex", name: "Alex", color: "#1c7ed6", face: "initials" as const },
+        ],
+      },
+      {
+        id: "plain",
+        title: "Pick Up Milk",
+        start: "2026-11-21T19:30:00-07:00",
+        end: "2026-11-21T20:00:00-07:00",
+        allDay: false,
+        color: "#5b8def",
+        calendar: "Family",
+      },
+    ],
+  };
+
+  function stubSummaryFeeds() {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/display/calendar")) return Promise.resolve(Response.json(summaryEvents));
+        if (url.includes("/api/display/meals"))
+          return Promise.resolve(Response.json({ today: "2026-11-21", meals: { "2026-11-21": { dinner: "Pasta" } } }));
+        return new Promise(() => undefined);
+      }),
+    );
+  }
+
+  it("shows faces on today's summary when Show Faces is on", async () => {
+    vi.useFakeTimers({ now: new Date("2026-11-21T20:00:00Z") });
+    stubSummaryFeeds();
+    const app = document.createElement("div");
+    document.body.append(app);
+    const p = payload({ idle: true, shows: "photos", minutes: 1, showToday: true, showAvatars: true });
+    const s = screenSaver(app, () => p);
+    s.update();
+    await vi.advanceTimersByTimeAsync(MIN + 15_000);
+    const rows = [...app.querySelectorAll(".sv-today-list li")];
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringContaining("Dentist"),
+      expect.stringContaining("Soccer"),
+      expect.stringContaining("Pick Up Milk"),
+    ]);
+    expect([...rows[0]!.querySelectorAll(".cal-face")].map((face) => face.textContent)).toEqual(["SA"]);
+    expect(rows[1]!.querySelector(".cal-face img")?.getAttribute("src")).toContain("sam-face");
+    expect([...rows[1]!.querySelectorAll(".cal-face")].map((face) => face.textContent)).toEqual(["", "AL"]);
+    expect(rows[2]!.querySelector(".cal-face")).toBeNull();
+    expect(rows[2]!.querySelector(".sv-today-face-gap")).not.toBeNull();
+    s.wake();
+  });
+
+  it("hides today's summary faces when Show Faces is off", async () => {
+    vi.useFakeTimers({ now: new Date("2026-11-21T20:00:00Z") });
+    stubSummaryFeeds();
+    const app = document.createElement("div");
+    document.body.append(app);
+    const p = payload({ idle: true, shows: "photos", minutes: 1, showToday: true, showAvatars: false });
+    const s = screenSaver(app, () => p);
+    s.update();
+    await vi.advanceTimersByTimeAsync(MIN + 15_000);
+    expect(app.querySelector(".sv-today-list")?.textContent).toContain("Dentist");
+    expect(app.querySelector(".sv-today .cal-face")).toBeNull();
+    expect(app.querySelector(".sv-today-with-face")).toBeNull();
+    s.wake();
   });
 
   it("shows a clock over the photos when asked", () => {

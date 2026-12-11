@@ -973,6 +973,8 @@ export const screenSaverSchema = z.object({
   showClock: z.boolean(),
   // Time, date and today's activities over the photo saver (calendar-board inspired, 2026-12-10). Off by default.
   showToday: z.boolean().default(false),
+  // Faces beside today's activities on the summary card. On by default, matching calendar widgets.
+  showAvatars: z.boolean().default(true),
   // Play library videos in the photo saver. On by default; harmless until a video is uploaded.
   showVideos: z.boolean().default(true),
   night: z.boolean(),

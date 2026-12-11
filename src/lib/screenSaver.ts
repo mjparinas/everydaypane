@@ -13,6 +13,7 @@ export const SCREEN_SAVER_OFF: ScreenSaver = {
   photoSeconds: 60,
   showClock: true,
   showToday: false,
+  showAvatars: true,
   showVideos: true,
   night: false,
   nightStart: "23:00",
