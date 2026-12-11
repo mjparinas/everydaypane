@@ -8,6 +8,7 @@ import type { DisplayPayload, HaData, WeatherData } from "@/lib/display/types";
 import { diffWidgets, isPortraitView, placeWidgets, sameStageGrid, stageGridStyle, type PlacedWidget } from "@/lib/display/viewDiff";
 import { onWallSignOut } from "@/lib/display/wallSignOut";
 
+import { readViewOverride, saveViewOverride, syncActionBar, viewOverrideActive } from "./actionBar";
 import { onAlarm, startAlarms } from "./alarm";
 import { alertStrip } from "./alerts";
 import {
@@ -35,6 +36,7 @@ import { messagePopups } from "./popups";
 import { reloadForRelease } from "./release";
 import { screenSaver, type MountIdleView, type Saver } from "./saver";
 import { noteReader } from "./tts";
+import { pageView, swipeBlocked, swipePage, syncViewPager } from "./viewPager";
 import { mountWidget } from "./widgets";
 import { cameraLoop, HA_EVERY } from "./widgets/ha";
 import type { Cleanup, WidgetContext } from "./widgets/types";
@@ -130,6 +132,17 @@ function pick(
   if (loop) {
     const ids = loopViewIds(p);
     if (ids.length > 1) viewId = ids[loopIndex % ids.length] ?? viewId;
+  }
+  if (p.actionBar?.enabled || p.viewPaging?.enabled) {
+    const deviceKey = p.device?.id ?? "preview";
+    const override = readViewOverride(deviceKey);
+    if (
+      override &&
+      p.views.some((v) => v.id === override.viewId) &&
+      viewOverrideActive(override, p.schedule, now, p.location.timeZone, sun)
+    ) {
+      viewId = override.viewId;
+    } else if (override) saveViewOverride(deviceKey, null);
   }
   const view = p.views.find((v) => v.id === viewId) ?? p.views[0];
   if (!view) throw new Error("No views to show");
@@ -339,6 +352,32 @@ function applyWidgetDiff(prev: Widget[], next: Widget[], p: DisplayPayload) {
   }
 }
 
+function pickWallView(viewId: string | null) {
+  const p = payload;
+  if (!p) return;
+  saveViewOverride(p.device?.id ?? "preview", viewId ? { viewId, startedAt: Date.now() } : null);
+  render(true);
+}
+
+function pageWall(delta: number) {
+  const p = payload;
+  if (!p?.viewPaging?.enabled || (saver && saver.mode !== "off")) return;
+  const id = pageView(
+    p.views.map((v) => v.id),
+    shown.viewId,
+    delta,
+  );
+  if (id) pickWallView(id);
+}
+
+function syncWallBar() {
+  syncActionBar(app, payload, shown.viewId, shown.mode, document.documentElement.classList.contains("portrait-view"), {
+    pickView: pickWallView,
+    toggleMode: () => modeButton?.click(),
+  });
+  syncViewPager(app, payload, shown.viewId, { pickView: pickWallView });
+}
+
 function schedulePeriod(p: DisplayPayload) {
   window.clearTimeout(periodTimer);
   periodTimer = window.setTimeout(() => render(), msUntilNextPeriod(p.schedule, new Date(), p.location.timeZone, sun) + 500);
@@ -377,6 +416,7 @@ function render(force = false) {
   shown = { viewId: view.id, mode, themeId: theme.id, version: p.version, period: periodKey };
   schedulePeriod(p);
   scheduleLoop(p);
+  syncWallBar();
   window.requestAnimationFrame(announcePreviewLayout);
 }
 
@@ -416,6 +456,7 @@ function applyDraft(next: DisplayPayload) {
 
   shownView = view;
   shown = { viewId: view.id, mode, themeId: theme.id, version: payload.version, period: periodKey };
+  syncWallBar();
   window.requestAnimationFrame(announcePreviewLayout);
   schedulePeriod(payload);
   scheduleLoop(payload);
@@ -890,6 +931,51 @@ async function start() {
     await waitUntilActive();
     await new Promise((r) => setTimeout(r, retryDelay(10_000, initialFailures, 60_000)));
   }
+  window.addEventListener("resize", () => syncWallBar());
+  let swipe: { id: number; x: number; y: number } | null = null;
+  let suppressClick = false;
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (!payload?.viewPaging?.enabled || (saver && saver.mode !== "off") || swipeBlocked(e.target)) return;
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      swipe = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    },
+    { passive: true },
+  );
+  document.addEventListener(
+    "pointerup",
+    (e) => {
+      if (!swipe || swipe.id !== e.pointerId) return;
+      const start = swipe;
+      swipe = null;
+      const step = swipePage(e.clientX - start.x, e.clientY - start.y);
+      if (!step) return;
+      suppressClick = true;
+      window.setTimeout(() => {
+        suppressClick = false;
+      }, 400);
+      pageWall(step);
+    },
+    { passive: true },
+  );
+  document.addEventListener(
+    "click",
+    (e) => {
+      if (!suppressClick) return;
+      suppressClick = false;
+      e.preventDefault();
+      e.stopPropagation();
+    },
+    true,
+  );
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    if (!payload?.viewPaging?.enabled) return;
+    if (e.target instanceof Element && e.target.closest("input, textarea, select")) return;
+    e.preventDefault();
+    pageWall(e.key === "ArrowRight" ? 1 : -1);
+  });
   document.addEventListener("visibilitychange", refreshStateWhenActive);
   window.addEventListener("online", refreshStateWhenActive);
   window.addEventListener("offline", refreshStateWhenActive);

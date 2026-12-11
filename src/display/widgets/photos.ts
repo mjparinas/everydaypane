@@ -126,6 +126,8 @@ export const photos = (
   let failures = 0;
   let stopped = false;
   let pending: HTMLImageElement[] = [];
+  const videoKeys = new Set<string>();
+  let playing: HTMLVideoElement | null = null;
 
   const readCached = (): CachedPick[] => {
     const stored = loadCached();
@@ -158,6 +160,16 @@ export const photos = (
       img.src = "";
     }
     pending = [];
+    if (playing) {
+      playing.pause();
+      playing.removeAttribute("src");
+      playing.load();
+      playing = null;
+    }
+    for (const video of root.querySelectorAll("video")) {
+      video.pause();
+      video.removeAttribute("src");
+    }
   };
 
   /** Stores up to WARM_TARGET compressed images in Cache Storage without decoding extra bitmaps into RAM. */
@@ -308,6 +320,55 @@ export const photos = (
     if (stopped) return;
     const first = next();
     if (!first) return;
+    if (videoKeys.has(pickKey(first))) {
+      const video = h("video", { class: "ph-img ph-fill", playsinline: true, muted: true, preload: "auto" }) as HTMLVideoElement;
+      video.muted = true;
+      video.playsInline = true;
+      video.src = imageUrl("photo", { s: first.source, i: first.photo[0] });
+      playing = video;
+      const back = slides[1 - front] as HTMLElement;
+      back.className = "ph-slide";
+      fill(back, h("div", { class: "ph-pane" }, video));
+      const advance = () => {
+        if (stopped || playing !== video) return;
+        playing = null;
+        video.pause();
+        show();
+      };
+      video.addEventListener("ended", advance);
+      video.addEventListener("error", advance);
+      const start = () => {
+        if (stopped || playing !== video) return;
+        back.classList.add("on");
+        const old = slides[front] as HTMLElement;
+        old.classList.remove("on");
+        front = 1 - front;
+        clearTimer = window.setTimeout(() => {
+          for (const img of old.querySelectorAll("img")) img.src = "";
+          for (const clip of old.querySelectorAll("video")) {
+            clip.pause();
+            clip.removeAttribute("src");
+          }
+          old.replaceChildren();
+        }, FADE_MS + 100);
+        note.remove();
+        label.textContent = w.showCaption ? "Video" : "";
+        label.classList.toggle("on", Boolean(label.textContent));
+        seen.add(pickKey(first));
+        void video.play().catch(advance);
+        const cap = Math.min(
+          90_000,
+          Math.max(w.intervalSeconds * 1000, (Number.isFinite(video.duration) ? video.duration * 1000 : 0) + 500),
+        );
+        timer = window.setTimeout(advance, cap || 60_000);
+      };
+      if (video.readyState >= 2) start();
+      else {
+        video.addEventListener("loadeddata", start, { once: true });
+        loadTimer = window.setTimeout(advance, LOAD_TIMEOUT_MS);
+      }
+      return;
+    }
     const width = el.clientWidth || 1;
     const height = el.clientHeight || 1;
     const frame = orientation(width, height);
@@ -425,6 +486,16 @@ export const photos = (
     if (prunedCached.length !== currentCached.length) writeCached(prunedCached);
 
     const list = wanted.flatMap((s) => (d.sources[s]?.photos ?? []).map((photo) => ({ source: s, photo })));
+    videoKeys.clear();
+    if (w.playVideos) {
+      for (const s of wanted) {
+        for (const photo of d.sources[s]?.videos ?? []) {
+          const pick = { source: s, photo };
+          list.push(pick);
+          videoKeys.add(pickKey(pick));
+        }
+      }
+    }
     const unique = new Map(list.map((pick) => [pickKey(pick), pick]));
     fallbackUrls = new Map();
     if (!unique.size && wanted.some((s) => Boolean(d.sources[s]?.error))) {
@@ -439,7 +510,7 @@ export const photos = (
       ? null
       : (wanted.map((s) => d.sources[s]?.error).find(Boolean) ??
         (wanted.length ? "No photos in these albums yet" : "Add a photo album under Settings › Photos."));
-    const sig = JSON.stringify(emptyText ?? [...unique.keys()]);
+    const sig = JSON.stringify(emptyText ?? [...unique.keys(), ...videoKeys]);
     if (sig === signature) return;
     signature = sig;
     deck = [...unique.values()];

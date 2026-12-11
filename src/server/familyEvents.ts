@@ -64,6 +64,7 @@ export const toCalendar = (e: FamilyEvent): CalendarEvent => ({
   allDay: e.allDay,
   color: FAMILY_COLOUR,
   calendar: FAMILY_CALENDAR,
+  calendarKey: "family",
 });
 
 /** Events overlapping the local date range, including from and excluding to. */

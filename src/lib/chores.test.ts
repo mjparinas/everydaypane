@@ -15,7 +15,7 @@ const chore = (over: Partial<Chore>): Chore => ({
   period: "anytime",
   ...over,
 });
-const person = (id: string): ChorePerson => ({ id, name: id, emoji: "", color: "#1c7ed6", goal: 0 });
+const person = (id: string): ChorePerson => ({ id, name: id, emoji: "", color: "#1c7ed6", goal: 0, face: "icon" });
 
 // 2026-11-16 is a Monday.
 describe("weekStart", () => {

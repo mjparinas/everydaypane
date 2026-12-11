@@ -220,6 +220,8 @@ const COLUMNS = [
   `ALTER TABLE mobile_devices ADD COLUMN presence_show_time INTEGER NOT NULL DEFAULT 1`,
   // Kitchen timer pushes per phone (2026-12-03), replacing the categories of the retired account_push_tokens.
   `ALTER TABLE mobile_devices ADD COLUMN notify_timers INTEGER NOT NULL DEFAULT 1`,
+  // Library videos for the photo saver (2026-12-10). Null means a picture, as every earlier row is.
+  `ALTER TABLE photos ADD COLUMN kind TEXT`,
 ];
 
 async function migrate(c: Client): Promise<void> {

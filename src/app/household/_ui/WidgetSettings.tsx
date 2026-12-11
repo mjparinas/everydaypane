@@ -45,6 +45,55 @@ const PROVIDER_NAMES: Partial<Record<string, string>> = { govee: "Govee", hue: "
 // change is applied at once to the working copy and saved with the Save button. Bounded numbers use Range/Stepper
 // (Melvin, 2026-11-22 admin UX).
 
+type CalendarLookWidget = {
+  showColours: boolean;
+  showAvatars: boolean;
+  avatarStyle: "person" | "photo" | "initials";
+  colourBy: "calendar" | "person";
+  showPeople: boolean;
+};
+
+function CalendarLook({ w, onChange }: { w: CalendarLookWidget; onChange: (change: (x: CalendarLookWidget) => void) => void }) {
+  return (
+    <>
+      <Toggle label="Show Colours" checked={w.showColours !== false} onChange={(v) => onChange((x) => void (x.showColours = v))} />
+      <Select
+        label="Colour By"
+        value={w.colourBy ?? "calendar"}
+        options={[
+          { value: "calendar", label: "Calendar" },
+          { value: "person", label: "Person" },
+        ]}
+        onChange={(v) => onChange((x) => void (x.colourBy = v))}
+      />
+      <Toggle
+        label="Show Faces"
+        hint="A small face or initials beside each event that belongs to someone."
+        checked={w.showAvatars === true}
+        onChange={(v) => onChange((x) => void (x.showAvatars = v))}
+      />
+      {w.showAvatars && (
+        <Select
+          label="Faces"
+          value={w.avatarStyle ?? "person"}
+          options={[
+            { value: "person", label: "Each Person's Choice" },
+            { value: "photo", label: "Photos" },
+            { value: "initials", label: "Initials" },
+          ]}
+          onChange={(v) => onChange((x) => void (x.avatarStyle = v))}
+        />
+      )}
+      <Toggle
+        label="Show People"
+        hint="A row of faces above the calendar. Tap one to show only that person's events."
+        checked={w.showPeople === true}
+        onChange={(v) => onChange((x) => void (x.showPeople = v))}
+      />
+    </>
+  );
+}
+
 function SettingsLink({ href, children }: { href: string; children: ReactNode }) {
   return (
     <a className="font-medium text-brand underline-offset-2 hover:underline" href={href}>
@@ -564,12 +613,18 @@ function TypeSettings({
             onChange={(v) => e((x) => void (x.weekStartsOn = Number(v) as 0 | 1))}
           />
           <Toggle label="Show Weekends" checked={w.showWeekends} onChange={(v) => e((x) => void (x.showWeekends = v))} />
+          <CalendarLook w={w} onChange={(change) => e((x) => change(x))} />
         </>
       );
     }
     case "calendarUpNext": {
       const e = edit<"calendarUpNext">();
-      return <Stepper label="Also Show Next" value={w.count} min={1} max={10} onChange={(v) => e((x) => void (x.count = v))} />;
+      return (
+        <>
+          <Stepper label="Also Show Next" value={w.count} min={1} max={10} onChange={(v) => e((x) => void (x.count = v))} />
+          <CalendarLook w={w} onChange={(change) => e((x) => change(x))} />
+        </>
+      );
     }
     case "agenda": {
       const e = edit<"agenda">();
@@ -585,6 +640,7 @@ function TypeSettings({
             onChange={(v) => e((x) => void (x.range = v))}
           />
           {w.range === "upcoming" && <Stepper label="Days" value={w.days} min={1} max={14} onChange={(v) => e((x) => void (x.days = v))} />}
+          <CalendarLook w={w} onChange={(change) => e((x) => change(x))} />
           <p className="text-xs text-soft">
             Connect calendars under <SettingsLink href="#settings/google">Settings › Google Calendar</SettingsLink> or{" "}
             <SettingsLink href="#settings/icals">Calendar Links</SettingsLink>. Family events come from{" "}
@@ -619,6 +675,7 @@ function TypeSettings({
           />
           <Toggle label="Show Weekends" checked={w.showWeekends} onChange={(v) => e((x) => void (x.showWeekends = v))} />
           <Toggle label="Show the Month Title" checked={w.showTitle} onChange={(v) => e((x) => void (x.showTitle = v))} />
+          <CalendarLook w={w} onChange={(change) => e((x) => change(x))} />
           <Toggle
             label="Open Day Details When Tapped"
             checked={w.showDayDetails}
@@ -1100,6 +1157,12 @@ function TypeSettings({
           <Toggle label="Slow Zoom Across Each Photo" checked={w.drift} onChange={(v) => e((x) => void (x.drift = v))} />
           <Toggle label="Show “On This Day” Photos First" checked={w.memories} onChange={(v) => e((x) => void (x.memories = v))} />
           <Toggle label="Show When Each Photo Was Taken" checked={w.showCaption} onChange={(v) => e((x) => void (x.showCaption = v))} />
+          <Toggle
+            label="Play Videos"
+            hint="Clips uploaded to a library album play here. The screen saver has its own switch."
+            checked={w.playVideos === true}
+            onChange={(v) => e((x) => void (x.playVideos = v))}
+          />
           <p className="text-xs text-soft">Photos added since the screen last looked always come up next.</p>
           {sources.length === 0 ? (
             <p className="text-xs text-soft">
@@ -1388,6 +1451,7 @@ function TypeSettings({
               { value: "columns", label: "Columns (List)" },
               { value: "byPeriod", label: "By Time of Day" },
               { value: "progress", label: "Progress Rings" },
+              { value: "rewards", label: "Tasks and Rewards" },
             ]}
             onChange={(v) => e((x) => void (x.layout = v))}
           />

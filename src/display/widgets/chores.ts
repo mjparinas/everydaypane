@@ -1,8 +1,9 @@
 import { activePeriod, PERIOD_LABELS, periodRank, type ChorePeriod } from "@/lib/chores";
 import { minutesInZone } from "@/lib/config/time";
 import type { ChoresData } from "@/lib/display/types";
+import { initialsOf } from "@/lib/familyPeople";
 
-import { refresh, sendExplained, subscribe } from "../api";
+import { imageUrl, refresh, sendExplained, subscribe } from "../api";
 import { fill, h, keepFitted, shrinkToFit } from "../dom";
 import { attachModal } from "../modal";
 import { everyMinute } from "../ticker";
@@ -170,6 +171,14 @@ export const chores: Mount<"chores"> = (el, w, ctx) => {
     });
   };
 
+  const avatar = (p: Person) => {
+    const face = h("span", { class: "ch-avatar", "aria-hidden": "true" });
+    if (p.face === "photo" && p.photo) face.append(h("img", { alt: "", src: imageUrl("avatar-photo", { i: p.photo }) }));
+    else if (p.face === "initials") face.textContent = initialsOf(p.name);
+    else face.textContent = p.emoji || p.name.slice(0, 1).toUpperCase();
+    return face;
+  };
+
   const itemRow = (p: Person, { key, chore, done }: Item) => {
     // Circles only when ticking is on — otherwise they look tappable (critique P2, 2026-11-24).
     const parts = [
@@ -210,13 +219,14 @@ export const chores: Mount<"chores"> = (el, w, ctx) => {
     if (!cols.length) return fill(root, h("div", { class: "w-empty" }, "Add the kids and their chores under Settings › Chores."));
     const showBands = w.layout === "byPeriod";
     const showProgress = w.layout === "progress";
+    const showRewards = w.layout === "rewards";
 
     fill(
       root,
       w.title ? h("div", { class: "w-label" }, w.title) : null,
       h(
         "div",
-        { class: `ch-cols${showProgress ? " ch-cols-progress" : ""}`, style: `--n:${cols.length}` },
+        { class: `ch-cols${showProgress ? " ch-cols-progress" : ""}${showRewards ? " ch-cols-rewards" : ""}`, style: `--n:${cols.length}` },
         ...cols.map(({ person: p, items }) => {
           const finished = items.length > 0 && items.every((i) => i.done);
           const body =
@@ -243,7 +253,7 @@ export const chores: Mount<"chores"> = (el, w, ctx) => {
             h(
               "div",
               { class: "ch-head" },
-              h("span", { class: "ch-avatar", "aria-hidden": "true" }, p.emoji || p.name.slice(0, 1).toUpperCase()),
+              avatar(p),
               h("span", { class: "ch-name" }, p.name),
               w.showStars
                 ? h(
@@ -257,26 +267,41 @@ export const chores: Mount<"chores"> = (el, w, ctx) => {
             w.showStars && p.goal
               ? h("div", { class: "ch-bar" }, h("i", { style: `transform:scaleX(${Math.min(1, p.stars / p.goal)})` }))
               : null,
-            body,
-            finished ? h("div", { class: "ch-all" }, "All done! 🎉") : null,
-            w.allowCheck && data?.rewards.length
+            showRewards
+              ? h(
+                  "div",
+                  { class: "ch-reward-board" },
+                  h("div", { class: "ch-reward-stars" }, `${p.available} stars to spend`),
+                  h("div", { class: "ch-reward-left" }, `${items.filter((i) => !i.done).length} chores left today`),
+                  body,
+                )
+              : body,
+            finished && !showRewards ? h("div", { class: "ch-all" }, "All done! 🎉") : null,
+            (w.allowCheck || showRewards) && data?.rewards.length
               ? h(
                   "div",
                   { class: "ch-rewards" },
                   ...data!.rewards.map((r) => {
                     const b = h(
                       "button",
-                      { type: "button", class: "ch-redeem", disabled: p.available < r.starsCost ? "true" : undefined },
+                      {
+                        type: "button",
+                        class: "ch-redeem",
+                        disabled: !w.allowCheck || p.available < r.starsCost ? "true" : undefined,
+                      },
                       `${r.starsCost}⭐ ${r.name}`,
                     );
-                    b.addEventListener("click", (ev) => {
-                      ev.stopPropagation();
-                      redeem(r.id, p.id);
-                    });
+                    if (w.allowCheck)
+                      b.addEventListener("click", (ev) => {
+                        ev.stopPropagation();
+                        redeem(r.id, p.id);
+                      });
                     return b;
                   }),
                 )
-              : null,
+              : showRewards
+                ? h("div", { class: "ch-free" }, "Add rewards under Settings › Chores.")
+                : null,
           );
         }),
       ),

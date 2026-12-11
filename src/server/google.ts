@@ -258,7 +258,7 @@ const eventSchema = z.object({
 const eventsSchema = z.object({ items: z.array(z.unknown()).default([]), nextPageToken: z.string().optional() });
 
 /** One Google event as a display draws it, or null for cancelled or malformed ones. */
-export function trimEvent(raw: unknown, calendar: { name: string; color: string }): CalendarEvent | null {
+export function trimEvent(raw: unknown, calendar: { id?: string; name: string; color: string }): CalendarEvent | null {
   const e = eventSchema.safeParse(raw);
   if (!e.success || e.data.status === "cancelled") return null;
   const { start, end } = e.data;
@@ -274,6 +274,7 @@ export function trimEvent(raw: unknown, calendar: { name: string; color: string 
     allDay,
     color: calendar.color,
     calendar: calendar.name,
+    ...(calendar.id ? { calendarKey: `g:${calendar.id}` } : {}),
     ...(e.data.location ? { location: e.data.location.slice(0, 80) } : {}),
   };
 }

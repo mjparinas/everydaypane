@@ -21,6 +21,10 @@ export function displayPayload(
   // The screen saver's idle view (Melvin, 2026-11-26) travels too; a preview never shows the saver.
   const saver = config.screenSaver;
   if (!previewViewId && saver.idle && saver.shows === "view" && saver.viewId) wanted.add(saver.viewId);
+  // The action bar can switch to any view, so those views and their themes travel too.
+  if (config.actionBar.enabled && config.actionBar.showViews) for (const v of config.views) wanted.add(v.id);
+  // Paging on the wall needs every view, including ones the schedule never shows.
+  if (config.viewPaging.enabled) for (const v of config.views) wanted.add(v.id);
   const views = config.views.filter((v) => wanted.has(v.id));
   const themeIds = new Set([config.themeId, ...views.map((v) => v.themeId).filter((t): t is string => t !== null)]);
   const themes: Record<string, Theme> = {};
@@ -48,6 +52,9 @@ export function displayPayload(
       cameraEntityId: doorbell.cameraEntityId,
     },
     screenSaver: config.screenSaver,
+    actionBar: config.actionBar,
+    viewPaging: config.viewPaging,
+    familyPeople: config.familyPeople.people,
     messagePopups: {
       enabled: config.messagePopups.enabled,
       readAloud: config.messagePopups.readAloud,

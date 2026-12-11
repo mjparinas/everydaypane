@@ -187,6 +187,9 @@ const baseShell = (): Omit<DashboardConfig, "views" | "schedule" | "themeId"> =>
   burnIn: { shift: true, maxPixels: 6, minutes: 3 },
   messagePopups: { enabled: false, readAloud: false, cacheAmy: false },
   screenSaver: { ...SCREEN_SAVER_OFF, photoSourceIds: [], motionEntityIds: [] },
+  familyPeople: { people: [] },
+  actionBar: { enabled: false, showViews: true, showDayNight: true },
+  viewPaging: { enabled: false },
   integrations: emptyIntegrations(),
 });
 

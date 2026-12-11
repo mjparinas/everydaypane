@@ -67,6 +67,15 @@ export type Theme = z.infer<typeof themeSchema>;
 
 // ---- Widgets ----
 
+/** Calendar colours and faces (calendar-board inspired, 2026-12-10). Off for faces so older widgets look the same. */
+const calendarLook = {
+  showColours: z.boolean().default(true),
+  showAvatars: z.boolean().default(false),
+  avatarStyle: z.enum(["person", "photo", "initials"]).default("person"),
+  colourBy: z.enum(["calendar", "person"]).default("calendar"),
+  showPeople: z.boolean().default(false),
+};
+
 const base = {
   id,
   x: z.number().int().min(0),
@@ -203,25 +212,34 @@ export const widgetSchema = z.discriminatedUnion("type", [
     // On the day itself, the event (with its photo) takes over the tile: "Happy birthday, Sam!". On by default.
     celebrate: z.boolean().default(true),
   }),
-  z.object({ ...base, type: z.literal("agenda"), range: z.enum(["today", "upcoming"]), days: z.number().int().min(1).max(14) }),
+  z.object({
+    ...base,
+    type: z.literal("agenda"),
+    range: z.enum(["today", "upcoming"]),
+    days: z.number().int().min(1).max(14),
+    ...calendarLook,
+  }),
   // One week in a grid (Melvin, 2026-11-23): same calendar feed as the schedule and month widgets.
   z.object({
     ...base,
     type: z.literal("calendarWeek"),
     weekStartsOn: z.union([z.literal(0), z.literal(1)]),
     showWeekends: z.boolean(),
+    ...calendarLook,
   }),
   // The next event large, with a short list after it (Melvin, 2026-11-23).
   z.object({
     ...base,
     type: z.literal("calendarUpNext"),
     count: z.number().int().min(1).max(10),
+    ...calendarLook,
   }),
   z.object({
     ...base,
     type: z.literal("calendarMonth"),
     showDayDetails: z.boolean().default(true),
     weekStartsOn: z.union([z.literal(0), z.literal(1)]),
+    ...calendarLook,
     // The "November 2026" line above the grid (Melvin, 2026-11-19: a toggle to hide it). Shown unless switched off, so
     // month widgets saved before the toggle existed look the same.
     showTitle: z.boolean().default(true),
@@ -252,6 +270,8 @@ export const widgetSchema = z.discriminatedUnion("type", [
     drift: z.boolean().default(false),
     // Photos taken on this day in earlier years come up first, labelled "On this day".
     memories: z.boolean().default(false),
+    // Videos uploaded to a library album. Off on the wall frame; the screen saver plays them when asked.
+    playVideos: z.boolean().default(false),
   }),
   // Home Assistant or native Nest / ecobee / SmartThings (Phase 4, Household). `provider` defaults so older tiles stay on HA.
   z.object({
@@ -505,7 +525,7 @@ export const widgetSchema = z.discriminatedUnion("type", [
     personIds: z.array(id).max(8),
     showStars: z.boolean(),
     allowCheck: z.boolean(),
-    layout: z.enum(["columns", "byPeriod", "progress"]).default("columns"),
+    layout: z.enum(["columns", "byPeriod", "progress", "rewards"]).default("columns"),
   }),
   // Commute time (Melvin, 2026-11-19): live-traffic drive times from home to the places under Settings › Commute
   // (none picked means all of them).
@@ -949,6 +969,10 @@ export const screenSaverSchema = z.object({
   // saved before it get the slower one-minute default.
   photoSeconds: z.number().int().min(5).max(3600).default(60),
   showClock: z.boolean(),
+  // Time, date and today's activities over the photo saver (calendar-board inspired, 2026-12-10). Off by default.
+  showToday: z.boolean().default(false),
+  // Play library videos in the photo saver. On by default; harmless until a video is uploaded.
+  showVideos: z.boolean().default(true),
   night: z.boolean(),
   nightStart: hhmm,
   nightEnd: hhmm,
@@ -966,7 +990,24 @@ export const chorePersonSchema = z.object({
   color: hex,
   // Stars to aim for each week (0 for no goal); the widget draws a bar towards it.
   goal: z.number().int().min(0).max(500),
+  photo: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{8,40}$/)
+    .optional(),
+  face: z.enum(["icon", "photo", "initials"]).default("icon"),
 });
+
+export const familyPersonSchema = z.object({
+  id,
+  name: z.string().trim().min(1).max(30),
+  color: hex,
+  photo: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{8,40}$/)
+    .optional(),
+  face: z.enum(["photo", "initials"]).default("photo"),
+});
+export type FamilyPerson = z.infer<typeof familyPersonSchema>;
 export type ChorePerson = z.infer<typeof chorePersonSchema>;
 
 /** When in the day a chore belongs (Melvin, 2026-11-23: homescreens-style morning/afternoon/evening bands). */
@@ -1156,6 +1197,25 @@ export const configSchema = z
       })
       .default({ enabled: false, readAloud: false, cacheAmy: false }),
     screenSaver: screenSaverSchema.default(() => ({ ...SCREEN_SAVER_OFF, photoSourceIds: [], motionEntityIds: [] })),
+    familyPeople: z
+      .object({
+        people: z.array(familyPersonSchema).max(12).default([]),
+        familyPersonId: id.optional(),
+      })
+      .default({ people: [] }),
+    actionBar: z
+      .object({
+        enabled: z.boolean().default(false),
+        showViews: z.boolean().default(true),
+        showDayNight: z.boolean().default(true),
+      })
+      .default({ enabled: false, showViews: true, showDayNight: true }),
+    // Page through views on the wall itself (2026-12-10). Off by default, so views still change only with the time of day.
+    viewPaging: z
+      .object({
+        enabled: z.boolean().default(false),
+      })
+      .default({ enabled: false }),
     // Each period starts at a fixed time, sunrise or sunset, and runs until the next one starts. The overnight
     // period's key is still `night` (Melvin, 2026-11-22: renamed in the admin only).
     schedule: z.object({
@@ -1169,11 +1229,31 @@ export const configSchema = z
     }),
     integrations: z.object({
       google: z.object({
-        calendars: z.array(z.object({ id: z.string().max(255), name: z.string().max(120), color: hex, enabled: z.boolean() })).max(50),
+        calendars: z
+          .array(
+            z.object({
+              id: z.string().max(255),
+              name: z.string().max(120),
+              color: hex,
+              enabled: z.boolean(),
+              personId: id.optional(),
+            }),
+          )
+          .max(50),
       }),
       microsoft: z
         .object({
-          calendars: z.array(z.object({ id: z.string().max(255), name: z.string().max(120), color: hex, enabled: z.boolean() })).max(50),
+          calendars: z
+            .array(
+              z.object({
+                id: z.string().max(255),
+                name: z.string().max(120),
+                color: hex,
+                enabled: z.boolean(),
+                personId: id.optional(),
+              }),
+            )
+            .max(50),
           // Microsoft To Do lists (Phase 3, src/server/microsoftToDo.ts).
           todoLists: z
             .array(z.object({ id: z.string().max(255), name: z.string().max(120), enabled: z.boolean() }))
@@ -1192,7 +1272,13 @@ export const configSchema = z
       // Calendar links (iCal), shown with Google's events. Their addresses are stored secrets (src/server/ical.ts).
       icals: z
         .array(
-          z.object({ id: z.string().regex(/^[a-z0-9]{6,20}$/), name: z.string().trim().min(1).max(60), color: hex, enabled: z.boolean() }),
+          z.object({
+            id: z.string().regex(/^[a-z0-9]{6,20}$/),
+            name: z.string().trim().min(1).max(60),
+            color: hex,
+            enabled: z.boolean(),
+            personId: id.optional(),
+          }),
         )
         .max(20),
       garbage: z.object({

@@ -196,7 +196,7 @@ const eventSchema = z.object({
 });
 const eventsSchema = z.object({ value: z.array(z.unknown()).default([]) });
 
-function trimEvent(raw: unknown, calendar: { name: string; color: string }): CalendarEvent | null {
+function trimEvent(raw: unknown, calendar: { id?: string; name: string; color: string }): CalendarEvent | null {
   const e = eventSchema.safeParse(raw);
   if (!e.success || e.data.isCancelled) return null;
   const allDay = e.data.isAllDay === true || Boolean(e.data.start?.date);
@@ -213,6 +213,7 @@ function trimEvent(raw: unknown, calendar: { name: string; color: string }): Cal
     allDay,
     color: calendar.color,
     calendar: calendar.name,
+    ...(calendar.id ? { calendarKey: `m:${calendar.id}` } : {}),
     ...(e.data.location?.displayName ? { location: e.data.location.displayName.slice(0, 80) } : {}),
   };
 }

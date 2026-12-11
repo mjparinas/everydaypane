@@ -21,8 +21,8 @@ function withChores(allowCheck = true): DashboardConfig {
   const c = defaultConfig();
   c.chores = {
     people: [
-      { id: "ana", name: "Ana", emoji: "🦊", color: "#e8590c", goal: 10 },
-      { id: "ben", name: "Ben", emoji: "", color: "#1c7ed6", goal: 0 },
+      { id: "ana", name: "Ana", emoji: "🦊", color: "#e8590c", goal: 10, face: "icon" },
+      { id: "ben", name: "Ben", emoji: "", color: "#1c7ed6", goal: 0, face: "icon" },
     ],
     items: [
       {

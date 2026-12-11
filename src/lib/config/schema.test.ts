@@ -49,7 +49,7 @@ describe("config schema", () => {
 
   it("refuses a chore with no days or nobody to do it", () => {
     const c = defaultConfig();
-    c.chores.people = [{ id: "ana", name: "Ana", emoji: "", color: "#e8590c", goal: 0 }];
+    c.chores.people = [{ id: "ana", name: "Ana", emoji: "", color: "#e8590c", goal: 0, face: "icon" }];
     c.chores.items = [
       { id: "bed", name: "Make the bed", emoji: "", stars: 1, days: [1], personIds: ["ana"], rotate: "none", period: "anytime" },
     ];

@@ -1,11 +1,77 @@
 import { addDays, byDay, dayLabel, eventDays, eventTime, isWeekend, localDate, monthGrid, weeksFrom } from "@/lib/calendar";
 import type { CalendarData, CalendarEvent } from "@/lib/display/types";
+import { initialsOf } from "@/lib/familyPeople";
 
-import { subscribe } from "../api";
+import { imageUrl, subscribe } from "../api";
 import { fill, fillTile, h, setText } from "../dom";
 import { fmt } from "../format";
 import { everyMinute } from "../ticker";
 import type { Mount } from "./types";
+
+type CalendarLook = {
+  showColours?: boolean;
+  showAvatars?: boolean;
+  avatarStyle?: "person" | "photo" | "initials";
+  colourBy?: "calendar" | "person";
+  showPeople?: boolean;
+};
+
+function eventColour(e: CalendarEvent, w: CalendarLook): string {
+  if (w.showColours === false) return "var(--muted)";
+  if (w.colourBy === "person" && e.personColor) return e.personColor;
+  return e.color;
+}
+
+function faceNode(e: CalendarEvent, w: CalendarLook): HTMLElement | null {
+  if (!w.showAvatars || !e.personName) return null;
+  const style = w.avatarStyle === "photo" || w.avatarStyle === "initials" ? w.avatarStyle : (e.personFace ?? "initials");
+  const face = h("span", {
+    class: "cal-face",
+    style: `--face:${e.personColor ?? e.color}`,
+    title: e.personName,
+    "aria-hidden": "true",
+  });
+  if (style === "photo" && e.personPhoto) {
+    const img = h("img", { alt: "", src: imageUrl("avatar-photo", { i: e.personPhoto }) });
+    face.append(img);
+  } else face.textContent = initialsOf(e.personName);
+  return face;
+}
+
+function peopleRow(
+  people: { id: string; name: string; color: string; photo?: string; face: "photo" | "initials" }[],
+  selected: string,
+  style: CalendarLook["avatarStyle"],
+  onPick: (id: string) => void,
+): HTMLElement | null {
+  if (!people.length) return null;
+  return h(
+    "div",
+    { class: "cal-people" },
+    ...people.map((p) => {
+      const face = h("span", { class: "cal-face", style: `--face:${p.color}`, "aria-hidden": "true" });
+      const usePhoto = Boolean(p.photo) && style !== "initials" && (style === "photo" || p.face === "photo");
+      if (usePhoto && p.photo) {
+        face.append(h("img", { alt: "", src: imageUrl("avatar-photo", { i: p.photo }) }));
+      } else face.textContent = initialsOf(p.name);
+      const b = h(
+        "button",
+        { type: "button", class: `cal-person${selected === p.id ? " on" : ""}`, "aria-pressed": selected === p.id ? "true" : "false" },
+        face,
+        p.name,
+      );
+      b.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        onPick(selected === p.id ? "" : p.id);
+      });
+      return b;
+    }),
+  );
+}
+
+function visibleEvents(events: CalendarEvent[], person: string): CalendarEvent[] {
+  return person ? events.filter((e) => e.personId === person) : events;
+}
 
 // The today schedule and the month view. Both share one calendar feed (refreshed every five minutes) and redraw once a
 // minute only when something they show has changed (an event ending, or midnight).
@@ -15,12 +81,14 @@ const EVERY = 5 * 60_000;
 
 const notConnected = () => h("div", { class: "w-empty" }, "Connect a calendar under Settings › Calendars.");
 
-function row(e: CalendarEvent, date: string, ctx: { timeZone: string; hour12: boolean }, now: number) {
+function row(e: CalendarEvent, date: string, ctx: { timeZone: string; hour12: boolean }, now: number, look: CalendarLook) {
   const past = !e.allDay && Date.parse(e.end) <= now;
+  const face = faceNode(e, look);
   return h(
     "li",
-    { class: `ag-row${past ? " ag-past" : ""}` },
-    h("span", { class: "ag-dot", style: `background:${e.color}`, "aria-hidden": "true" }),
+    { class: `ag-row${past ? " ag-past" : ""}${face ? " ag-row-face" : ""}` },
+    h("span", { class: "ag-dot", style: `background:${eventColour(e, look)}`, "aria-hidden": "true" }),
+    face,
     h("span", { class: "ag-time" }, eventTime(e, date, ctx.timeZone, ctx.hour12)),
     h("span", { class: "ag-title" }, e.title, e.location ? h("span", { class: "ag-where" }, ` · ${e.location}`) : null),
   );
@@ -32,24 +100,33 @@ export const agenda: Mount<"agenda"> = (el, w, ctx) => {
   const tile = fillTile(el, root, 18);
   let data: CalendarData | null = null;
   let drawn = "";
+  let person = "";
 
   const draw = (now: number) => {
     if (!data) return;
     if (data.connected === false) return fill(root, notConnected());
     const today = localDate(now, ctx.timeZone);
-    const days = byDay(data.events, ctx.timeZone);
+    const days = byDay(visibleEvents(data.events, person), ctx.timeZone);
     const dates = w.range === "today" ? [today] : Array.from({ length: w.days }, (_, i) => addDays(today, i));
     // Skip the redraw when nothing visible changed (same data, same day, no event has ended since).
     const ended = data.events.filter((e) => !e.allDay && Date.parse(e.end) <= now).length;
-    const sig = `${data.updatedAt}|${today}|${ended}`;
+    const sig = `${data.updatedAt}|${today}|${ended}|${person}`;
     if (sig === drawn) return;
     drawn = sig;
 
     const groups = dates.map((d) => ({ d, list: days.get(d) ?? [] })).filter((g, i) => g.list.length || (w.range === "today" && i === 0));
+    const people = w.showPeople
+      ? peopleRow(ctx.payload.familyPeople ?? [], person, w.avatarStyle, (id) => {
+          person = id;
+          drawn = "";
+          draw(Date.now());
+        })
+      : null;
     if (!groups.some((g) => g.list.length)) {
       fill(
         root,
         w.title ? h("div", { class: "w-label" }, w.title) : null,
+        people,
         h("div", { class: "w-empty ag-free" }, w.range === "today" ? "Nothing on today" : "Nothing coming up"),
       );
       return;
@@ -57,13 +134,14 @@ export const agenda: Mount<"agenda"> = (el, w, ctx) => {
     fill(
       root,
       w.title ? h("div", { class: "w-label" }, w.title) : null,
+      people,
       ...groups.map((g) =>
         h(
           "section",
           { class: "ag-day" },
           // Only the upcoming range needs a day label; for today the widget title (or the range itself) already says it.
           w.range === "upcoming" ? h("h3", { class: "ag-head" }, dayLabel(g.d, today)) : null,
-          h("ul", { class: "ag-list" }, ...g.list.map((e) => row(e, g.d, ctx, now))),
+          h("ul", { class: "ag-list" }, ...g.list.map((e) => row(e, g.d, ctx, now, w))),
         ),
       ),
     );
@@ -112,6 +190,7 @@ export const calendarMonth: Mount<"calendarMonth"> = (el, w, ctx) => {
   el.append(root);
   let data: CalendarData | null = null;
   let drawn = "";
+  let person = "";
   let closeDetails: (() => void) | null = null;
   let stopScroll: (() => void) | null = null;
 
@@ -124,7 +203,7 @@ export const calendarMonth: Mount<"calendarMonth"> = (el, w, ctx) => {
       return fill(root, notConnected());
     }
     const today = localDate(now, ctx.timeZone);
-    const sig = `${data.updatedAt}|${today}|${el.clientHeight}|${w.fitTitles}|${w.scrollWeeks}|${w.showDayDetails}`;
+    const sig = `${data.updatedAt}|${today}|${el.clientHeight}|${w.fitTitles}|${w.scrollWeeks}|${w.showDayDetails}|${person}|${w.showAvatars}|${w.showPeople}`;
     if (sig === drawn) return;
     drawn = sig;
     stopScroll?.();
@@ -135,7 +214,7 @@ export const calendarMonth: Mount<"calendarMonth"> = (el, w, ctx) => {
     const weeks = (rolling ? weeksFrom(today, w.weekStartsOn, w.weeks ?? 1) : monthGrid(today, w.weekStartsOn)).map((wk) =>
       w.showWeekends ? wk : wk.filter((d) => !isWeekend(d)),
     );
-    const days = byDay(data.events, ctx.timeZone);
+    const days = byDay(visibleEvents(data.events, person), ctx.timeZone);
     const month = today.slice(0, 7);
     const weekdayNames = (weeks[0] ?? []).map((d) => fmt("UTC", { weekday: "short" }).format(Date.parse(`${d}T12:00:00Z`)));
     const cols = w.showWeekends ? "mo-grid" : "mo-grid mo-5";
@@ -173,7 +252,8 @@ export const calendarMonth: Mount<"calendarMonth"> = (el, w, ctx) => {
           ...list.map((e) =>
             h(
               "div",
-              { class: `mo-ev${e.allDay ? " mo-all" : ""}`, style: `--c:${e.color}` },
+              { class: `mo-ev${e.allDay ? " mo-all" : ""}`, style: `--c:${eventColour(e, w)}` },
+              faceNode(e, w),
               e.allDay ? null : h("span", { class: "mo-t" }, eventTime(e, d, ctx.timeZone, ctx.hour12).replace(/^Until /, "→")),
               e.title,
             ),
@@ -188,7 +268,7 @@ export const calendarMonth: Mount<"calendarMonth"> = (el, w, ctx) => {
           ...contents,
         );
         cell.addEventListener("click", () => {
-          closeDetails = openDayDetails(d, list, cell, ctx);
+          closeDetails = openDayDetails(d, list, cell, ctx, w);
         });
         return cell;
       }),
@@ -198,6 +278,13 @@ export const calendarMonth: Mount<"calendarMonth"> = (el, w, ctx) => {
     fill(
       root,
       titleEl,
+      w.showPeople
+        ? peopleRow(ctx.payload.familyPeople ?? [], person, w.avatarStyle, (id) => {
+            person = id;
+            drawn = "";
+            draw(Date.now());
+          })
+        : null,
       h("div", { class: `${cols} mo-names`, "aria-hidden": "true" }, ...weekdayNames.map((n) => h("div", { class: "mo-name" }, n))),
       daysEl,
     );
@@ -236,6 +323,7 @@ function openDayDetails(
   events: CalendarEvent[],
   trigger: HTMLButtonElement,
   ctx: { timeZone: string; hour12: boolean },
+  look: CalendarLook,
 ): () => void {
   const dateText = fmt("UTC", { weekday: "long", month: "long", day: "numeric", year: "numeric" }).format(noon(date));
   const closeButton = h("button", { type: "button", class: "mo-modal-close", "aria-label": "Close day details" }, "×");
@@ -260,12 +348,13 @@ function openDayDetails(
           ...events.map((event) =>
             h(
               "article",
-              { class: "mo-detail-event", style: `--c:${event.color}` },
+              { class: "mo-detail-event", style: `--c:${eventColour(event, look)}` },
+              faceNode(event, look),
               h(
                 "div",
                 { class: "mo-detail-meta" },
                 h("span", { class: "mo-detail-time" }, eventTime(event, date, ctx.timeZone, ctx.hour12)),
-                h("span", { class: "mo-detail-source" }, event.calendar),
+                h("span", { class: "mo-detail-source" }, event.personName ?? event.calendar),
               ),
               h("div", { class: "mo-detail-name" }, event.title),
               event.location ? h("div", { class: "mo-detail-location" }, event.location) : null,
@@ -456,16 +545,23 @@ export const calendarWeek: Mount<"calendarWeek"> = (el, w, ctx) => {
   el.append(root);
   const tile = fillTile(el, root, 16);
   let data: CalendarData | null = null;
+  let person = "";
   const draw = (now: number) => {
     if (!data) return;
     if (data.connected === false) return fill(root, notConnected());
     const today = localDate(now, ctx.timeZone);
     const week = weeksFrom(today, w.weekStartsOn, 1)[0] ?? [];
     const days = w.showWeekends ? week : week.filter((d) => !isWeekend(d));
-    const map = byDay(data.events, ctx.timeZone);
+    const map = byDay(visibleEvents(data.events, person), ctx.timeZone);
     fill(
       root,
       w.title ? h("div", { class: "w-label" }, w.title) : null,
+      w.showPeople
+        ? peopleRow(ctx.payload.familyPeople ?? [], person, w.avatarStyle, (id) => {
+            person = id;
+            draw(Date.now());
+          })
+        : null,
       h(
         "div",
         { class: "wk-grid", style: `--n:${days.length}` },
@@ -479,7 +575,15 @@ export const calendarWeek: Mount<"calendarWeek"> = (el, w, ctx) => {
               ? h(
                   "ul",
                   { class: "wk-list" },
-                  ...list.map((e) => h("li", { class: "wk-ev" }, h("span", { class: "wk-dot", style: `background:${e.color}` }), e.title)),
+                  ...list.map((e) =>
+                    h(
+                      "li",
+                      { class: "wk-ev" },
+                      h("span", { class: "wk-dot", style: `background:${eventColour(e, w)}` }),
+                      faceNode(e, w),
+                      e.title,
+                    ),
+                  ),
                 )
               : h("div", { class: "wk-free" }, "—"),
           );
@@ -518,10 +622,11 @@ export const calendarUpNext: Mount<"calendarUpNext"> = (el, w, ctx) => {
   el.append(root);
   const tile = fillTile(el, root, 18);
   let data: CalendarData | null = null;
+  let person = "";
   const draw = (now: number) => {
     if (!data) return;
     if (data.connected === false) return fill(root, notConnected());
-    const list = upcoming(data, ctx.timeZone, now);
+    const list = upcoming({ ...data, events: visibleEvents(data.events, person) }, ctx.timeZone, now);
     const next = list[0];
     const more = list.slice(1, w.count);
     if (!next) {
@@ -533,10 +638,17 @@ export const calendarUpNext: Mount<"calendarUpNext"> = (el, w, ctx) => {
     fill(
       root,
       w.title ? h("div", { class: "w-label" }, w.title) : null,
+      w.showPeople
+        ? peopleRow(ctx.payload.familyPeople ?? [], person, w.avatarStyle, (id) => {
+            person = id;
+            draw(Date.now());
+          })
+        : null,
       h(
         "div",
         { class: "un-hero" },
-        h("span", { class: "un-dot", style: `background:${next.color}` }),
+        h("span", { class: "un-dot", style: `background:${eventColour(next, w)}` }),
+        faceNode(next, w),
         h("div", { class: "un-time" }, eventTime(next, day, ctx.timeZone, ctx.hour12)),
         h("div", { class: "un-title" }, next.title),
       ),
@@ -549,7 +661,8 @@ export const calendarUpNext: Mount<"calendarUpNext"> = (el, w, ctx) => {
               return h(
                 "li",
                 { class: "un-row" },
-                h("span", { class: "un-dot", style: `background:${e.color}` }),
+                h("span", { class: "un-dot", style: `background:${eventColour(e, w)}` }),
+                faceNode(e, w),
                 eventTime(e, d, ctx.timeZone, ctx.hour12),
                 " ",
                 e.title,

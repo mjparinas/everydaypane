@@ -26,6 +26,9 @@ export interface DisplayPayload {
   doorbell: { enabled: boolean; seconds: number; entityId: string; cameraEntityId: string };
   screenSaver: DashboardConfig["screenSaver"];
   messagePopups: DashboardConfig["messagePopups"];
+  actionBar: DashboardConfig["actionBar"];
+  viewPaging: DashboardConfig["viewPaging"];
+  familyPeople: DashboardConfig["familyPeople"]["people"];
   /** Household plans watch for settings changes; Free keeps the 30-second poll only. */
   instantRefresh: boolean;
   /** Free walls carry a faint Everydaypane mark and Free label in the upper-left corner. */
@@ -99,6 +102,13 @@ export interface CalendarEvent {
   color: string;
   calendar: string;
   location?: string;
+  /** Source calendar, so the feed can attach a person after the cache. */
+  calendarKey?: string;
+  personId?: string;
+  personName?: string;
+  personColor?: string;
+  personPhoto?: string;
+  personFace?: "photo" | "initials";
 }
 
 export interface CalendarData {
@@ -338,7 +348,7 @@ export type PhotoItem = [string, number, number, string];
 
 export interface PhotoData {
   updatedAt: number;
-  sources: Record<string, { photos: PhotoItem[]; error: string | null }>;
+  sources: Record<string, { photos: PhotoItem[]; videos?: PhotoItem[]; error: string | null }>;
 }
 
 /** A Home Assistant entity as a display gets it (src/server/homeassistant.ts). */
@@ -488,6 +498,8 @@ export interface ChoresData {
     stars: number;
     /** Earned this week minus redemptions. */
     available: number;
+    photo?: string;
+    face?: "icon" | "photo" | "initials";
   }[];
   /** Only the chores due today. */
   chores: { id: string; name: string; emoji: string; stars: number; period: "morning" | "afternoon" | "evening" | "anytime" }[];

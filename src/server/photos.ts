@@ -290,7 +290,14 @@ async function list(accountId: string, config: DashboardConfig, source: PhotoSou
     case "icloudPublished":
       return listUrls(source.urls);
     case "library":
-      return (await listLibrary(accountId, source.id)).map((p) => ({ id: p.id, url: p.pathname, w: p.w, h: p.h, taken: p.taken }));
+      return (await listLibrary(accountId, source.id)).map((p) => ({
+        id: p.id,
+        url: p.pathname,
+        w: p.w,
+        h: p.h,
+        taken: p.taken,
+        video: p.kind === "video",
+      }));
     case "bingPotd":
       return listBingPotd();
     case "reddit":
@@ -367,7 +374,13 @@ export async function photosFeed(accountId: string, config: DashboardConfig, now
     if (!s) return;
     out.sources[s.id] =
       r.status === "fulfilled"
-        ? { photos: r.value.map((p): PhotoItem => [p.id, p.w, p.h, p.taken ?? ""]), error: null }
+        ? {
+            photos: r.value.filter((p) => !p.video).map((p): PhotoItem => [p.id, p.w, p.h, p.taken ?? ""]),
+            ...(r.value.some((p) => p.video)
+              ? { videos: r.value.filter((p) => p.video).map((p): PhotoItem => [p.id, p.w, p.h, p.taken ?? ""]) }
+              : {}),
+            error: null,
+          }
         : { photos: [], error: r.reason instanceof Error ? r.reason.message : "Couldn't load these photos" };
     if (r.status === "rejected") console.error(`[photos] ${s.kind} source ${s.id} failed:`, r.reason);
   });
@@ -381,6 +394,7 @@ export async function photoImage(
   sourceId: string,
   photoId: string,
   width: number,
+  range?: string | null,
 ): Promise<Response | null> {
   const source = config.integrations.photos.sources.find((s) => s.id === sourceId);
   if (!source) return null;
@@ -388,7 +402,7 @@ export async function photoImage(
   const startedAt = Date.now();
   let photo = await find();
   if (!photo) return null;
-  if (source.kind === "library") return libraryImage(photo.url);
+  if (source.kind === "library") return libraryImage(photo.url, range);
   if (source.kind === "immich") {
     const ir = await immichImage(accountId, source.id, source.baseUrl, photoId, width);
     if (!ir.ok) return null;

@@ -122,6 +122,7 @@ describe("applyFlags", () => {
         pairPortraits: false,
         drift: false,
         memories: false,
+        playVideos: false,
       },
       {
         ...base,
@@ -134,6 +135,7 @@ describe("applyFlags", () => {
         pairPortraits: false,
         drift: false,
         memories: false,
+        playVideos: false,
       },
       {
         ...base,
@@ -146,6 +148,7 @@ describe("applyFlags", () => {
         pairPortraits: false,
         drift: false,
         memories: false,
+        playVideos: false,
       },
     ]);
     c.integrations.photos.sources = [

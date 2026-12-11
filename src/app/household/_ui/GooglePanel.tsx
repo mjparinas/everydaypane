@@ -3,6 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { ConfirmButton, Section, Text, Toggle } from "./fields";
+import { PersonSelect } from "./PeoplePanel";
 import { useAdmin } from "./store";
 
 // Google Calendar (Melvin, 2026-11-17): connect an account once, then pick which of its calendars the schedule and
@@ -56,7 +57,7 @@ export function GooglePanel() {
     setStatus(await fetchStatus().catch(() => null));
   }
 
-  function setCalendar(id: string, change: { enabled?: boolean; color?: string; name?: string }) {
+  function setCalendar(id: string, change: { enabled?: boolean; color?: string; name?: string; personId?: string }) {
     const known = status?.calendars.find((c) => c.id === id);
     edit((c) => {
       const list = c.integrations.google.calendars;
@@ -74,7 +75,15 @@ export function GooglePanel() {
           // The saved name is what the wall shows. One still equal to the calendar's id (a Google primary calendar's email)
           // reads as the account's own name, as it does on the wall (calendarName in src/server/google.ts).
           const label = saved && saved.name !== g.id ? saved.name : g.name;
-          return { id: g.id, name: g.name, label, color: saved?.color ?? g.color, enabled: saved?.enabled ?? false, gone: false };
+          return {
+            id: g.id,
+            name: g.name,
+            label,
+            color: saved?.color ?? g.color,
+            enabled: saved?.enabled ?? false,
+            gone: false,
+            personId: saved?.personId,
+          };
         }),
         ...calendars.filter((c) => !status.calendars.some((g) => g.id === c.id)).map((c) => ({ ...c, label: c.name, gone: true })),
       ]
@@ -133,6 +142,7 @@ export function GooglePanel() {
                       onChange={(v) => setCalendar(r.id, { name: v })}
                     />
                   )}
+                  {r.enabled && <PersonSelect value={r.personId} onChange={(personId) => setCalendar(r.id, { personId })} />}
                 </div>
               </div>
             ))}

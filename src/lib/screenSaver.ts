@@ -12,6 +12,8 @@ export const SCREEN_SAVER_OFF: ScreenSaver = {
   photoSourceIds: [],
   photoSeconds: 60,
   showClock: true,
+  showToday: false,
+  showVideos: true,
   night: false,
   nightStart: "23:00",
   nightEnd: "06:00",
