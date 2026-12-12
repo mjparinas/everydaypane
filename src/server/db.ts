@@ -248,18 +248,72 @@ function open(): Client {
 
 async function db(): Promise<Client> {
   client ??= open();
-  ready ??= migrate(client);
+  const c = client;
+  // A failed first migration (Turso answering 502 for a moment) used to stay cached as a rejected promise, so every
+  // request on that warm instance failed until Vercel recycled it. Forget it so the next request tries again.
+  ready ??= migrate(c).catch((e: unknown) => {
+    ready = null;
+    throw e;
+  });
   await ready;
-  return client;
+  return c;
+}
+
+/**
+ * Turso's edge sometimes answers 502/503/504, times out connecting, or drops the socket for a second (Sentry,
+ * 2026-12-08 and 12-09). Those are worth one more try rather than a failed wall request.
+ */
+export function isTransientDbError(e: unknown): boolean {
+  const seen = new Set<unknown>();
+  for (let x: unknown = e; x && typeof x === "object" && !seen.has(x); x = (x as { cause?: unknown }).cause) {
+    seen.add(x);
+    const o = x as { status?: unknown; code?: unknown; message?: unknown };
+    if (o.status === 502 || o.status === 503 || o.status === 504) return true;
+    if (
+      typeof o.code === "string" &&
+      /^(UND_ERR_(CONNECT_TIMEOUT|SOCKET|CLOSED)|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN)$/.test(o.code)
+    )
+      return true;
+    if (typeof o.message === "string" && /HTTP status 50[234]\b|fetch failed/i.test(o.message)) return true;
+  }
+  return false;
+}
+
+/** Only a statement that can't change anything is retried after an answer that may have reached the database. */
+function readOnly(sql: string): boolean {
+  return /^\s*(SELECT|WITH)\b/i.test(sql) && !/\b(INSERT|UPDATE|DELETE|REPLACE)\b/i.test(sql);
+}
+
+/** A connection that never opened can't have run anything, so it is safe to retry for writes too. */
+function neverConnected(e: unknown): boolean {
+  const seen = new Set<unknown>();
+  for (let x: unknown = e; x && typeof x === "object" && !seen.has(x); x = (x as { cause?: unknown }).cause) {
+    seen.add(x);
+    const code = (x as { code?: unknown }).code;
+    if (code === "UND_ERR_CONNECT_TIMEOUT" || code === "ECONNREFUSED" || code === "EAI_AGAIN") return true;
+  }
+  return false;
+}
+
+export const dbTiming = { pause: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)) };
+
+async function execute(sql: string, args: InArgs) {
+  try {
+    return await (await db()).execute({ sql, args });
+  } catch (e) {
+    if (!isTransientDbError(e) || !(readOnly(sql) || neverConnected(e) || ready === null)) throw e;
+    await dbTiming.pause(250);
+    return (await db()).execute({ sql, args });
+  }
 }
 
 export async function query<T = Row>(sql: string, args: InArgs = []): Promise<T[]> {
-  const r = await (await db()).execute({ sql, args });
+  const r = await execute(sql, args);
   return r.rows as unknown as T[];
 }
 
 export async function run(sql: string, args: InArgs = []): Promise<number> {
-  const r = await (await db()).execute({ sql, args });
+  const r = await execute(sql, args);
   return r.rowsAffected;
 }
 
