@@ -21,6 +21,21 @@ export const addDays = (date: string, n: number) => new Date(Date.parse(`${date}
 /** The local date (YYYY-MM-DD) of a moment, in a zone. */
 export const localDate = (ms: number, timeZone: string) => fmt(timeZone, { year: "numeric", month: "2-digit", day: "2-digit" }).format(ms);
 
+/**
+ * Epoch ms of local midnight for a YYYY-MM-DD calendar date in `timeZone`.
+ * Used when comparing stamped times (chore redemptions) to local week windows.
+ */
+export function localDayStart(date: string, timeZone: string): number {
+  const utcMidnight = Date.parse(`${date}T00:00:00Z`);
+  if (!Number.isFinite(utcMidnight)) return NaN;
+  // Walk minute-by-minute across the possible offset range until this local day begins.
+  for (let offset = -14 * 60 * 60_000; offset <= 14 * 60 * 60_000; offset += 60_000) {
+    const ms = utcMidnight + offset;
+    if (localDate(ms, timeZone) === date && localDate(ms - 1, timeZone) !== date) return ms;
+  }
+  return utcMidnight;
+}
+
 /** Every local date an event touches (an all-day event's end date is exclusive, as Google sends it). */
 export function eventDays(e: CalendarEvent, timeZone: string): string[] {
   let first: string;

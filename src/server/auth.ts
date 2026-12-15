@@ -15,6 +15,8 @@ import { env } from "./env";
 export { authTestMode, clerkConfigured, TEST_SESSION_COOKIE };
 /** @deprecated Prefer Clerk; kept only so e2e cookie helpers can rename cleanly. */
 export const SESSION_COOKIE = TEST_SESSION_COOKIE;
+/** Which household an email with several memberships is acting as (Path=/). */
+export const ACCOUNT_COOKIE = "ep_account";
 
 export type Role = MemberRole;
 export interface Session {
@@ -105,13 +107,33 @@ export const clearedTestSessionCookie = () => `${TEST_SESSION_COOKIE}=; Path=/; 
 export const sessionCookie = testSessionCookie;
 export const clearedSessionCookie = clearedTestSessionCookie;
 
-export async function sessionFromEmail(email: string): Promise<Session | null> {
+/**
+ * Resolves which household an email acts as. When they belong to more than one, the first still-valid id in
+ * `preferredAccountIds` (session, `ep_account`, Clerk metadata) wins; otherwise admins-first order.
+ */
+export async function sessionFromEmail(email: string, ...preferredAccountIds: (string | null | undefined)[]): Promise<Session | null> {
   const e = email.trim().toLowerCase();
   const members = await accountsForEmail(e);
-  const membership = members[0];
-  if (!membership) return null;
+  if (!members.length) return null;
+  let membership = members[0]!;
+  for (const id of preferredAccountIds) {
+    const want = id?.trim();
+    if (!want) continue;
+    const hit = members.find((m) => m.accountId === want);
+    if (hit) {
+      membership = hit;
+      break;
+    }
+  }
   return { email: membership.email, role: membership.role, accountId: membership.accountId };
 }
+
+export function accountCookieHeader(accountId: string): string {
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  return `${ACCOUNT_COOKIE}=${encodeURIComponent(accountId)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${30 * 86_400}${secure}`;
+}
+
+export const clearedAccountCookie = () => `${ACCOUNT_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
 
 function emailFromClerkUser(user: {
   primaryEmailAddress?: { emailAddress?: string | null } | null;
@@ -125,7 +147,7 @@ function emailFromClerkUser(user: {
   return email ?? null;
 }
 
-async function clerkSession(): Promise<Session | null> {
+async function clerkSession(preferredAccountId?: string | null): Promise<Session | null> {
   if (!clerkConfigured()) return null;
   const { auth, currentUser } = await import("@clerk/nextjs/server");
   const { userId } = await auth();
@@ -134,15 +156,28 @@ async function clerkSession(): Promise<Session | null> {
   if (!user) return null;
   const email = emailFromClerkUser(user);
   if (!email) return null;
-  const session = await sessionFromEmail(email);
+  const meta = user.publicMetadata?.accountId;
+  const fromMeta = typeof meta === "string" ? meta : null;
+  const session = await sessionFromEmail(email, preferredAccountId, fromMeta);
   const name = clerkDisplayName(user);
   return session && name ? { ...session, name } : session;
 }
 
-/** Re-checks a test cookie's membership, keeping the name it carries (test mode only). */
-async function fromTestSession(test: Session): Promise<Session | null> {
-  const session = await sessionFromEmail(test.email);
+/** Re-checks a test cookie's membership, keeping the name and preferred household it carries (test mode only). */
+async function fromTestSession(test: Session, preferredAccountId?: string | null): Promise<Session | null> {
+  const session = await sessionFromEmail(test.email, test.accountId, preferredAccountId);
   return session && test.name ? { ...session, name: test.name } : session;
+}
+
+function preferredAccountFromReq(req: Request | undefined): string | null {
+  if (!req) return null;
+  const raw = readCookie(req, ACCOUNT_COOKIE);
+  if (!raw) return null;
+  try {
+    return decodeURIComponent(raw).trim() || null;
+  } catch {
+    return raw.trim() || null;
+  }
 }
 
 /**
@@ -157,9 +192,11 @@ async function bearerSession(req: Request): Promise<Session | null> {
   const token = match[1].trim();
   if (!token) return null;
 
+  const preferred = preferredAccountFromReq(req);
+
   if (authTestMode()) {
     const fromTest = decodeTestSession(token);
-    if (fromTest) return sessionFromEmail(fromTest.email);
+    if (fromTest) return sessionFromEmail(fromTest.email, fromTest.accountId, preferred);
   }
 
   if (!clerkConfigured()) return null;
@@ -179,7 +216,9 @@ async function bearerSession(req: Request): Promise<Session | null> {
         if (userId) {
           const user = await clerk.users.getUser(userId);
           const email = emailFromClerkUser(user);
-          if (email) return sessionFromEmail(email);
+          const meta = user.publicMetadata?.accountId;
+          const fromMeta = typeof meta === "string" ? meta : null;
+          if (email) return sessionFromEmail(email, preferred, fromMeta);
         }
       }
     } catch {
@@ -191,8 +230,10 @@ async function bearerSession(req: Request): Promise<Session | null> {
     if (!userId) return null;
     const user = await clerk.users.getUser(userId);
     const email = emailFromClerkUser(user);
+    const meta = user.publicMetadata?.accountId;
+    const fromMeta = typeof meta === "string" ? meta : null;
     if (!email) return null;
-    return sessionFromEmail(email);
+    return sessionFromEmail(email, preferred, fromMeta);
   } catch {
     return null;
   }
@@ -204,6 +245,7 @@ async function bearerSession(req: Request): Promise<Session | null> {
  * Capacitor companions may send Bearer (Melvin, 2026-11-29).
  */
 export async function requestSession(req?: Request): Promise<Session | null> {
+  const preferred = preferredAccountFromReq(req);
   if (req) {
     const fromBearer = await bearerSession(req);
     if (fromBearer) return fromBearer;
@@ -212,17 +254,17 @@ export async function requestSession(req?: Request): Promise<Session | null> {
   if (authTestMode() && req) {
     const fromTest = decodeTestSession(readCookie(req, TEST_SESSION_COOKIE));
     if (fromTest) {
-      // Re-check membership so removing someone still signs them out.
-      return fromTestSession(fromTest);
+      // Re-check membership so removing someone still signs them out; honour their accountId / ep_account.
+      return fromTestSession(fromTest, preferred);
     }
   }
 
   try {
-    return await clerkSession();
+    return await clerkSession(preferred);
   } catch {
     if (authTestMode() && req) {
       const fromTest = decodeTestSession(readCookie(req, TEST_SESSION_COOKIE));
-      return fromTest ? fromTestSession(fromTest) : null;
+      return fromTest ? fromTestSession(fromTest, preferred) : null;
     }
     return null;
   }

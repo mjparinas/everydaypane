@@ -208,10 +208,19 @@ async function accountIdForSubscription(sub: Stripe.Subscription): Promise<strin
   if (sub.metadata?.accountId) return sub.metadata.accountId;
   const customerId = typeof sub.customer === "string" ? sub.customer : sub.customer.id;
   const { query } = await import("./db");
-  const row = (
-    await query<{ id: string }>("SELECT id FROM accounts WHERE stripe_subscription_id = ? OR stripe_customer_id = ?", [sub.id, customerId])
-  )[0];
-  return row?.id ?? null;
+  // Prefer the subscription id (unique). Fall back to customer only when exactly one account owns it.
+  const bySub = await query<{ id: string }>("SELECT id FROM accounts WHERE stripe_subscription_id = ?", [sub.id]);
+  if (bySub[0]) return bySub[0].id;
+  const byCustomer = await query<{ id: string }>("SELECT id FROM accounts WHERE stripe_customer_id = ?", [customerId]);
+  if (byCustomer.length === 1) return byCustomer[0]!.id;
+  if (byCustomer.length > 1) {
+    console.error(
+      "stripe webhook: multiple accounts share stripe_customer_id",
+      customerId,
+      byCustomer.map((r) => r.id),
+    );
+  }
+  return null;
 }
 
 export function planOf(account: { plan: PlanId }): PlanId {

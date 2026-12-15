@@ -17,6 +17,20 @@ export interface StoredConfig {
   config: DashboardConfig;
   version: number;
   updatedAt: number;
+  /** True when the stored JSON failed schema parse; `config` is a blank default for repair only. */
+  corrupt?: boolean;
+}
+
+/** Thrown when saved settings exist but no longer parse — callers must not treat defaults as the live document. */
+export class ConfigCorruptError extends Error {
+  readonly accountId: string;
+  readonly version: number;
+  constructor(accountId: string, version: number) {
+    super("The saved dashboard settings aren't valid");
+    this.name = "ConfigCorruptError";
+    this.accountId = accountId;
+    this.version = version;
+  }
 }
 
 async function emptyDefault(accountId: string): Promise<DashboardConfig> {
@@ -24,8 +38,12 @@ async function emptyDefault(accountId: string): Promise<DashboardConfig> {
   return defaultConfigForPlan(account?.plan === "free" ? "free" : "paid");
 }
 
-/** The saved dashboard for a household, or the default one before the first save. */
-export async function loadConfig(accountId: string): Promise<StoredConfig> {
+/**
+ * The saved dashboard for a household, or the default one before the first save.
+ * Pass `repair: true` to get a blank default plus `corrupt: true` when the stored JSON is invalid (household editor),
+ * instead of throwing — so Publish can write a valid document over the broken one.
+ */
+export async function loadConfig(accountId: string, opts: { repair?: boolean } = {}): Promise<StoredConfig> {
   await ensureAccountsSeeded();
   const rows = await query<{ json: string; version: number; updated_at: number }>(
     "SELECT json, version, updated_at FROM account_config WHERE account_id = ?",
@@ -39,12 +57,32 @@ export async function loadConfig(accountId: string): Promise<StoredConfig> {
       updatedAt: Number(row?.updated_at ?? 0),
     };
   }
-  const parsed = configSchema.safeParse(upgrade(JSON.parse(row.json) as unknown));
-  if (parsed.success) unifyFamilyMembers(parsed.data);
+  let raw: unknown;
+  try {
+    raw = JSON.parse(row.json) as unknown;
+  } catch {
+    return corruptConfig(accountId, Number(row.version), Number(row.updated_at), opts.repair);
+  }
+  const parsed = configSchema.safeParse(upgrade(raw));
+  if (!parsed.success) {
+    console.error("account_config invalid", accountId, parsed.error.issues.slice(0, 8));
+    return corruptConfig(accountId, Number(row.version), Number(row.updated_at), opts.repair);
+  }
+  unifyFamilyMembers(parsed.data);
   return {
-    config: parsed.success ? parsed.data : await emptyDefault(accountId),
+    config: parsed.data,
     version: Number(row.version),
     updatedAt: Number(row.updated_at),
+  };
+}
+
+async function corruptConfig(accountId: string, version: number, updatedAt: number, repair: boolean | undefined): Promise<StoredConfig> {
+  if (!repair) throw new ConfigCorruptError(accountId, version);
+  return {
+    config: await emptyDefault(accountId),
+    version,
+    updatedAt,
+    corrupt: true,
   };
 }
 
@@ -69,7 +107,8 @@ export async function saveConfig(accountId: string, input: unknown, baseVersion:
   if (haUrl && !publicHaUrl(haUrl)) {
     return { ok: false, status: 422, error: "Home Assistant needs a public https address." };
   }
-  const previous = await loadConfig(accountId);
+  // Allow Publish to repair a corrupt document: load defaults for side effects, keep the real version for optimistic lock.
+  const previous = await loadConfig(accountId, { repair: true });
   const json = JSON.stringify(parsed.data);
   let version: number | null = null;
   if (baseVersion === 0) {

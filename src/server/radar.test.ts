@@ -7,7 +7,7 @@ import { defaultConfig } from "@/lib/config/defaults";
 import { newWidget } from "@/lib/config/widgets";
 import type { RadarData } from "@/lib/display/types";
 import { LEGACY_ACCOUNT_ID } from "@/server/accounts";
-import { req, useTestServer } from "@/test/server";
+import { displayCookieFor, req, useTestServer } from "@/test/server";
 
 import { clearMemoryCache } from "./cache";
 import { addDevice } from "./devices";
@@ -152,7 +152,7 @@ describe("radar feed", () => {
     vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
     const { seen } = geomet();
     const { token } = await addDevice(LEGACY_ACCOUNT_ID, "Kitchen", null);
-    const frame = (q: string) => frameGET(req(`/api/display/radar/frame/?t=${token}&${q}`));
+    const frame = (q: string) => frameGET(req(`/api/display/radar/frame/?${q}`, { headers: { cookie: displayCookieFor(token) } }));
     const past = await frame(`p=rain&z=8&time=${at("04:54")}`);
     expect(past.status).toBe(200);
     expect(past.headers.get("content-type")).toBe("image/png");
@@ -175,14 +175,17 @@ describe("radar feed", () => {
     geomet({ picture: '<?xml version="1.0"?><ServiceExceptionReport/>' });
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { token } = await addDevice(LEGACY_ACCOUNT_ID, "Kitchen", null);
-    expect((await frameGET(req(`/api/display/radar/frame/?t=${token}&p=rain&z=8&time=${at("04:54")}`))).status).toBe(404);
+    expect(
+      (await frameGET(req(`/api/display/radar/frame/?p=rain&z=8&time=${at("04:54")}`, { headers: { cookie: displayCookieFor(token) } })))
+        .status,
+    ).toBe(404);
     vi.useRealTimers();
   });
 
   it("serves Esri's map tiles around home only, row before column", async () => {
     const { seen } = geomet({ picture: JPEG });
     const { token } = await addDevice(LEGACY_ACCOUNT_ID, "Kitchen", null);
-    const tile = (q: string) => tileGET(req(`/api/display/radar/tile/?t=${token}&${q}`));
+    const tile = (q: string) => tileGET(req(`/api/display/radar/tile/?${q}`, { headers: { cookie: displayCookieFor(token) } }));
     const ok = await tile("s=dark&z=8&x=40&y=87");
     expect(ok.status).toBe(200);
     expect(ok.headers.get("content-type")).toBe("image/jpeg");
@@ -200,6 +203,8 @@ describe("radar feed", () => {
     geomet({ picture: "<html>Sign in for an API key</html>" });
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { token } = await addDevice(LEGACY_ACCOUNT_ID, "Kitchen", null);
-    expect((await tileGET(req(`/api/display/radar/tile/?t=${token}&s=light&z=8&x=40&y=87`))).status).toBe(404);
+    expect(
+      (await tileGET(req(`/api/display/radar/tile/?s=light&z=8&x=40&y=87`, { headers: { cookie: displayCookieFor(token) } }))).status,
+    ).toBe(404);
   });
 });

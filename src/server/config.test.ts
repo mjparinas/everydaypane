@@ -6,7 +6,8 @@ import { configSchema } from "@/lib/config/schema";
 import { LEGACY_ACCOUNT_ID } from "@/server/accounts";
 import { cookieFor, req, useTestServer } from "@/test/server";
 
-import { configVersion, loadConfig, saveConfig, touchConfig, upgrade } from "./config";
+import { ConfigCorruptError, configVersion, loadConfig, saveConfig, touchConfig, upgrade } from "./config";
+import { query, run } from "./db";
 import { getSecret, setSecret } from "./secrets";
 
 describe("config store", () => {
@@ -100,6 +101,22 @@ describe("config store", () => {
     if (!parsed.success) return;
     expect(parsed.data.themes.map((t) => t.id)).toEqual(defaultConfig().themes.map((t) => t.id));
     expect(parsed.data.themes[0]).toMatchObject({ id: "aurora", name: "My Aurora" });
+  });
+
+  it("refuses to pretend a corrupt document is a blank default unless repairing", async () => {
+    const c = defaultConfig();
+    c.name = "Kitchen";
+    expect(await saveConfig(LEGACY_ACCOUNT_ID, c, 0)).toEqual({ ok: true, version: 1 });
+    await run("UPDATE account_config SET json = ? WHERE account_id = ?", ['{"name":""}', LEGACY_ACCOUNT_ID]);
+    await expect(loadConfig(LEGACY_ACCOUNT_ID)).rejects.toBeInstanceOf(ConfigCorruptError);
+    const repaired = await loadConfig(LEGACY_ACCOUNT_ID, { repair: true });
+    expect(repaired.corrupt).toBe(true);
+    expect(repaired.version).toBe(1);
+    expect(repaired.config.name).not.toBe("Kitchen");
+    // Publish a valid document over the broken JSON.
+    expect(await saveConfig(LEGACY_ACCOUNT_ID, c, 1)).toEqual({ ok: true, version: 2 });
+    expect((await loadConfig(LEGACY_ACCOUNT_ID)).config.name).toBe("Kitchen");
+    expect(await query<{ json: string }>("SELECT json FROM account_config WHERE account_id = ?", [LEGACY_ACCOUNT_ID])).toHaveLength(1);
   });
 
   it("refuses a private Home Assistant address and clears secrets when the URL changes", async () => {

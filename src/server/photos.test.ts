@@ -6,7 +6,7 @@ import { GET as amazonGET, PUT as amazonPUT } from "@/app/api/household/amazon/r
 import { GET as checkGET } from "@/app/api/household/photos/route";
 import type { PhotoData } from "@/lib/display/types";
 import { LEGACY_ACCOUNT_ID } from "@/server/accounts";
-import { cookieFor, req, useTestServer } from "@/test/server";
+import { cookieFor, displayCookieFor, req, useTestServer } from "@/test/server";
 
 import { clearMemoryCache } from "./cache";
 import { loadConfig, saveConfig } from "./config";
@@ -131,20 +131,23 @@ describe("photo routes", () => {
     expect(data.sources.album?.photos[0]).toEqual(["p1", 4032, 3024, "2026-07-01"]);
     expect(JSON.stringify(data)).not.toContain("amazonaws");
 
-    const img = await photoGET(req(`/api/display/photo/?s=album&i=p2&w=1280&t=${token}`));
+    const img = await photoGET(req(`/api/display/photo/?s=album&i=p2&w=1280`, { headers: { cookie: displayCookieFor(token) } }));
     expect(img.status).toBe(200);
     expect(await img.text()).toBe("jpeg-bytes");
     expect(seen.some((u) => u.endsWith("/presigned/p2?viewBox=1280,1280"))).toBe(true);
 
     // An id the server didn't list, or a source that doesn't exist, is refused without fetching anything.
     const before = seen.length;
-    expect((await photoGET(req(`/api/display/photo/?s=album&i=https://evil.example/x.jpg&t=${token}`))).status).toBe(404);
-    expect((await photoGET(req(`/api/display/photo/?s=nope&i=p1&t=${token}`))).status).toBe(404);
+    expect(
+      (await photoGET(req(`/api/display/photo/?s=album&i=https://evil.example/x.jpg`, { headers: { cookie: displayCookieFor(token) } })))
+        .status,
+    ).toBe(404);
+    expect((await photoGET(req(`/api/display/photo/?s=nope&i=p1`, { headers: { cookie: displayCookieFor(token) } }))).status).toBe(404);
     expect(seen.length).toBe(before);
 
     // A temporary link that has expired is listed again; still gone, so the display gets a 404 and moves on.
     expired = true;
-    expect((await photoGET(req(`/api/display/photo/?s=album&i=p1&t=${token}`))).status).toBe(404);
+    expect((await photoGET(req(`/api/display/photo/?s=album&i=p1`, { headers: { cookie: displayCookieFor(token) } }))).status).toBe(404);
   });
 
   it("prefers a JPEG twin over Sony RAW, and serves the camera JPEG from a lone RAW", async () => {
@@ -217,11 +220,11 @@ describe("photo routes", () => {
     const data = (await (await photosGET(req("/api/display/photos/", { headers: { "x-display-token": token } }))).json()) as PhotoData;
     expect(data.sources.album?.photos.map((p) => p[0])).toEqual(["jpg-twin", "raw-only"]);
 
-    const jpg = await photoGET(req(`/api/display/photo/?s=album&i=jpg-twin&w=1280&t=${token}`));
+    const jpg = await photoGET(req(`/api/display/photo/?s=album&i=jpg-twin&w=1280`, { headers: { cookie: displayCookieFor(token) } }));
     expect(jpg.status).toBe(200);
     expect(seen.some((u) => u.includes("/presigned/jpg-twin?viewBox=1280,1280"))).toBe(true);
 
-    const raw = await photoGET(req(`/api/display/photo/?s=album&i=raw-only&w=1280&t=${token}`));
+    const raw = await photoGET(req(`/api/display/photo/?s=album&i=raw-only&w=1280`, { headers: { cookie: displayCookieFor(token) } }));
     expect(raw.status).toBe(200);
     expect(raw.headers.get("content-type")).toBe("image/jpeg");
     const body = new Uint8Array(await raw.arrayBuffer());
@@ -245,7 +248,7 @@ describe("photo routes", () => {
       }),
     );
     const token = await withSources([{ id: "album", kind: "amazonShare", name: "Family", url: SHARE }]);
-    const res = await photoGET(req(`/api/display/photo/?s=album&i=p1&w=1280&t=${token}`));
+    const res = await photoGET(req(`/api/display/photo/?s=album&i=p1&w=1280`, { headers: { cookie: displayCookieFor(token) } }));
     expect(res.status).toBe(200);
   });
 
@@ -264,10 +267,12 @@ describe("photo routes", () => {
       }),
     );
     const token = await withSources([{ id: "album", kind: "amazonShare", name: "Family", url: SHARE }]);
-    const ok = await photoGET(req(`/api/display/photo/?s=album&i=p1&w=800&t=${token}`));
+    const ok = await photoGET(req(`/api/display/photo/?s=album&i=p1&w=800`, { headers: { cookie: displayCookieFor(token) } }));
     expect(ok.status).toBe(200);
     expect(ok.headers.get("content-type")).toBe("image/jpeg");
-    expect((await photoGET(req(`/api/display/photo/?s=album&i=p2&w=800&t=${token}`))).status).toBe(404);
+    expect((await photoGET(req(`/api/display/photo/?s=album&i=p2&w=800`, { headers: { cookie: displayCookieFor(token) } }))).status).toBe(
+      404,
+    );
     expect(errors.mock.calls.flat().join(" ")).toMatch(/wasn't a picture the screen can show/);
 
     const admin = await cookieFor("admin@example.com");
@@ -299,7 +304,9 @@ describe("photo routes", () => {
     const data = (await (await photosGET(req("/api/display/photos/", { headers: { "x-display-token": token } }))).json()) as PhotoData;
     expect(data.sources.album?.photos).toHaveLength(5_000);
     expect(data.sources.album?.photos.at(-1)?.[0]).toBe("p4999");
-    expect((await photoGET(req(`/api/display/photo/?s=album&i=p4999&w=1280&t=${token}`))).status).toBe(200);
+    expect(
+      (await photoGET(req(`/api/display/photo/?s=album&i=p4999&w=1280`, { headers: { cookie: displayCookieFor(token) } }))).status,
+    ).toBe(200);
   });
 
   it.each(["upstream error", "deadline"])("preserves a complete album after an interrupted refresh (%s)", async (failure) => {

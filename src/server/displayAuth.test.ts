@@ -17,6 +17,8 @@ describe("display cookie for image routes", () => {
     const viewer = await viewerFor(req("/api/display/photo/?s=x&i=y", { headers: { cookie } }));
     expect(viewer?.kind).toBe("device");
     expect(await viewerFor(req("/api/display/photo/?s=x&i=y"))).toBeNull();
+    // Legacy query tokens are refused (CDN/access logs).
+    expect(await viewerFor(req(`/api/display/photo/?s=x&i=y&t=${token}`))).toBeNull();
   });
 
   it("rejects a tampered or expired cookie", async () => {

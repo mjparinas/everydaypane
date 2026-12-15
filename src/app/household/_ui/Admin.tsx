@@ -307,6 +307,7 @@ export function Admin({
   initialPlan = "free",
   flagsOff = [],
   unconfigured = [],
+  corrupt = false,
 }: {
   initial: DashboardConfig;
   version: number;
@@ -319,11 +320,18 @@ export function Admin({
   flagsOff?: readonly string[];
   /** Widgets and providers whose Everydaypane API key is missing on this deploy (Melvin, 2026-11-26). */
   unconfigured?: readonly string[];
+  /** Stored settings failed to parse; editor shows a blank default until Publish repairs them. */
+  corrupt?: boolean;
 }) {
   return (
     <AdminProvider config={initial} version={version}>
       <PlanProvider initialPlan={initialPlan}>
         <FlagsProvider off={flagsOff} unconfigured={unconfigured}>
+          {corrupt ? (
+            <p className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-950" role="status">
+              The saved settings aren&apos;t valid. This is a blank layout — publish when ready to repair the wall.
+            </p>
+          ) : null}
           <AdminPanel email={email} personName={personName} staff={staff} />
         </FlagsProvider>
       </PlanProvider>

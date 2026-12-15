@@ -192,11 +192,20 @@ export const whiteboard: Mount<"whiteboard"> = (el, w) => {
     const stroke = drawing;
     drawing = null;
     pointerId = null;
-    if (stroke.points.length < 2) return;
+    if (stroke.points.length < 2) {
+      if (dirtyWhileDrawing) {
+        dirtyWhileDrawing = false;
+        refresh("whiteboard");
+      }
+      return;
+    }
     board = { ...board, strokes: [...board.strokes, stroke], updatedAt: Date.now() };
     paintBoard(ctx, board.strokes);
-    // Stale or refused: the refresh restores the shared board.
+    const needRefresh = dirtyWhileDrawing;
+    dirtyWhileDrawing = false;
+    // Stale or refused: the refresh restores the shared board (and any clear/strokes from other screens).
     void send("whiteboard", { op: "stroke", revision: board.revision, stroke }).then(() => refresh("whiteboard"));
+    if (needRefresh) refresh("whiteboard");
   };
 
   const onPointerDown = (ev: PointerEvent) => {
@@ -250,10 +259,11 @@ export const whiteboard: Mount<"whiteboard"> = (el, w) => {
   canvas.addEventListener("pointercancel", endStroke);
   canvas.addEventListener("lostpointercapture", endStroke);
 
+  let dirtyWhileDrawing = false;
   const stopFeed = subscribe<WhiteboardData>("whiteboard", WHITEBOARD_EVERY, (data) => {
-    // Don't clobber a stroke still under the finger.
+    // Don't change `board` under a finger — endStroke merges onto the pre-poll picture, then refresh.
     if (drawing) {
-      board = data;
+      dirtyWhileDrawing = true;
       return;
     }
     const same =

@@ -41,6 +41,8 @@ export const timer: Mount<"timer"> = (el, w) => {
   el.append(root);
   let list = loadTimers(w.id);
   let seq = 0;
+  /** Local timer ids started on this wall that haven't been replaced by a server snapshot yet. */
+  const pendingLocal = new Set<string>();
   // The text node of each timer's time, so a second's tick only rewrites the digits.
   const clocks = new Map<string, { time: HTMLElement; bar: HTMLElement }>();
   let drawnDone = new Set<string>();
@@ -74,8 +76,10 @@ export const timer: Mount<"timer"> = (el, w) => {
       leftMs: 0,
     };
     setAlarm(alarmFor(t, t.endsAt!));
+    pendingLocal.add(t.id);
     change([...list, t].slice(-MAX_TIMERS));
     void send("timers", { label, seconds }).then((ok) => {
+      pendingLocal.delete(t.id);
       if (ok) refresh("timers");
     });
   };
@@ -221,6 +225,7 @@ export const timer: Mount<"timer"> = (el, w) => {
   draw();
 
   // Household feed is source of truth when it has timers (phone remote + other walls). Empty leaves local offline ones.
+  // Keep wall-started timers that are still posting so a poll mid-flight can't wipe them.
   const stopShared = subscribe<{ timers: KitchenTimer[] }>("timers", 5_000, (data) => {
     if (!Array.isArray(data.timers)) return;
     const remote = data.timers.filter((t) => typeof t.id === "string" && typeof t.totalMs === "number");
@@ -228,7 +233,10 @@ export const timer: Mount<"timer"> = (el, w) => {
     for (const t of remote) {
       if (t.endsAt !== null && !isDone(t, Date.now())) setAlarm(alarmFor(t, t.endsAt));
     }
-    const next = remote.slice(0, MAX_TIMERS);
+    const remoteIds = new Set(remote.map((t) => t.id));
+    for (const id of [...pendingLocal]) if (remoteIds.has(id)) pendingLocal.delete(id);
+    const localOnly = list.filter((t) => pendingLocal.has(t.id) && !remoteIds.has(t.id));
+    const next = [...remote, ...localOnly].slice(0, MAX_TIMERS);
     const same =
       next.length === list.length &&
       next.every((t, i) => t.id === list[i]?.id && t.endsAt === list[i]?.endsAt && t.leftMs === list[i]?.leftMs);

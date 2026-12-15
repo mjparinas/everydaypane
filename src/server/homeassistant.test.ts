@@ -8,7 +8,7 @@ import { defaultConfig } from "@/lib/config/defaults";
 import type { DashboardConfig } from "@/lib/config/schema";
 import type { HaData } from "@/lib/display/types";
 import { LEGACY_ACCOUNT_ID } from "@/server/accounts";
-import { cookieFor, req, useTestServer } from "@/test/server";
+import { cookieFor, displayCookieFor, req, useTestServer } from "@/test/server";
 
 import { loadConfig, saveConfig } from "./config";
 import { addDevice } from "./devices";
@@ -264,10 +264,12 @@ describe("Home Assistant routes", () => {
       urls.push(url);
       return Promise.resolve(new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "image/jpeg" } }));
     });
-    const ok = await artGET(req(`/api/display/art/?e=media_player.kitchen&k=abc&t=${token}`));
+    const ok = await artGET(req(`/api/display/art/?e=media_player.kitchen&k=abc`, { headers: { cookie: displayCookieFor(token) } }));
     expect(ok.status).toBe(200);
     expect(ok.headers.get("cache-control")).toContain("max-age");
-    expect((await artGET(req(`/api/display/art/?e=media_player.living_room&t=${token}`))).status).toBe(404);
+    expect(
+      (await artGET(req(`/api/display/art/?e=media_player.living_room`, { headers: { cookie: displayCookieFor(token) } }))).status,
+    ).toBe(404);
     expect((await artGET(req(`/api/display/art/?e=media_player.kitchen`))).status).toBe(401);
     expect(urls).toEqual([`${HA}/api/media_player_proxy/media_player.kitchen`]);
   });
@@ -289,10 +291,12 @@ describe("Home Assistant routes", () => {
       urls.push(url);
       return Promise.resolve(new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "image/jpeg" } }));
     });
-    const ok = await cameraGET(req(`/api/display/camera/?e=camera.front_door&t=${token}`));
+    const ok = await cameraGET(req(`/api/display/camera/?e=camera.front_door`, { headers: { cookie: displayCookieFor(token) } }));
     expect(ok.status).toBe(200);
     expect(ok.headers.get("content-type")).toBe("image/jpeg");
-    expect((await cameraGET(req(`/api/display/camera/?e=camera.garage&t=${token}`))).status).toBe(404);
+    expect((await cameraGET(req(`/api/display/camera/?e=camera.garage`, { headers: { cookie: displayCookieFor(token) } }))).status).toBe(
+      404,
+    );
     expect((await cameraGET(req(`/api/display/camera/?e=camera.front_door`))).status).toBe(401);
     expect(urls).toEqual([`${HA}/api/camera_proxy/camera.front_door`]);
   });

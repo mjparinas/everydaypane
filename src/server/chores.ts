@@ -2,7 +2,7 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 
-import { addDays, localDate } from "@/lib/calendar";
+import { addDays, localDate, localDayStart } from "@/lib/calendar";
 import { dueOn, weekStart } from "@/lib/chores";
 import type { DashboardConfig } from "@/lib/config/schema";
 import type { ChoresData } from "@/lib/display/types";
@@ -22,9 +22,15 @@ type Row = { date: string; chore_id: string; person_id: string; stars: number };
 
 type RedeemRow = { stars_cost: number };
 
-async function redeemedThisWeek(accountId: string, monday: string, today: string, now: number): Promise<Map<string, number>> {
-  const start = Date.parse(`${monday}T00:00:00Z`);
-  const end = now + 86_400_000;
+async function redeemedThisWeek(
+  accountId: string,
+  monday: string,
+  today: string,
+  timeZone: string,
+  now: number,
+): Promise<Map<string, number>> {
+  const start = localDayStart(monday, timeZone);
+  const end = Math.max(now + 1, localDayStart(addDays(today, 1), timeZone));
   const rows = await query<RedeemRow & { person_id: string }>(
     "SELECT person_id, stars_cost FROM chore_redemptions WHERE account_id = ? AND redeemed_at >= ? AND redeemed_at < ?",
     [accountId, start, end],
@@ -46,7 +52,7 @@ export async function choreBoard(accountId: string, config: DashboardConfig, now
   );
   const stars = new Map<string, number>();
   for (const r of rows) stars.set(r.person_id, (stars.get(r.person_id) ?? 0) + Number(r.stars));
-  const spent = await redeemedThisWeek(accountId, monday, today, now);
+  const spent = await redeemedThisWeek(accountId, monday, today, config.location.timeZone, now);
   const done = new Set(rows.filter((r) => r.date === today).map((r) => `${r.chore_id}|${r.person_id}`));
   const dueIds = new Set(due.map((d) => d.choreId));
   return {
@@ -139,21 +145,41 @@ export async function redeemChoreReward(
   }
   const today = localDate(now, config.location.timeZone);
   const monday = weekStart(today);
-  const board = await choreBoard(accountId, config, now);
-  const kid = board.people.find((p) => p.id === input.person);
-  if (!kid || kid.available < reward.starsCost) return "stars";
-  await run("INSERT INTO chore_redemptions (id, account_id, person_id, reward_id, stars_cost, redeemed_at) VALUES (?, ?, ?, ?, ?, ?)", [
-    randomToken(9),
-    accountId,
-    input.person,
-    reward.id,
-    reward.starsCost,
-    now,
-  ]);
-  await run("DELETE FROM chore_redemptions WHERE account_id = ? AND redeemed_at < ?", [
-    accountId,
-    Date.parse(`${monday}T00:00:00Z`) - 60 * 86_400_000,
-  ]);
+  const timeZone = config.location.timeZone;
+  const weekStartMs = localDayStart(monday, timeZone);
+  const weekEndMs = Math.max(now + 1, localDayStart(addDays(today, 1), timeZone));
+  const id = randomToken(9);
+  // Atomic: insert only when earned − spent this week still covers the cost (blocks double-tap races).
+  const inserted = await run(
+    `INSERT INTO chore_redemptions (id, account_id, person_id, reward_id, stars_cost, redeemed_at)
+     SELECT ?, ?, ?, ?, ?, ?
+     WHERE (
+       (SELECT COALESCE(SUM(stars), 0) FROM account_chores_done
+        WHERE account_id = ? AND person_id = ? AND date >= ? AND date <= ?)
+       -
+       (SELECT COALESCE(SUM(stars_cost), 0) FROM chore_redemptions
+        WHERE account_id = ? AND person_id = ? AND redeemed_at >= ? AND redeemed_at < ?)
+     ) >= ?`,
+    [
+      id,
+      accountId,
+      input.person,
+      reward.id,
+      reward.starsCost,
+      now,
+      accountId,
+      input.person,
+      monday,
+      today,
+      accountId,
+      input.person,
+      weekStartMs,
+      weekEndMs,
+      reward.starsCost,
+    ],
+  );
+  if (inserted !== 1) return "stars";
+  await run("DELETE FROM chore_redemptions WHERE account_id = ? AND redeemed_at < ?", [accountId, weekStartMs - 60 * 86_400_000]);
   await markChanged(accountId, "chores");
   return "ok";
 }

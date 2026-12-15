@@ -18,10 +18,16 @@ export default async function HouseholdPage() {
   const session = await currentHouseholdSession((await cookies()).get(SESSION_COOKIE)?.value);
   if (!session) redirect("/signin/?next=/household/");
   if (session.role !== "admin") redirect("/family/");
-  const [stored, account, off] = await Promise.all([loadConfig(session.accountId), accountById(session.accountId), flagsOffFresh()]);
+  const [stored, account, off] = await Promise.all([
+    loadConfig(session.accountId, { repair: true }),
+    accountById(session.accountId),
+    flagsOffFresh(),
+  ]);
   // First visit: the starter's weather and clock move from Langley to the family's own city (src/server/firstLocation.ts).
-  const { config, version } =
-    (await localiseFirstVisit(session.accountId, stored.config, stored.version, await headers()).catch(() => null)) ?? stored;
+  // Never localise a corrupt document — that would Publish a blank starter over the broken JSON.
+  const { config, version } = stored.corrupt
+    ? stored
+    : ((await localiseFirstVisit(session.accountId, stored.config, stored.version, await headers()).catch(() => null)) ?? stored);
   return (
     <Admin
       initial={config}
@@ -32,6 +38,7 @@ export default async function HouseholdPage() {
       initialPlan={account?.plan ?? "free"}
       flagsOff={[...off]}
       unconfigured={unconfiguredFlagsNow()}
+      corrupt={stored.corrupt === true}
     />
   );
 }

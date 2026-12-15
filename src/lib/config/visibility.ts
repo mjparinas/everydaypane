@@ -5,6 +5,7 @@ import type { Widget } from "./schema";
 export function widgetVisible(widget: Widget, period: Period | null): boolean {
   const pick = widget.visiblePeriods;
   if (!pick?.length) return true;
-  if (!period) return true;
+  // No known period (shouldn't happen on the wall): hide period-gated widgets rather than show them all day.
+  if (!period) return false;
   return pick.includes(period);
 }
