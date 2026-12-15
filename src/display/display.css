@@ -299,10 +299,17 @@ html.portrait-view .stage {
   color: #fff;
   box-shadow: 0 16px 40px -24px rgb(0 0 0 / 0.7);
 }
+.sv-today-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
 .sv-today-date {
   display: flex;
   align-items: baseline;
   gap: 10px;
+  min-width: 0;
 }
 .sv-day {
   font-size: 52px;
@@ -313,6 +320,31 @@ html.portrait-view .stage {
 .sv-weekday {
   font-size: 22px;
   font-weight: 500;
+}
+.sv-today-wx {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  flex: none;
+  color: rgb(255 255 255 / 0.94);
+}
+.sv-today-wx-icon {
+  display: grid;
+  place-items: center;
+  line-height: 0;
+}
+.sv-today-wx-svg {
+  width: 34px;
+  height: 34px;
+  filter: drop-shadow(0 1px 3px rgb(0 0 0 / 0.35));
+}
+.sv-today-wx-temp {
+  font-size: 28px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
 .sv-today-time {
   margin: 4px 0 12px;

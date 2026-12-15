@@ -238,6 +238,15 @@ describe("the display's screen saver", () => {
     ],
   };
 
+  const summaryWeather = {
+    updatedAt: 1,
+    units: { temp: "°C" as const, wind: "km/h" as const },
+    current: { temp: 8, feels: 6, code: 3, isDay: true, wind: 12, humidity: 70 },
+    today: { sunrise: "2026-11-21T07:30", sunset: "2026-11-21T16:20" },
+    hours: [],
+    days: [],
+  };
+
   function stubSummaryFeeds() {
     vi.stubGlobal(
       "fetch",
@@ -246,10 +255,29 @@ describe("the display's screen saver", () => {
         if (url.includes("/api/display/calendar")) return Promise.resolve(Response.json(summaryEvents));
         if (url.includes("/api/display/meals"))
           return Promise.resolve(Response.json({ today: "2026-11-21", meals: { "2026-11-21": { dinner: "Pasta" } } }));
+        if (url.includes("/api/display/weather")) return Promise.resolve(Response.json(summaryWeather));
         return new Promise(() => undefined);
       }),
     );
   }
+
+  it("shows current weather on today's summary", async () => {
+    vi.useFakeTimers({ now: new Date("2026-11-21T20:00:00Z") });
+    stubSummaryFeeds();
+    const app = document.createElement("div");
+    document.body.append(app);
+    const p = payload({ idle: true, shows: "photos", minutes: 1, showToday: true });
+    const s = screenSaver(app, () => p);
+    s.update();
+    await vi.advanceTimersByTimeAsync(MIN + 15_000);
+    const wx = app.querySelector(".sv-today-wx");
+    expect(wx).not.toBeNull();
+    expect(wx?.hasAttribute("hidden")).toBe(false);
+    expect(wx?.getAttribute("aria-label")).toBe("Cloudy, 8°");
+    expect(app.querySelector(".sv-today-wx-temp")?.textContent).toBe("8°");
+    expect(app.querySelector(".sv-today-wx-svg svg")).not.toBeNull();
+    s.wake();
+  });
 
   it("shows faces on today's summary when Show Faces is on", async () => {
     vi.useFakeTimers({ now: new Date("2026-11-21T20:00:00Z") });
