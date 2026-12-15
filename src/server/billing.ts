@@ -214,7 +214,11 @@ async function accountIdForSubscription(sub: Stripe.Subscription): Promise<strin
   const byCustomer = await query<{ id: string }>("SELECT id FROM accounts WHERE stripe_customer_id = ?", [customerId]);
   if (byCustomer.length === 1) return byCustomer[0]!.id;
   if (byCustomer.length > 1) {
-    console.error("stripe webhook: multiple accounts share stripe_customer_id", customerId, byCustomer.map((r) => r.id));
+    console.error(
+      "stripe webhook: multiple accounts share stripe_customer_id",
+      customerId,
+      byCustomer.map((r) => r.id),
+    );
   }
   return null;
 }

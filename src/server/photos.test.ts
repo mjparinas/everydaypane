@@ -138,7 +138,10 @@ describe("photo routes", () => {
 
     // An id the server didn't list, or a source that doesn't exist, is refused without fetching anything.
     const before = seen.length;
-    expect((await photoGET(req(`/api/display/photo/?s=album&i=https://evil.example/x.jpg`, { headers: { cookie: displayCookieFor(token) } }))).status).toBe(404);
+    expect(
+      (await photoGET(req(`/api/display/photo/?s=album&i=https://evil.example/x.jpg`, { headers: { cookie: displayCookieFor(token) } })))
+        .status,
+    ).toBe(404);
     expect((await photoGET(req(`/api/display/photo/?s=nope&i=p1`, { headers: { cookie: displayCookieFor(token) } }))).status).toBe(404);
     expect(seen.length).toBe(before);
 
@@ -267,7 +270,9 @@ describe("photo routes", () => {
     const ok = await photoGET(req(`/api/display/photo/?s=album&i=p1&w=800`, { headers: { cookie: displayCookieFor(token) } }));
     expect(ok.status).toBe(200);
     expect(ok.headers.get("content-type")).toBe("image/jpeg");
-    expect((await photoGET(req(`/api/display/photo/?s=album&i=p2&w=800`, { headers: { cookie: displayCookieFor(token) } }))).status).toBe(404);
+    expect((await photoGET(req(`/api/display/photo/?s=album&i=p2&w=800`, { headers: { cookie: displayCookieFor(token) } }))).status).toBe(
+      404,
+    );
     expect(errors.mock.calls.flat().join(" ")).toMatch(/wasn't a picture the screen can show/);
 
     const admin = await cookieFor("admin@example.com");
@@ -299,7 +304,9 @@ describe("photo routes", () => {
     const data = (await (await photosGET(req("/api/display/photos/", { headers: { "x-display-token": token } }))).json()) as PhotoData;
     expect(data.sources.album?.photos).toHaveLength(5_000);
     expect(data.sources.album?.photos.at(-1)?.[0]).toBe("p4999");
-    expect((await photoGET(req(`/api/display/photo/?s=album&i=p4999&w=1280`, { headers: { cookie: displayCookieFor(token) } }))).status).toBe(200);
+    expect(
+      (await photoGET(req(`/api/display/photo/?s=album&i=p4999&w=1280`, { headers: { cookie: displayCookieFor(token) } }))).status,
+    ).toBe(200);
   });
 
   it.each(["upstream error", "deadline"])("preserves a complete album after an interrupted refresh (%s)", async (failure) => {

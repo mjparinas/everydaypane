@@ -175,7 +175,10 @@ describe("radar feed", () => {
     geomet({ picture: '<?xml version="1.0"?><ServiceExceptionReport/>' });
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { token } = await addDevice(LEGACY_ACCOUNT_ID, "Kitchen", null);
-    expect((await frameGET(req(`/api/display/radar/frame/?p=rain&z=8&time=${at("04:54")}`, { headers: { cookie: displayCookieFor(token) } }))).status).toBe(404);
+    expect(
+      (await frameGET(req(`/api/display/radar/frame/?p=rain&z=8&time=${at("04:54")}`, { headers: { cookie: displayCookieFor(token) } })))
+        .status,
+    ).toBe(404);
     vi.useRealTimers();
   });
 
@@ -200,6 +203,8 @@ describe("radar feed", () => {
     geomet({ picture: "<html>Sign in for an API key</html>" });
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { token } = await addDevice(LEGACY_ACCOUNT_ID, "Kitchen", null);
-    expect((await tileGET(req(`/api/display/radar/tile/?s=light&z=8&x=40&y=87`, { headers: { cookie: displayCookieFor(token) } }))).status).toBe(404);
+    expect(
+      (await tileGET(req(`/api/display/radar/tile/?s=light&z=8&x=40&y=87`, { headers: { cookie: displayCookieFor(token) } }))).status,
+    ).toBe(404);
   });
 });

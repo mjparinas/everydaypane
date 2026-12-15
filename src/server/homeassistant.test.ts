@@ -267,7 +267,9 @@ describe("Home Assistant routes", () => {
     const ok = await artGET(req(`/api/display/art/?e=media_player.kitchen&k=abc`, { headers: { cookie: displayCookieFor(token) } }));
     expect(ok.status).toBe(200);
     expect(ok.headers.get("cache-control")).toContain("max-age");
-    expect((await artGET(req(`/api/display/art/?e=media_player.living_room`, { headers: { cookie: displayCookieFor(token) } }))).status).toBe(404);
+    expect(
+      (await artGET(req(`/api/display/art/?e=media_player.living_room`, { headers: { cookie: displayCookieFor(token) } }))).status,
+    ).toBe(404);
     expect((await artGET(req(`/api/display/art/?e=media_player.kitchen`))).status).toBe(401);
     expect(urls).toEqual([`${HA}/api/media_player_proxy/media_player.kitchen`]);
   });
@@ -292,7 +294,9 @@ describe("Home Assistant routes", () => {
     const ok = await cameraGET(req(`/api/display/camera/?e=camera.front_door`, { headers: { cookie: displayCookieFor(token) } }));
     expect(ok.status).toBe(200);
     expect(ok.headers.get("content-type")).toBe("image/jpeg");
-    expect((await cameraGET(req(`/api/display/camera/?e=camera.garage`, { headers: { cookie: displayCookieFor(token) } }))).status).toBe(404);
+    expect((await cameraGET(req(`/api/display/camera/?e=camera.garage`, { headers: { cookie: displayCookieFor(token) } }))).status).toBe(
+      404,
+    );
     expect((await cameraGET(req(`/api/display/camera/?e=camera.front_door`))).status).toBe(401);
     expect(urls).toEqual([`${HA}/api/camera_proxy/camera.front_door`]);
   });

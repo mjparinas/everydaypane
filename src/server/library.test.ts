@@ -89,7 +89,9 @@ describe("photo library", () => {
         .status,
     ).toBe(200);
     expect(store.size).toBe(0);
-    expect((await photoGET(req(`/api/display/photo/?s=family&i=${id}`, { headers: { cookie: displayCookieFor(token) } }))).status).toBe(404);
+    expect((await photoGET(req(`/api/display/photo/?s=family&i=${id}`, { headers: { cookie: displayCookieFor(token) } }))).status).toBe(
+      404,
+    );
   });
 
   it("takes photos from family phones only for an album open to them, and lets each take back their own", async () => {

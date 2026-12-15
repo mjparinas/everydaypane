@@ -122,10 +122,7 @@ function loopViewIds(p: DisplayPayload): string[] {
   return ids;
 }
 
-function pick(
-  p: DisplayPayload,
-  now = new Date(),
-): { view: View; period: Period; theme: Theme; palette: Palette; dimLevel: number } {
+function pick(p: DisplayPayload, now = new Date()): { view: View; period: Period; theme: Theme; palette: Palette; dimLevel: number } {
   // Always know the part of day (for visiblePeriods and day/night), even when the device is pinned to one view.
   const period = currentPeriod(p.schedule, now, p.location.timeZone, sun);
   let viewId = p.fixedViewId ?? p.schedule[period].viewId;

@@ -179,10 +179,7 @@ export async function redeemChoreReward(
     ],
   );
   if (inserted !== 1) return "stars";
-  await run("DELETE FROM chore_redemptions WHERE account_id = ? AND redeemed_at < ?", [
-    accountId,
-    weekStartMs - 60 * 86_400_000,
-  ]);
+  await run("DELETE FROM chore_redemptions WHERE account_id = ? AND redeemed_at < ?", [accountId, weekStartMs - 60 * 86_400_000]);
   await markChanged(accountId, "chores");
   return "ok";
 }
