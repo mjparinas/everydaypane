@@ -1,11 +1,12 @@
 import { byDay, eventTime, localDate } from "@/lib/calendar";
 import { minutesInZone } from "@/lib/config/time";
-import type { CalendarData, DisplayPayload, HaData, MealsData } from "@/lib/display/types";
+import type { CalendarData, DisplayPayload, HaData, MealsData, WeatherData } from "@/lib/display/types";
 import { saverMode, type SaverMode } from "@/lib/screenSaver";
 
 import { PREVIEW, subscribe } from "./api";
-import { fill, h } from "./dom";
+import { fill, h, svg } from "./dom";
 import { fmt } from "./format";
+import { label, weatherIcon } from "./icons";
 import { everyMinute } from "./ticker";
 import { calendarFace } from "./widgets/calendar";
 import { HA_EVERY } from "./widgets/ha";
@@ -111,14 +112,37 @@ export function screenSaver(
     if (s.showToday) {
       const dayNum = h("div", { class: "sv-day" });
       const weekday = h("div", { class: "sv-weekday" });
+      const wxIcon = h("span", { class: "sv-today-wx-icon" });
+      const wxTemp = h("span", { class: "sv-today-wx-temp" });
+      const weather = h("div", { class: "sv-today-wx", hidden: true }, wxIcon, wxTemp);
       const time = h("div", { class: "sv-today-time" });
       const list = h("ul", { class: "sv-today-list" });
       const meals = h("div", { class: "sv-today-meals" });
-      const card = h("div", { class: "sv-today" }, h("div", { class: "sv-today-date" }, dayNum, weekday), time, list, meals);
+      const card = h(
+        "div",
+        { class: "sv-today" },
+        h("div", { class: "sv-today-top" }, h("div", { class: "sv-today-date" }, dayNum, weekday), weather),
+        time,
+        list,
+        meals,
+      );
       el.append(card);
       const tz = p.location.timeZone;
       let calendar: CalendarData | null = null;
       let mealData: MealsData | null = null;
+      let weatherData: WeatherData | null = null;
+      const paintWeather = () => {
+        if (!weatherData) {
+          weather.hidden = true;
+          weather.removeAttribute("aria-label");
+          return;
+        }
+        const { temp, code, isDay } = weatherData.current;
+        fill(wxIcon, svg(weatherIcon(code, isDay), "icon sv-today-wx-svg"));
+        wxTemp.textContent = `${temp}°`;
+        weather.hidden = false;
+        weather.setAttribute("aria-label", `${label(code, isDay)}, ${temp}°`);
+      };
       const paint = (d: Date) => {
         card.style.translate = `${Math.round(Math.random() * 24)}px ${-Math.round(Math.random() * 18)}px`;
         dayNum.textContent = fmt(tz, { day: "numeric" }).format(d);
@@ -148,6 +172,7 @@ export function screenSaver(
         const dinner = mealData?.meals[today]?.dinner;
         meals.textContent = dinner ? `Dinner · ${dinner}` : "";
         meals.hidden = !dinner;
+        paintWeather();
       };
       stops.push(everyMinute(paint));
       stops.push(
@@ -160,6 +185,12 @@ export function screenSaver(
         subscribe<MealsData>("meals", 60_000, (data) => {
           mealData = data;
           paint(new Date());
+        }),
+      );
+      stops.push(
+        subscribe<WeatherData>("weather", 15 * 60_000, (data) => {
+          weatherData = data;
+          paintWeather();
         }),
       );
     } else if (s.showClock) {
