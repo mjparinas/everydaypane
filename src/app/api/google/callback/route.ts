@@ -31,14 +31,26 @@ export async function GET(req: Request) {
     return back("failed");
   }
   try {
-    const stored = await loadConfig(accountId);
+    let stored = await loadConfig(accountId);
     if (stored.config.integrations.google.calendars.length === 0) {
       const calendars = await listCalendars(accountId);
       const config = structuredClone(stored.config);
       config.integrations.google.calendars = calendars
         .slice(0, 50)
         .map((c) => ({ id: c.id, name: c.name, color: c.color, enabled: c.primary }));
-      await saveConfig(accountId, config, stored.version);
+      let saved = await saveConfig(accountId, config, stored.version);
+      if (!saved.ok && saved.status === 409) {
+        // Concurrent Publish: retry once against the latest version.
+        stored = await loadConfig(accountId);
+        if (stored.config.integrations.google.calendars.length === 0) {
+          const retry = structuredClone(stored.config);
+          retry.integrations.google.calendars = config.integrations.google.calendars;
+          saved = await saveConfig(accountId, retry, stored.version);
+        } else {
+          saved = { ok: true, version: stored.version };
+        }
+      }
+      if (!saved.ok) return back("stale");
     }
   } catch (error) {
     // Connected all the same: the calendars can be picked in the admin panel.

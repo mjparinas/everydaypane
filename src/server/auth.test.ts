@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { useTestServer } from "@/test/server";
 
-import { createAccount } from "./accounts";
+import { createAccount, upsertMember } from "./accounts";
 import {
+  ACCOUNT_COOKIE,
   clerkDisplayName,
   decodeTestSession,
   encodeTestSession,
@@ -47,6 +48,36 @@ describe("Clerk-backed household sessions (test cookie)", () => {
     const session = await sessionFromEmail("fresh@example.com");
     expect(session?.role).toBe("admin");
     expect(session?.email).toBe("fresh@example.com");
+  });
+
+  it("honours a preferred household when the email belongs to more than one", async () => {
+    const a = await createAccount("Home A", "multi@example.com");
+    const b = await createAccount("Home B", "other-admin@example.com");
+    await upsertMember(b.id, "multi@example.com", "family");
+    const first = await sessionFromEmail("multi@example.com");
+    expect(first?.accountId).toBe(a.id);
+    expect(first?.role).toBe("admin");
+    const preferred = await sessionFromEmail("multi@example.com", b.id);
+    expect(preferred?.accountId).toBe(b.id);
+    expect(preferred?.role).toBe("family");
+    const cookie = `${ACCOUNT_COOKIE}=${encodeURIComponent(b.id)}`;
+    const session = await issueTestSession("multi@example.com");
+    const header = testSessionCookie({ ...session!, accountId: a.id }).split(";")[0] ?? "";
+    const resolved = await requestSession(
+      new Request("http://localhost/", { headers: { cookie: `${header}; ${cookie}`, origin: "http://localhost" } }),
+    );
+    // Test session accountId wins over ep_account when still a member.
+    expect(resolved?.accountId).toBe(a.id);
+    // Stale session accountId falls through to ep_account.
+    const viaCookie = await requestSession(
+      new Request("http://localhost/", {
+        headers: {
+          cookie: `${testSessionCookie({ ...session!, accountId: "acct_gone" }).split(";")[0]}; ${cookie}`,
+          origin: "http://localhost",
+        },
+      }),
+    );
+    expect(viaCookie?.accountId).toBe(b.id);
   });
 
   it("returns null for strangers", async () => {

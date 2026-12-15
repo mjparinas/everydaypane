@@ -85,17 +85,19 @@ export async function addShoppingItem(
   if (!text) return { ok: false, error: "empty" };
   if (text.length > ITEM_MAX) return { ok: false, error: "long" };
   await prune(accountId, now);
-  const open = await query<{ n: number | bigint }>("SELECT COUNT(*) AS n FROM shopping WHERE account_id = ? AND done = 0", [accountId]);
-  if (Number(open[0]?.n ?? 0) >= OPEN_MAX) return { ok: false, error: "full" };
   const max = await query<{ n: number | bigint }>("SELECT COALESCE(MAX(sort), 0) AS n FROM shopping WHERE account_id = ?", [accountId]);
   const id = randomToken(9);
   // An aisle someone picked for this item before (still in the last week's list) beats the guess.
   const category = input.category ?? (await pickedCategory(accountId, text));
   const low = input.low === true;
-  await run(
-    "INSERT INTO shopping (id, account_id, text, done, sort, added_at, done_at, added_by, category, low) VALUES (?, ?, ?, 0, ?, ?, NULL, ?, ?, ?)",
-    [id, accountId, text, Number(max[0]?.n ?? 0) + 1, now, input.by, category ?? null, low ? 1 : 0],
+  // Insert only while under the open-item cap (one statement, so parallel adds can't all slip through).
+  const inserted = await run(
+    `INSERT INTO shopping (id, account_id, text, done, sort, added_at, done_at, added_by, category, low)
+     SELECT ?, ?, ?, 0, ?, ?, NULL, ?, ?, ?
+     WHERE (SELECT COUNT(*) FROM shopping WHERE account_id = ? AND done = 0) < ?`,
+    [id, accountId, text, Number(max[0]?.n ?? 0) + 1, now, input.by, category ?? null, low ? 1 : 0, accountId, OPEN_MAX],
   );
+  if (inserted !== 1) return { ok: false, error: "full" };
   await markChanged(accountId, "shopping");
   return { ok: true, item: { id, text, done: false, category: category ?? guessCategory(text), low } };
 }

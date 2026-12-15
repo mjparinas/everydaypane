@@ -3,6 +3,7 @@ import { beforeEach, vi } from "vitest";
 import { resetAccountsForTests } from "@/server/accounts";
 import { issueTestSession, testSessionCookie } from "@/server/auth";
 import { resetForTests } from "@/server/db";
+import { displayCookieHeader } from "@/server/displayAuth";
 
 /** A fresh in-memory database and test environment for each server test. */
 export function useTestServer(envs: Record<string, string> = {}) {
@@ -38,4 +39,9 @@ export async function cookieFor(email: string): Promise<string> {
   const session = await issueTestSession(email);
   if (!session) throw new Error("Sign-in failed");
   return testSessionCookie(session).split(";")[0] ?? "";
+}
+
+/** `ep_display` cookie for image routes (`<img>` can't send `x-display-token`; `?t=` is no longer accepted). */
+export function displayCookieFor(token: string): string {
+  return displayCookieHeader(token).split(";")[0] ?? "";
 }

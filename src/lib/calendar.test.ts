@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { CalendarEvent } from "@/lib/display/types";
 
-import { addDays, byDay, dayLabel, eventDays, eventTime, monthGrid } from "./calendar";
+import { addDays, byDay, dayLabel, eventDays, eventTime, localDate, localDayStart, monthGrid } from "./calendar";
 
 const TZ = "America/Vancouver";
 const ev = (over: Partial<CalendarEvent>): CalendarEvent => ({
@@ -21,6 +21,14 @@ describe("calendar dates", () => {
     expect(addDays("2026-11-30", 1)).toBe("2026-12-01");
     expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
     expect(addDays("2026-03-01", -1)).toBe("2026-02-28");
+  });
+
+  it("finds local midnight so week windows match the dashboard zone", () => {
+    const start = localDayStart("2026-11-18", TZ);
+    expect(localDate(start, TZ)).toBe("2026-11-18");
+    expect(localDate(start - 1, TZ)).toBe("2026-11-17");
+    // Pacific is UTC−7 after March 2026; midnight local is 07:00 UTC.
+    expect(start).toBe(Date.parse("2026-11-18T07:00:00Z"));
   });
 
   it("places a timed event on its local day, even when it is already the next day in UTC", () => {

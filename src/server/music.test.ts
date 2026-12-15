@@ -9,7 +9,7 @@ import { configSchema, type DashboardConfig } from "@/lib/config/schema";
 import { F } from "@/lib/display/mediaFeatures";
 import type { MusicData } from "@/lib/display/types";
 import { LEGACY_ACCOUNT_ID } from "@/server/accounts";
-import { cookieFor, req, useTestServer } from "@/test/server";
+import { cookieFor, displayCookieFor, req, useTestServer } from "@/test/server";
 
 import { loadConfig, saveConfig } from "./config";
 import { addDevice } from "./devices";
@@ -365,10 +365,10 @@ describe("Spotify and Sonos routes", () => {
     upstream(calls);
     const data = (await (await musicGET(req("/api/display/music/", { headers: { "x-display-token": token } }))).json()) as MusicData;
     const k = data.players.spotify?.media?.art ?? "";
-    const ok = await artGET(req(`/api/display/art/?p=spotify&k=${k}&t=${token}`));
+    const ok = await artGET(req(`/api/display/art/?p=spotify&k=${k}`, { headers: { cookie: displayCookieFor(token) } }));
     expect(ok.status).toBe(200);
     expect(ok.headers.get("content-type")).toBe("image/jpeg");
-    expect((await artGET(req(`/api/display/art/?p=spotify&k=0123456789abcdef&t=${token}`))).status).toBe(404);
+    expect((await artGET(req(`/api/display/art/?p=spotify&k=0123456789abcdef`, { headers: { cookie: displayCookieFor(token) } }))).status).toBe(404);
     expect((await artGET(req(`/api/display/art/?p=spotify&k=${k}`))).status).toBe(401);
     expect(calls.filter((c) => c.url.startsWith("https://i.scdn.co/")).map((c) => c.url)).toEqual(["https://i.scdn.co/image/300"]);
   });

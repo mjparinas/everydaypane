@@ -14,5 +14,6 @@ describe("widgetVisible", () => {
     const w = { ...newWidget("note", "n", { x: 0, y: 0 }), visiblePeriods: ["evening", "night"] as ("evening" | "night")[] };
     expect(widgetVisible(w, "morning")).toBe(false);
     expect(widgetVisible(w, "evening")).toBe(true);
+    expect(widgetVisible(w, null)).toBe(false);
   });
 });

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { configSchema } from "@/lib/config/schema";
-import { loadConfig, saveConfig } from "@/server/config";
+import { ConfigCorruptError, loadConfig, saveConfig } from "@/server/config";
 import { json, readJson, sameOrigin, unauthorized } from "@/server/http";
 import { gateConfig, planForAccount } from "@/server/planGates";
 import { adminFor } from "@/server/viewer";
@@ -10,7 +10,22 @@ export async function GET(req: Request) {
   const session = await adminFor(req);
   if (!session) return unauthorized();
   const accountId = session.accountId;
-  return json(await loadConfig(accountId));
+  try {
+    return json(await loadConfig(accountId));
+  } catch (e) {
+    if (e instanceof ConfigCorruptError) {
+      // Repair path: blank default with the real version so Publish can overwrite the broken JSON.
+      const repaired = await loadConfig(accountId, { repair: true });
+      return json(
+        {
+          ...repaired,
+          error: "The saved settings aren't valid. Publish a working layout to repair them.",
+        },
+        503,
+      );
+    }
+    throw e;
+  }
 }
 
 const body = z.object({ baseVersion: z.number().int().min(0), config: z.unknown() });

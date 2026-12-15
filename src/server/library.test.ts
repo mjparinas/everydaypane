@@ -7,7 +7,7 @@ import { GET as googleGET, POST as googlePOST } from "@/app/api/household/google
 import { DELETE as libraryDELETE, GET as libraryGET, POST as libraryPOST } from "@/app/api/household/library/route";
 import type { PhotoData } from "@/lib/display/types";
 import { LEGACY_ACCOUNT_ID } from "@/server/accounts";
-import { cookieFor, req, useTestServer } from "@/test/server";
+import { cookieFor, displayCookieFor, req, useTestServer } from "@/test/server";
 
 import { loadConfig, saveConfig } from "./config";
 import { query } from "./db";
@@ -77,7 +77,7 @@ describe("photo library", () => {
 
     const feed = (await (await photosGET(req("/api/display/photos/", { headers: { "x-display-token": token } }))).json()) as PhotoData;
     expect(feed.sources.family?.photos).toEqual([[id, 2048, 1536, ""]]);
-    const img = await photoGET(req(`/api/display/photo/?s=family&i=${id}&w=800&t=${token}`));
+    const img = await photoGET(req(`/api/display/photo/?s=family&i=${id}&w=800`, { headers: { cookie: displayCookieFor(token) } }));
     expect(img.status).toBe(200);
     expect(img.headers.get("content-type")).toBe("image/jpeg");
     expect(new Uint8Array(await img.arrayBuffer())).toEqual(JPEG);
@@ -89,7 +89,7 @@ describe("photo library", () => {
         .status,
     ).toBe(200);
     expect(store.size).toBe(0);
-    expect((await photoGET(req(`/api/display/photo/?s=family&i=${id}&t=${token}`))).status).toBe(404);
+    expect((await photoGET(req(`/api/display/photo/?s=family&i=${id}`, { headers: { cookie: displayCookieFor(token) } }))).status).toBe(404);
   });
 
   it("takes photos from family phones only for an album open to them, and lets each take back their own", async () => {

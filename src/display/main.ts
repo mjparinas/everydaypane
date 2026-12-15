@@ -125,9 +125,10 @@ function loopViewIds(p: DisplayPayload): string[] {
 function pick(
   p: DisplayPayload,
   now = new Date(),
-): { view: View; period: Period | null; theme: Theme; palette: Palette; dimLevel: number } {
-  const period = p.fixedViewId ? null : currentPeriod(p.schedule, now, p.location.timeZone, sun);
-  let viewId = p.fixedViewId ?? (period ? p.schedule[period].viewId : "");
+): { view: View; period: Period; theme: Theme; palette: Palette; dimLevel: number } {
+  // Always know the part of day (for visiblePeriods and day/night), even when the device is pinned to one view.
+  const period = currentPeriod(p.schedule, now, p.location.timeZone, sun);
+  let viewId = p.fixedViewId ?? p.schedule[period].viewId;
   const loop = p.schedule.enabled && !p.fixedViewId && p.schedule.loopSeconds;
   if (loop) {
     const ids = loopViewIds(p);
@@ -148,7 +149,6 @@ function pick(
   if (!view) throw new Error("No views to show");
   const theme = themeOf(p, view);
   // A fixed view still follows day and night from the schedule; an admin preview can force either.
-  const modePeriod = period ?? currentPeriod(p.schedule, now, p.location.timeZone, sun);
   if (!PREVIEW && p.device && wallModeDevice !== p.device.id) {
     wallModeDevice = p.device.id;
     wallMode = readWallMode(p.device.id);
@@ -158,9 +158,9 @@ function pick(
     if (wallModeDevice) saveWallMode(wallModeDevice, null);
   }
   const forcedMode = PREVIEW ? previewMode : wallMode?.mode;
-  const mode = forcedMode || p.schedule[modePeriod].mode;
+  const mode = forcedMode || p.schedule[period].mode;
   // Preview night uses the overnight period's dim so the palette and dimming match what evening/overnight look like.
-  const dimLevel = forcedMode === "night" ? p.schedule.night.dim : forcedMode === "day" ? 0 : p.schedule[modePeriod].dim;
+  const dimLevel = forcedMode === "night" ? p.schedule.night.dim : forcedMode === "day" ? 0 : p.schedule[period].dim;
   return { view, period, theme, palette: mode === "night" ? theme.night : theme.day, dimLevel };
 }
 

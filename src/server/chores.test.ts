@@ -204,6 +204,16 @@ describe("/api/display/chores/", () => {
 describe("rewards and PIN", () => {
   useTestServer();
 
+  it("refuses a second redeem when stars are already spent", async () => {
+    const config = withChores();
+    expect(await setChoreDone(LEGACY_ACCOUNT_ID, config, { chore: "dishes", person: "ana", done: true }, WED)).toBe("ok");
+    expect(await setChoreDone(LEGACY_ACCOUNT_ID, config, { chore: "bed", person: "ana", done: true }, WED)).toBe("ok");
+    expect(await redeemChoreReward(LEGACY_ACCOUNT_ID, config, { reward: "tv", person: "ana" }, WED)).toBe("ok");
+    expect(await redeemChoreReward(LEGACY_ACCOUNT_ID, config, { reward: "tv", person: "ana" }, WED)).toBe("stars");
+    const board = await choreBoard(LEGACY_ACCOUNT_ID, config, WED);
+    expect(board.people.find((p) => p.id === "ana")?.available).toBe(0);
+  });
+
   it("redeems when enough stars are available", async () => {
     const config = withChores();
     await setChoreDone(LEGACY_ACCOUNT_ID, config, { chore: "dishes", person: "ana", done: true }, WED);

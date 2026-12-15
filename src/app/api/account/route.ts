@@ -3,6 +3,7 @@ import { z } from "zod";
 import { deleteAccount, deletionPlan } from "@/server/accountDeletion";
 import { authTestMode, clearedTestSessionCookie, clerkConfigured, requestSession } from "@/server/auth";
 import { rateLimit } from "@/server/db";
+import { env } from "@/server/env";
 import { json, readJson, sameOrigin, unauthorized } from "@/server/http";
 
 // Delete Account from Settings or the Family page (Melvin, 2026-11-28, App Store guideline 5.1.1(v)). GET says what
@@ -15,6 +16,30 @@ export async function GET(req: Request) {
 }
 
 const body = z.object({ confirm: z.literal("DELETE") });
+
+/** Clerk user id from the cookie session or a Capacitor Bearer JWT (not cookie-only `auth()`). */
+async function clerkUserIdForDelete(req: Request): Promise<string | null> {
+  try {
+    const { auth } = await import("@clerk/nextjs/server");
+    const { userId } = await auth();
+    if (userId) return userId;
+  } catch {
+    // Fall through to Bearer.
+  }
+  const header = req.headers.get("authorization");
+  const match = header ? /^Bearer\s+(.+)$/i.exec(header.trim()) : null;
+  const token = match?.[1]?.trim();
+  if (!token || !clerkConfigured()) return null;
+  try {
+    const { verifyToken } = await import("@clerk/backend");
+    const secretKey = env.clerkSecretKey();
+    if (!secretKey) return null;
+    const payload = await verifyToken(token, { secretKey });
+    return typeof payload.sub === "string" ? payload.sub : null;
+  } catch {
+    return null;
+  }
+}
 
 export async function DELETE(req: Request) {
   if (!sameOrigin(req)) return json({ error: "Not allowed" }, 403);
@@ -32,9 +57,11 @@ export async function DELETE(req: Request) {
 
   if (clerkConfigured()) {
     try {
-      const { auth, clerkClient } = await import("@clerk/nextjs/server");
-      const { userId } = await auth();
-      if (userId) await (await clerkClient()).users.deleteUser(userId);
+      const userId = await clerkUserIdForDelete(req);
+      if (userId) {
+        const { clerkClient } = await import("@clerk/nextjs/server");
+        await (await clerkClient()).users.deleteUser(userId);
+      }
     } catch {
       // The Everydaypane data is already gone and the sign-in has no household left to open; staff can tidy Clerk.
     }
