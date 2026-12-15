@@ -521,6 +521,10 @@ html.bar-bottom .app {
 html.bar-side .app {
   padding-right: 116px;
 }
+/* The strip lives in .app, so the side-bar inset would leave a gap on the right; keep it edge to edge. */
+html.bar-side .alert-strip {
+  width: 100vw;
+}
 html.bar-bottom .wall-mode,
 html.bar-bottom .lock-display {
   bottom: max(76px, calc(env(safe-area-inset-bottom) + 64px));
