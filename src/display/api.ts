@@ -162,6 +162,24 @@ export async function send(path: string, payload: unknown): Promise<boolean> {
   }
 }
 
+/** Posts and returns the JSON body when the server took it (e.g. a new kitchen timer id). */
+export async function sendJson<T>(path: string, payload: unknown): Promise<T | null> {
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  if (TOKEN) headers["x-display-token"] = TOKEN;
+  const endActivity = beginActivity();
+  try {
+    const r = await fetch(apiUrl(path), { method: "POST", headers, body: JSON.stringify(payload), credentials: "same-origin" });
+    setServerOffline(r.status >= 500);
+    if (!r.ok) return null;
+    return (await r.json().catch(() => null)) as T | null;
+  } catch {
+    setServerOffline(true);
+    return null;
+  } finally {
+    endActivity();
+  }
+}
+
 /** Posts and returns null when the server took it, or why not (the server's own words when it gave some). */
 export async function sendExplained(path: string, payload: unknown): Promise<string | null> {
   const headers: Record<string, string> = { "content-type": "application/json" };

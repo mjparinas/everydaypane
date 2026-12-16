@@ -13,12 +13,15 @@ import { allowSessionMutation, sameOrigin } from "./http";
 export type FamilyEditor = { kind: "session"; session: Session } | { kind: "display"; device: Device };
 
 export async function familyEditorFor(req: Request): Promise<FamilyEditor | null> {
-  const session = await requestSession(req);
-  if (session) return { kind: "session", session };
+  // A kitchen edit link always names its household: prefer the display token so a signed-in parent scanning another
+  // home's QR does not write meals/shopping/notes into their own account.
   const token = req.headers.get("x-display-token");
-  if (!token) return null;
-  const device = await deviceForToken(token);
-  return device ? { kind: "display", device } : null;
+  if (token) {
+    const device = await deviceForToken(token);
+    if (device) return { kind: "display", device };
+  }
+  const session = await requestSession(req);
+  return session ? { kind: "session", session } : null;
 }
 
 /** Rate-limit and `postedBy` / meal `by` key for this editor. */

@@ -35,6 +35,21 @@ describe("Refresh displays", () => {
     expect(await configVersion(LEGACY_ACCOUNT_ID)).toBe(before + 1);
   });
 
+  it("refuses Refresh when baseVersion is stale so another editor's save is not adopted", async () => {
+    const cookie = await cookieFor("admin@example.com");
+    const before = await configVersion(LEGACY_ACCOUNT_ID);
+    await touchConfig(LEGACY_ACCOUNT_ID);
+    const r = await refreshPOST(
+      req("/api/household/refresh/", {
+        method: "POST",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ baseVersion: before }),
+      }),
+    );
+    expect(r.status).toBe(409);
+    expect(await configVersion(LEGACY_ACCOUNT_ID)).toBe(before + 1);
+  });
+
   it("refuses Free households with 402", async () => {
     await createAccount("Free home", "free.refresh@example.com", undefined, { trial: false });
     const cookie = await cookieForMember("free.refresh@example.com");

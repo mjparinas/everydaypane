@@ -98,7 +98,9 @@ export function NativeAppBridge() {
         listeners.push(
           await push.addListener("pushNotificationActionPerformed", (a) => {
             const path = safeAppPath(a.notification.data?.url);
-            if (path && path !== window.location.pathname) router.push(path);
+            if (!path) return;
+            const here = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+            if (path !== here) router.push(path);
           }),
         );
         // Already allowed: refresh the token (it changes after a reinstall). Never prompts here.

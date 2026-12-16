@@ -9,7 +9,30 @@ export interface CropBox {
 
 const MIN = 16;
 
-export function clampCrop(box: CropBox, imgW: number, imgH: number): CropBox {
+export function clampCrop(box: CropBox, imgW: number, imgH: number, aspect: number | null = null): CropBox {
+  if (aspect && aspect > 0) {
+    // Keep the locked ratio when the box hits an edge (free clamp alone would squash it).
+    let w = Math.min(imgW, Math.max(MIN, box.w));
+    let h = w / aspect;
+    if (h < MIN) {
+      h = MIN;
+      w = h * aspect;
+    }
+    if (h > imgH) {
+      h = imgH;
+      w = h * aspect;
+      if (w > imgW) {
+        w = imgW;
+        h = w / aspect;
+      }
+    }
+    return {
+      x: Math.min(Math.max(0, box.x), Math.max(0, imgW - w)),
+      y: Math.min(Math.max(0, box.y), Math.max(0, imgH - h)),
+      w,
+      h,
+    };
+  }
   const w = Math.min(imgW, Math.max(MIN, box.w));
   const h = Math.min(imgH, Math.max(MIN, box.h));
   return {
@@ -29,7 +52,7 @@ export function cropForAspect(imgW: number, imgH: number, aspect: number | null)
     h = imgH;
     w = h * aspect;
   }
-  return clampCrop({ x: (imgW - w) / 2, y: (imgH - h) / 2, w, h }, imgW, imgH);
+  return clampCrop({ x: (imgW - w) / 2, y: (imgH - h) / 2, w, h }, imgW, imgH, aspect);
 }
 
 export function resizeCrop(
@@ -64,7 +87,7 @@ export function resizeCrop(
     if (corner === "ne" || corner === "nw") y = box.y + box.h - h;
     if (corner === "sw" || corner === "nw") x = box.x + box.w - w;
   }
-  return clampCrop({ x, y, w, h }, imgW, imgH);
+  return clampCrop({ x, y, w, h }, imgW, imgH, aspect);
 }
 
 export async function cropPicture(source: Blob, box: CropBox): Promise<Blob> {

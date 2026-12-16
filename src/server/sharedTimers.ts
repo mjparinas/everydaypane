@@ -74,8 +74,8 @@ export async function startSharedTimer(
   input: { label: string; seconds: number; by: string },
   now = Date.now(),
 ): Promise<SharedTimer | "full"> {
-  const list = await listSharedTimers(accountId, now);
-  if (list.length >= MAX_TIMERS) return "full";
+  // Sweep finished timers first so the atomic cap below matches what the wall shows.
+  await listSharedTimers(accountId, now);
   const totalMs = Math.max(1, Math.min(24 * 3600, Math.round(input.seconds))) * 1000;
   const t: SharedTimer = {
     id: randomBytes(8).toString("hex"),
@@ -86,7 +86,14 @@ export async function startSharedTimer(
     createdBy: input.by,
     updatedAt: now,
   };
-  await writeTimer(accountId, t);
+  // Insert only when under the cap so two concurrent starts cannot hide a seventh row.
+  const inserted = await run(
+    `INSERT INTO account_timers (id, account_id, label, total_ms, ends_at, left_ms, created_by, updated_at)
+     SELECT ?, ?, ?, ?, ?, ?, ?, ?
+     WHERE (SELECT COUNT(*) FROM account_timers WHERE account_id = ?) < ?`,
+    [t.id, accountId, t.label, t.totalMs, t.endsAt, t.leftMs, t.createdBy, t.updatedAt, accountId, MAX_TIMERS],
+  );
+  if (inserted !== 1) return "full";
   return t;
 }
 

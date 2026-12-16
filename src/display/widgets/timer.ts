@@ -1,7 +1,7 @@
 import { addTime, clockText, durationText, isDone, pauseTimer, resumeTimer, timeLeft, type KitchenTimer } from "@/lib/timers";
 
 import { clearAlarm, isRinging, onAlarm, setAlarm, unlockAudio } from "../alarm";
-import { post, refresh, send, subscribe } from "../api";
+import { post, refresh, sendJson, subscribe } from "../api";
 import { fill, h, setText } from "../dom";
 import { everySecond } from "../ticker";
 import type { Mount } from "./types";
@@ -68,19 +68,31 @@ export const timer: Mount<"timer"> = (el, w) => {
     unlockAudio();
     // Start on the wall at once; sync to the household feed when the network answers.
     const now = Date.now();
+    const localId = `${now.toString(36)}${seq++}`;
     const t: KitchenTimer = {
-      id: `${now.toString(36)}${seq++}`,
+      id: localId,
       label,
       totalMs: seconds * 1000,
       endsAt: now + seconds * 1000,
       leftMs: 0,
     };
     setAlarm(alarmFor(t, t.endsAt!));
-    pendingLocal.add(t.id);
+    pendingLocal.add(localId);
     change([...list, t].slice(-MAX_TIMERS));
-    void send("timers", { label, seconds }).then((ok) => {
-      pendingLocal.delete(t.id);
-      if (ok) refresh("timers");
+    void sendJson<{ timer?: KitchenTimer }>("timers", { label, seconds }).then((body) => {
+      pendingLocal.delete(localId);
+      const server = body?.timer;
+      if (!server || typeof server.id !== "string") {
+        refresh("timers");
+        return;
+      }
+      // Remap the local id to the server's so pause/add/dismiss hit the right row, and drop the duplicate alarm.
+      if (server.id !== localId) {
+        clearAlarm(alarmKey(w.id, localId));
+        if (server.endsAt !== null && !isDone(server, Date.now())) setAlarm(alarmFor(server, server.endsAt));
+        change(list.map((x) => (x.id === localId ? { ...server } : x)));
+      }
+      refresh("timers");
     });
   };
 
@@ -224,19 +236,22 @@ export const timer: Mount<"timer"> = (el, w) => {
   saveTimers(w.id, list);
   draw();
 
-  // Household feed is source of truth when it has timers (phone remote + other walls). Empty leaves local offline ones.
-  // Keep wall-started timers that are still posting so a poll mid-flight can't wipe them.
+  // Household feed is source of truth (phone remote + other walls). An empty list clears wall timers that were
+  // shared; keep only wall-started ones still posting so a poll mid-flight can't wipe them.
   const stopShared = subscribe<{ timers: KitchenTimer[] }>("timers", 5_000, (data) => {
     if (!Array.isArray(data.timers)) return;
     const remote = data.timers.filter((t) => typeof t.id === "string" && typeof t.totalMs === "number");
-    if (!remote.length) return;
-    for (const t of remote) {
-      if (t.endsAt !== null && !isDone(t, Date.now())) setAlarm(alarmFor(t, t.endsAt));
-    }
     const remoteIds = new Set(remote.map((t) => t.id));
     for (const id of [...pendingLocal]) if (remoteIds.has(id)) pendingLocal.delete(id);
     const localOnly = list.filter((t) => pendingLocal.has(t.id) && !remoteIds.has(t.id));
     const next = [...remote, ...localOnly].slice(0, MAX_TIMERS);
+    const nextIds = new Set(next.map((t) => t.id));
+    for (const t of list) {
+      if (!nextIds.has(t.id)) clearAlarm(alarmKey(w.id, t.id));
+    }
+    for (const t of remote) {
+      if (t.endsAt !== null && !isDone(t, Date.now())) setAlarm(alarmFor(t, t.endsAt));
+    }
     const same =
       next.length === list.length &&
       next.every((t, i) => t.id === list[i]?.id && t.endsAt === list[i]?.endsAt && t.leftMs === list[i]?.leftMs);

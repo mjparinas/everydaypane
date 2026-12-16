@@ -1,10 +1,12 @@
 import "server-only";
 
+import { lockForFree } from "@/lib/config/freeWall";
 import type { DashboardConfig } from "@/lib/config/schema";
 import { applyFlags, FEATURE_FLAGS, isFeatureFlag, LEGACY_FLAGS, type FeatureFlag, type FlagsOff } from "@/lib/featureFlags";
 
 import { loadConfig, type StoredConfig } from "./config";
 import { query, run } from "./db";
+import { planForAccount } from "./planGates";
 
 // Platform feature flags, read on the server only (Melvin, 2026-11-26). The registry is src/lib/featureFlags.ts;
 // this file stores staff's switches (`feature_flags`, one value for everyone) and gives each display route the
@@ -69,10 +71,21 @@ export async function featureOn(name: string): Promise<boolean> {
 }
 
 /** The settings a display (and every display feed) works from: `loadConfig` with switched-off integrations dropped. */
-export async function loadDisplayConfig(accountId: string, opts: { fresh?: boolean } = {}): Promise<StoredConfig> {
+export async function loadDisplayConfig(
+  accountId: string,
+  opts: { fresh?: boolean; /** When false, leave Household widgets intact (state/preview apply lockForFree themselves). */ lockFree?: boolean } = {},
+): Promise<StoredConfig> {
   // Displays must not silently run a blank default over a corrupt document — loadConfig throws ConfigCorruptError.
-  const [stored, off] = await Promise.all([loadConfig(accountId), opts.fresh ? flagsOffFresh() : flagsOff()]);
-  return { ...stored, config: applyFlags(stored.config, off) };
+  const [stored, off, plan] = await Promise.all([
+    loadConfig(accountId),
+    opts.fresh ? flagsOffFresh() : flagsOff(),
+    planForAccount(accountId),
+  ]);
+  // Free feeds use the same lockForFree copy as the wall so a device token can't still hit Household-only handlers
+  // after a trial ends. State/preview pass lockFree: false and apply their own copy (preview keeps every widget).
+  let config = applyFlags(stored.config, off);
+  if (opts.lockFree !== false && plan === "free") config = lockForFree(config);
+  return { ...stored, config };
 }
 
 /** Same as `applyFlags` for a config already in hand. */

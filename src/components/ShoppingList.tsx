@@ -64,6 +64,7 @@ export function ShoppingList() {
   const pendingRef = useRef<PendingChange[]>([]);
   const savedAtRef = useRef<number | null>(null);
   const syncingRef = useRef(false);
+  const syncAgainRef = useRef(false);
   const fetchRef = useRef(familyFetch);
 
   useEffect(() => {
@@ -83,6 +84,15 @@ export function ShoppingList() {
     [key],
   );
 
+  /** Pending queued while a sync was replaying older ones — keep them so ticks/adds aren't wiped. */
+  function mergePending(replayed: PendingChange[], started: PendingChange[]): PendingChange[] {
+    const startedKeys = new Set(
+      started.map((p) => (p.kind === "add" ? `add:${p.key}` : `done:${p.id}:${p.done}`)),
+    );
+    const arrived = pendingRef.current.filter((p) => !startedKeys.has(p.kind === "add" ? `add:${p.key}` : `done:${p.id}:${p.done}`));
+    return [...replayed, ...arrived];
+  }
+
   async function errorOf(r: Response, fallback: string): Promise<string> {
     if (r.status === 401) return familyAuthError(401, viaDisplay, fallback);
     const body = (await r.json().catch(() => null)) as { error?: unknown } | null;
@@ -91,10 +101,12 @@ export function ShoppingList() {
 
   const sync = useCallback(
     async (opts?: { reset?: boolean }) => {
-      if (syncingRef.current) return;
+      if (syncingRef.current) {
+        syncAgainRef.current = true;
+        return;
+      }
       syncingRef.current = true;
       const send = fetchRef.current;
-      const cached = readCache(getStorage(), key);
 
       if (opts?.reset) {
         baseRef.current = null;
@@ -102,85 +114,90 @@ export function ShoppingList() {
         savedAtRef.current = null;
       }
 
-      const applyOfflineFallback = () => {
-        const fallbackBase = baseRef.current ?? cached?.items ?? null;
-        const fallbackPending = baseRef.current ? pendingRef.current : (cached?.pending ?? []);
-        const fallbackSavedAt = savedAtRef.current ?? cached?.savedAt ?? null;
-        setOffline(true);
-        if (fallbackBase && fallbackSavedAt !== null) {
-          baseRef.current = fallbackBase;
-          pendingRef.current = fallbackPending;
-          savedAtRef.current = fallbackSavedAt;
-          setBaseItems(fallbackBase);
-          setPending(fallbackPending);
-          setSavedAtText(savedAtLabel(fallbackSavedAt, Date.now()));
-          setError("");
-        } else {
-          setBaseItems(null);
-          setPending([]);
-          setSavedAtText(null);
-          setError("No connection.");
-        }
-      };
-
       try {
-        if (cached && typeof navigator !== "undefined" && !navigator.onLine) {
-          applyOfflineFallback();
-          return;
-        }
+        do {
+          syncAgainRef.current = false;
+          const cached = readCache(getStorage(), key);
 
-        let r: Response;
-        try {
-          r = await send("/api/shopping/");
-        } catch {
-          applyOfflineFallback();
-          return;
-        }
-
-        if (!r.ok) {
-          if (r.status >= 500 && (baseRef.current || cached)) {
-            applyOfflineFallback();
-            return;
-          }
-          setError(familyAuthError(r.status, viaDisplay, "Couldn't load the list."));
-          return;
-        }
-
-        let serverItems = ((await r.json()) as ShoppingData).items;
-        const currentPending = pendingRef.current.length ? pendingRef.current : (cached?.pending ?? []);
-
-        if (currentPending.length > 0) {
-          const openTexts = serverItems.filter((i) => !i.done).map((i) => i.text);
-          const replay = await replayPending(currentPending, send, openTexts);
-          if (replay.offline) {
-            commit(serverItems, replay.pending, Date.now());
+          const applyOfflineFallback = () => {
+            const fallbackBase = baseRef.current ?? cached?.items ?? null;
+            const fallbackPending = baseRef.current ? pendingRef.current : (cached?.pending ?? []);
+            const fallbackSavedAt = savedAtRef.current ?? cached?.savedAt ?? null;
             setOffline(true);
-            setError("");
-            return;
+            if (fallbackBase && fallbackSavedAt !== null) {
+              baseRef.current = fallbackBase;
+              pendingRef.current = fallbackPending;
+              savedAtRef.current = fallbackSavedAt;
+              setBaseItems(fallbackBase);
+              setPending(fallbackPending);
+              setSavedAtText(savedAtLabel(fallbackSavedAt, Date.now()));
+              setError("");
+            } else {
+              setBaseItems(null);
+              setPending([]);
+              setSavedAtText(null);
+              setError("No connection.");
+            }
+          };
+
+          if (cached && typeof navigator !== "undefined" && !navigator.onLine) {
+            applyOfflineFallback();
+            continue;
           }
-          if (replay.sent > 0) {
-            try {
-              const refreshed = await send("/api/shopping/");
-              if (refreshed.ok) serverItems = ((await refreshed.json()) as ShoppingData).items;
-            } catch {
-              commit(serverItems, replay.pending, Date.now());
+
+          let r: Response;
+          try {
+            r = await send("/api/shopping/");
+          } catch {
+            applyOfflineFallback();
+            continue;
+          }
+
+          if (!r.ok) {
+            if (r.status >= 500 && (baseRef.current || cached)) {
+              applyOfflineFallback();
+              continue;
+            }
+            setError(familyAuthError(r.status, viaDisplay, "Couldn't load the list."));
+            continue;
+          }
+
+          let serverItems = ((await r.json()) as ShoppingData).items;
+          const currentPending = pendingRef.current.length ? pendingRef.current : (cached?.pending ?? []);
+
+          if (currentPending.length > 0) {
+            const openTexts = serverItems.filter((i) => !i.done).map((i) => i.text);
+            const replay = await replayPending(currentPending, send, openTexts);
+            if (replay.offline) {
+              commit(serverItems, mergePending(replay.pending, currentPending), Date.now());
               setOffline(true);
               setError("");
-              return;
+              continue;
             }
+            if (replay.sent > 0) {
+              try {
+                const refreshed = await send("/api/shopping/");
+                if (refreshed.ok) serverItems = ((await refreshed.json()) as ShoppingData).items;
+              } catch {
+                commit(serverItems, mergePending(replay.pending, currentPending), Date.now());
+                setOffline(true);
+                setError("");
+                continue;
+              }
+            }
+            commit(serverItems, mergePending(replay.pending, currentPending), Date.now());
+            setOffline(false);
+            setError("");
+            if (replay.failed > 0) {
+              setNote(replay.failed === 1 ? "1 offline change couldn't be synced." : `${replay.failed} offline changes couldn't be synced.`);
+            }
+            continue;
           }
-          commit(serverItems, replay.pending, Date.now());
+
+          commit(serverItems, mergePending([], []), Date.now());
           setOffline(false);
           setError("");
-          if (replay.failed > 0) {
-            setNote(replay.failed === 1 ? "1 offline change couldn't be synced." : `${replay.failed} offline changes couldn't be synced.`);
-          }
-          return;
-        }
-
-        commit(serverItems, [], Date.now());
-        setOffline(false);
-        setError("");
+        } while (syncAgainRef.current);
       } finally {
         syncingRef.current = false;
       }

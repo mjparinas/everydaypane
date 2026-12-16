@@ -14,7 +14,10 @@ export async function GET(req: Request) {
   const accountId = accountIdOf(viewer);
   const preview = viewer.kind === "person" && viewer.session.role === "admin" ? new URL(req.url).searchParams.get("view") : null;
   if (viewer.kind === "person" && !preview) return unauthorized();
-  const [{ config, version }, plan] = await Promise.all([loadDisplayConfig(accountId, { fresh: true }), planForAccount(accountId)]);
+  const [{ config, version }, plan] = await Promise.all([
+    loadDisplayConfig(accountId, { fresh: true, lockFree: false }),
+    planForAccount(accountId),
+  ]);
   const device = viewer.kind === "device" ? viewer.device : null;
   const etag = `"${version}-${device?.viewId ?? preview ?? "auto"}-${plan}"`;
   if (req.headers.get("if-none-match") === etag)

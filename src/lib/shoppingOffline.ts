@@ -23,9 +23,19 @@ export interface ShoppingCache {
 /** Ids of items added on this phone and not sent yet start with this, so they never collide with a server id. */
 export const PENDING_PREFIX = "pending:";
 
+/** Short hash so localStorage never stores the raw display capability token. */
+function tokenHash(token: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < token.length; i++) {
+    h ^= token.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(36);
+}
+
 export function cacheKey(displayToken: string | null): string {
   // The kitchen edit link and a signed-in phone are different households in principle, so they keep separate copies.
-  return displayToken ? `everydaypane.shopping.display.${displayToken}` : "everydaypane.shopping.session";
+  return displayToken ? `everydaypane.shopping.display.${tokenHash(displayToken)}` : "everydaypane.shopping.session";
 }
 
 const KEY_PREFIX = "everydaypane.shopping.";

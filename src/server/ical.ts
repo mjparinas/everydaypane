@@ -178,11 +178,20 @@ export function parseIcal(
       add(event, event.startDate, end, uid);
       continue;
     }
+    // Walk from DTSTART so COUNT/EXDATE/RECURRENCE-ID stay correct, but only count occurrences that land in
+    // (or after) the feed window toward MAX_OCCURRENCES — a daily series that began years ago used to exhaust
+    // the cap on past days and drop every upcoming one.
     const it = event.iterator();
-    for (let i = 0, next = it.next(); next && i < MAX_OCCURRENCES; i++, next = it.next()) {
+    let emitted = 0;
+    let scanned = 0;
+    const scanCap = MAX_OCCURRENCES * 200;
+    for (let next = it.next(); next && scanned < scanCap && emitted < MAX_OCCURRENCES; next = it.next()) {
+      scanned++;
       const d = event.getOccurrenceDetails(next);
-      if (instant(d.startDate, tzidOf(d.item, "dtstart"), timeZone) >= hi) break;
+      if (instant(d.startDate, null, timeZone) >= hi) break;
+      if (instant(d.endDate, null, timeZone) < lo) continue;
       add(d.item, d.startDate, d.endDate, `${uid}@${next.toString()}`);
+      emitted++;
     }
   }
   return out;

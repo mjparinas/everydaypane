@@ -37,7 +37,9 @@ const LIST_TTL = 30 * 60_000;
 // Amazon turns cloud servers away now and then (a 503 robot page, seen 2026-11-17). So Amazon albums are listed rarely,
 // the last good list is kept and served while Amazon refuses, a refusal isn't retried for a while, and requests are
 // spaced out. This only waits and tries again later, as a 503 asks; it never disguises who is asking.
-const AMAZON_TTL = 6 * 60 * 60_000;
+// Amazon's tempLinks usually die within a few hours; keep the list shorter than that so the frame re-lists before
+// the CDN starts answering 404 for every picture.
+const AMAZON_TTL = 45 * 60_000;
 const RETRY_AFTER_FAILURE = 20 * 60_000;
 
 /** Waits between Amazon requests (tests make it instant). */
@@ -465,11 +467,25 @@ export async function photoImage(
     const now = Date.now();
     const failed = failures.get(key);
     if (failed && now - failed.at < RETRY_AFTER_FAILURE) return null;
+    const deadUrl = photo.url;
     const fresh = await cached(key, Math.max(0, now - startedAt), () => list(accountId, config, source), now);
-    if (fresh.stale) failures.set(key, { at: now, error: new Error("Amazon refused; showing the last list") });
+    if (fresh.stale) {
+      // Still the expired list — don't hit the same dead CDN URL again.
+      failures.set(key, { at: now, error: new Error("Amazon refused; showing the last list") });
+      return null;
+    }
     photo = fresh.value.find((p) => p.id === photoId) ?? null;
-    if (!photo) return null;
+    if (!photo || photo.url === deadUrl) {
+      // Re-list returned the same link (or dropped the photo): back off so every wall slide doesn't re-scrape Amazon.
+      failures.set(key, { at: now, error: new Error("Amazon link still expired") });
+      return null;
+    }
     r = await get(photo);
+    if ([400, 403, 404, 410].includes(r.status)) {
+      await r.body?.cancel().catch(() => undefined);
+      failures.set(key, { at: now, error: new Error(`Amazon answered ${r.status} after refresh`) });
+      return null;
+    }
   }
   if (!r.ok && !(photo.raw && r.status === 206)) {
     console.error(`[photos] photo ${source.kind} answered ${r.status} (${r.headers.get("content-type") ?? "no type"})`);

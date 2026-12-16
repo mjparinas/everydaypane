@@ -42,6 +42,8 @@ describe("shoppingOffline", () => {
 
     expect(readCache(s, cacheKey(null))?.items).toEqual([milk]);
     expect(readCache(s, cacheKey("tok-1"))?.items).toEqual([bread]);
+    expect(cacheKey("secret-token")).not.toContain("secret-token");
+    expect(cacheKey("tok-1")).not.toEqual(cacheKey("tok-2"));
 
     forgetShoppingCaches(s);
     expect(readCache(s, cacheKey(null))).toBeNull();

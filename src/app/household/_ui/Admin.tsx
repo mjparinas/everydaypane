@@ -78,6 +78,7 @@ const hashTab = (): Tab => {
 
 function SaveBar({ compact }: { compact?: boolean }) {
   const status = useAdmin((s) => s.status);
+  const version = useAdmin((s) => s.version);
   const save = useAdmin((s) => s.save);
   const reload = useAdmin((s) => s.reload);
   const discard = useAdmin((s) => s.discard);
@@ -109,15 +110,23 @@ function SaveBar({ compact }: { compact?: boolean }) {
 
   async function refreshDisplays() {
     setRefreshNote("");
-    const r = await fetch("/api/household/refresh/", { method: "POST" });
+    const r = await fetch("/api/household/refresh/", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ baseVersion: version }),
+    });
     const body = (await r.json().catch(() => ({}))) as { error?: string; version?: number };
     if (r.status === 402) {
       openUpgrade("refresh");
       setRefreshNote(body.error ?? "Instant refresh needs Household.");
       return;
     }
+    if (r.status === 409) {
+      setRefreshNote(body.error ?? "Someone else changed the dashboard. Reload before refreshing displays.");
+      return;
+    }
     // Refresh bumps the server version without changing the document; keep the working copy aligned so Publish
-    // does not look like someone else saved (Melvin, 2026-11-24).
+    // does not look like someone else saved (Melvin, 2026-11-24). Only adopt when our baseVersion still matched.
     if (r.ok && typeof body.version === "number") adoptVersion(body.version);
     setRefreshNote(r.ok ? "Told displays to reload." : (body.error ?? "Couldn't refresh displays."));
   }
