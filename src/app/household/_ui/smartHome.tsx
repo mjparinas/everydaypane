@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
-
 import type { DirectSmartProvider } from "@/lib/smartHome";
+
+import { statusStore } from "./statusStore";
 
 export interface SmartServiceStatus {
   configured: boolean;
@@ -17,9 +17,6 @@ export interface SmartProviderDetail extends SmartServiceStatus {
   devices: { id: string; name: string; sku?: string }[];
 }
 
-let pending: Promise<SmartHomeStatus> | null = null;
-const listeners = new Set<(s: SmartHomeStatus) => void>();
-
 const failed: SmartHomeStatus = {
   nest: { configured: false, connected: false, error: "Couldn't ask the server" },
   ecobee: { configured: false, connected: false, error: "Couldn't ask the server" },
@@ -29,32 +26,9 @@ const failed: SmartHomeStatus = {
   lifx: { configured: false, connected: false, error: "Couldn't ask the server" },
 };
 
-export function loadSmartHome(fresh = false): Promise<SmartHomeStatus> {
-  if (!pending || fresh) {
-    pending = fetch("/api/household/smart-home/")
-      .then((r) => (r.ok ? (r.json() as Promise<SmartHomeStatus>) : Promise.reject(new Error(String(r.status)))))
-      .catch(() => failed);
-    void pending.then((s) => listeners.forEach((l) => l(s)));
-  }
-  return pending;
-}
-
-export function useSmartHome(): SmartHomeStatus | null {
-  const [status, setStatus] = useState<SmartHomeStatus | null>(null);
-  useEffect(() => {
-    let live = true;
-    const on = (s: SmartHomeStatus) => {
-      if (live) setStatus(s);
-    };
-    listeners.add(on);
-    void loadSmartHome().then(on);
-    return () => {
-      live = false;
-      listeners.delete(on);
-    };
-  }, []);
-  return status;
-}
+const store = statusStore<SmartHomeStatus>("/api/household/smart-home/", failed);
+export const loadSmartHome = store.load;
+export const useSmartHome = store.use;
 
 export async function loadSmartProvider(provider: DirectSmartProvider): Promise<SmartProviderDetail> {
   const r = await fetch(`/api/household/smart-home/?provider=${provider}`);

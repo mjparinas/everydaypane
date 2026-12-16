@@ -13,7 +13,7 @@ import { systemHealth } from "@/server/adminSystem";
 import { addTask, completeTask, derivedTodo, hideTodo, listManualTasks } from "@/server/adminTodo";
 import { clearFlag, listFlags, setFlag } from "@/server/featureFlags";
 import { json, notFound, readJson } from "@/server/http";
-import { listHouseholdsForStaff } from "@/server/staffAccounts";
+import { listHouseholdsForStaff, staffHouseholdRow } from "@/server/staffAccounts";
 
 type Ctx = { params: Promise<{ action: string }> };
 
@@ -73,17 +73,7 @@ export async function GET(req: Request, ctx: Ctx) {
       const households = q ? await searchHouseholds(q) : await listHouseholdsForStaff();
       return json({
         staff: gate.staff,
-        households: households.map((h) => ({
-          id: h.id,
-          name: h.name,
-          plan: h.plan,
-          createdAt: h.createdAt,
-          deviceCount: h.deviceCount,
-          members: h.members,
-          hasStripe: Boolean(h.stripeCustomerId),
-          stripeCustomerId: h.stripeCustomerId,
-          stripeSubscriptionId: h.stripeSubscriptionId,
-        })),
+        households: households.map(staffHouseholdRow),
       });
     }
     case "flags":

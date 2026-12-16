@@ -1,6 +1,6 @@
 import { requireStaff, staffEnabled } from "@/server/adminAuth";
 import { json, notFound } from "@/server/http";
-import { listHouseholdsForStaff } from "@/server/staffAccounts";
+import { listHouseholdsForStaff, staffHouseholdRow } from "@/server/staffAccounts";
 
 /** Platform ops: every household (also available as GET /api/admin/households/). */
 export async function GET(req: Request) {
@@ -10,16 +10,6 @@ export async function GET(req: Request) {
   const households = await listHouseholdsForStaff();
   return json({
     staff: gate.staff,
-    households: households.map((h) => ({
-      id: h.id,
-      name: h.name,
-      plan: h.plan,
-      createdAt: h.createdAt,
-      deviceCount: h.deviceCount,
-      members: h.members,
-      hasStripe: Boolean(h.stripeCustomerId),
-      stripeCustomerId: h.stripeCustomerId,
-      stripeSubscriptionId: h.stripeSubscriptionId,
-    })),
+    households: households.map(staffHouseholdRow),
   });
 }

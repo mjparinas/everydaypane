@@ -1,8 +1,7 @@
 import "server-only";
 
-import { readCookie } from "./auth";
-import { safeEqual } from "./crypto";
 import { json, unauthorized } from "./http";
+import { finishOAuthCallback } from "./oauthCallback";
 import {
   clearedPhotoOAuthStateCookie,
   connectPhotoOAuth,
@@ -38,30 +37,13 @@ export async function startPhotoOAuth(service: PhotoOAuthService, req: Request):
   });
 }
 
-export async function finishPhotoOAuth(service: PhotoOAuthService, req: Request): Promise<Response> {
-  const session = await adminFor(req);
-  if (!session) return unauthorized();
-  const accountId = session.accountId;
-  const url = new URL(req.url);
-  const back = (result: string) =>
-    new Response(null, {
-      status: 303,
-      headers: {
-        Location: `/household/?${service}=${result}#settings/photos`,
-        "Set-Cookie": clearedPhotoOAuthStateCookie(),
-        "Cache-Control": "no-store",
-      },
-    });
-  const state = url.searchParams.get("state") ?? "";
-  const expected = readCookie(req, PHOTO_OAUTH_STATE) ?? "";
-  if (!state || !expected || !safeEqual(state, expected)) return back("expired");
-  const code = url.searchParams.get("code");
-  if (!code) return back("cancelled");
-  try {
-    await connectPhotoOAuth(accountId, service, code, photoOAuthRedirect(service, url.origin));
-  } catch (error) {
-    console.error(`${service} connection failed`, error);
-    return back("failed");
-  }
-  return back("connected");
+export function finishPhotoOAuth(service: PhotoOAuthService, req: Request): Promise<Response> {
+  return finishOAuthCallback(req, {
+    query: service,
+    hash: "#settings/photos",
+    stateCookie: PHOTO_OAUTH_STATE,
+    clearCookie: clearedPhotoOAuthStateCookie(),
+    logName: service,
+    connect: (accountId, code, origin) => connectPhotoOAuth(accountId, service, code, photoOAuthRedirect(service, origin)),
+  });
 }

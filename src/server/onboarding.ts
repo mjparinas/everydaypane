@@ -6,7 +6,6 @@ import { WIDGETS } from "@/lib/config/widgets";
 import { dueStep, liveSteps, ONBOARDING, ONBOARDING_SINCE, type SentStep } from "@/lib/onboarding";
 import { onboardingMail } from "@/lib/onboardingEmail";
 import { effectivePlan, isFreeWidgetType, type PlanId } from "@/lib/plans";
-import { zonedFormatter } from "@/lib/timeZone";
 import { dueTrialStep, TRIAL_STEPS, trialMail, type TrialUsage } from "@/lib/trialEmail";
 
 import { LEGACY_ACCOUNT_ID } from "./accounts";
@@ -14,9 +13,10 @@ import { getAutomations } from "./adminAutomations";
 import { gatherComebackDue } from "./comeback";
 import { loadConfig } from "./config";
 import { query, run } from "./db";
+import { dayNumber, localDay, localHour, sendClaimed, seriesMail, zoneLookup } from "./emailSeries";
 import { env } from "./env";
 import { flagsOff } from "./featureFlags";
-import { sendEmailBatch, type OutgoingMail } from "./mail";
+import type { OutgoingMail } from "./mail";
 
 // Sends the getting-started emails (src/lib/onboarding.ts) from the hourly job (/api/cron/admin/). Built for a busy
 // hour: one query finds every household still in the series with its admins, one finds what they've had, one finds
@@ -27,7 +27,6 @@ import { sendEmailBatch, type OutgoingMail } from "./mail";
 const KIND = "onboarding";
 /** Long enough for 18 emails a day apart with room for missed runs; older households drop out of the query. */
 const WINDOW_MS = 45 * 86_400_000;
-const BATCH = 100;
 
 function unsubscribeToken(email: string): string {
   const secret = env.sessionSecret();
@@ -64,19 +63,6 @@ interface Candidate {
 }
 
 const TRIAL_IDS = new Set<string>(TRIAL_STEPS);
-
-function localDay(at: number, timeZone: string): string {
-  const parts = zonedFormatter(timeZone, { year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(at);
-  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
-  return `${get("year")}-${get("month")}-${get("day")}`;
-}
-
-function localHour(at: number, timeZone: string): number {
-  const parts = zonedFormatter(timeZone, { hour: "2-digit", hourCycle: "h23" }).formatToParts(at);
-  return Number(parts.find((p) => p.type === "hour")?.value ?? "0");
-}
-
-const dayNumber = (day: string) => Math.round(Date.parse(`${day}T00:00:00Z`) / 86_400_000);
 
 /** What a household did with Household during its trial, for the trial-ending emails (src/lib/trialEmail.ts). */
 export async function trialUsage(accountId: string, since: number): Promise<TrialUsage> {
@@ -136,17 +122,9 @@ export async function runOnboarding(now = Date.now(), send: typeof fetch = fetch
   const off = await flagsOff(now);
   const steps = liveSteps((f) => !off.has(f));
   const allIds = new Set(ONBOARDING.map((s) => s.id));
-  const zones = new Map<string, string>();
   const due: { c: Candidate; mail: OutgoingMail; step: string }[] = [];
 
-  const zoneOf = async (accountId: string) => {
-    let tz = zones.get(accountId);
-    if (!tz) {
-      tz = (await loadConfig(accountId)).config.location.timeZone || "America/Vancouver";
-      zones.set(accountId, tz);
-    }
-    return tz;
-  };
+  const zoneOf = zoneLookup();
   const usages = new Map<string, TrialUsage>();
 
   const skipToday = new Set<string>();
@@ -179,11 +157,7 @@ export async function runOnboarding(now = Date.now(), send: typeof fetch = fetch
         due.push({
           c,
           step,
-          mail: {
-            to: c.email,
-            ...mail,
-            headers: { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
-          },
+          mail: seriesMail(c.email, unsub, mail),
         });
         skipToday.add(key);
         continue;
@@ -214,16 +188,12 @@ export async function runOnboarding(now = Date.now(), send: typeof fetch = fetch
     due.push({
       c,
       step: next.step.id,
-      mail: {
-        to: c.email,
-        ...mail,
-        headers: { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
-      },
+      mail: seriesMail(c.email, unsub, mail),
     });
     skipToday.add(key);
   }
 
-  const comebackDue = await gatherComebackDue(now, postal || "(postal address not set)", sentRows, zones, zoneOf, skipToday);
+  const comebackDue = await gatherComebackDue(now, postal || "(postal address not set)", sentRows, zoneOf, skipToday);
   for (const d of comebackDue)
     due.push({
       c: { account_id: d.c.account_id, plan: "free", created_at: 0, trial_ends_at: d.c.trial_ends_at, email: d.c.email },
@@ -231,39 +201,10 @@ export async function runOnboarding(now = Date.now(), send: typeof fetch = fetch
       mail: d.mail,
     });
 
-  let sent = 0;
-  for (let i = 0; i < due.length; i += BATCH) {
-    const chunk = due.slice(i, i + BATCH);
-    // Claim first; a row another run already holds means that one is sending it.
-    const mine: typeof chunk = [];
-    for (const d of chunk) {
-      const claimed = await run("INSERT OR IGNORE INTO onboarding_sends (account_id, email, step, sent_at) VALUES (?, ?, ?, ?)", [
-        d.c.account_id,
-        d.c.email,
-        d.step,
-        now,
-      ]);
-      if (claimed) mine.push(d);
-    }
-    if (!mine.length) continue;
+  const sent = await sendClaimed(due, now, send, (mine) => {
     const key = `onboarding-${mine.map((d) => `${d.c.account_id}:${d.step}`).join(",")}`;
-    const ok = await sendEmailBatch(
-      mine.map((d) => d.mail),
-      // Resend keeps idempotency keys a day; a hash keeps the key short however many are in the batch.
-      `onboarding-${createHmac("sha256", "onboarding").update(key).digest("base64url")}`,
-      send,
-    ).catch(() => false);
-    if (ok) {
-      sent += mine.length;
-    } else {
-      for (const d of mine)
-        await run("DELETE FROM onboarding_sends WHERE account_id = ? AND email = ? AND step = ? AND sent_at = ?", [
-          d.c.account_id,
-          d.c.email,
-          d.step,
-          now,
-        ]);
-    }
-  }
+    // Resend keeps idempotency keys a day; a hash keeps the key short however many are in the batch.
+    return `onboarding-${createHmac("sha256", "onboarding").update(key).digest("base64url")}`;
+  });
   return { sent };
 }
