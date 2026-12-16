@@ -2,9 +2,8 @@ import "server-only";
 
 import type { NativeSmartProvider } from "@/lib/smartHome";
 
-import { readCookie } from "./auth";
-import { safeEqual } from "./crypto";
 import { json, unauthorized } from "./http";
+import { finishOAuthCallback } from "./oauthCallback";
 import {
   clearedSmartStateCookie,
   connectSmartHome,
@@ -39,30 +38,13 @@ export async function startSmartHomeConnect(provider: NativeSmartProvider, req: 
   });
 }
 
-export async function finishSmartHomeConnect(provider: NativeSmartProvider, req: Request): Promise<Response> {
-  const session = await adminFor(req);
-  if (!session) return unauthorized();
-  const accountId = session.accountId;
-  const url = new URL(req.url);
-  const back = (result: string) =>
-    new Response(null, {
-      status: 303,
-      headers: {
-        Location: `/household/?${provider}=${result}#settings/smart-home`,
-        "Set-Cookie": clearedSmartStateCookie(),
-        "Cache-Control": "no-store",
-      },
-    });
-  const state = url.searchParams.get("state") ?? "";
-  const expected = readCookie(req, SMART_STATE_COOKIE) ?? "";
-  if (!state || !expected || !safeEqual(state, expected)) return back("expired");
-  const code = url.searchParams.get("code");
-  if (!code) return back("cancelled");
-  try {
-    await connectSmartHome(accountId, provider, code, smartRedirectUri(provider, url.origin));
-  } catch (error) {
-    console.error(`${provider} connection failed`, error);
-    return back("failed");
-  }
-  return back("connected");
+export function finishSmartHomeConnect(provider: NativeSmartProvider, req: Request): Promise<Response> {
+  return finishOAuthCallback(req, {
+    query: provider,
+    hash: "#settings/smart-home",
+    stateCookie: SMART_STATE_COOKIE,
+    clearCookie: clearedSmartStateCookie(),
+    logName: provider,
+    connect: (accountId, code, origin) => connectSmartHome(accountId, provider, code, smartRedirectUri(provider, origin)),
+  });
 }

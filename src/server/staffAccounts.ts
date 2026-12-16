@@ -54,3 +54,18 @@ export async function listHouseholdsForStaff(): Promise<StaffHousehold[]> {
     deviceCount: deviceBy.get(r.id) ?? 0,
   }));
 }
+
+/** A household as the platform admin's list shows it: the Stripe ids, but never the whole account row. */
+export function staffHouseholdRow(h: StaffHousehold) {
+  return {
+    id: h.id,
+    name: h.name,
+    plan: h.plan,
+    createdAt: h.createdAt,
+    deviceCount: h.deviceCount,
+    members: h.members,
+    hasStripe: Boolean(h.stripeCustomerId),
+    stripeCustomerId: h.stripeCustomerId,
+    stripeSubscriptionId: h.stripeSubscriptionId,
+  };
+}

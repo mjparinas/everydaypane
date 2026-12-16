@@ -6,6 +6,7 @@ import { KidsChores } from "@/components/KidsChores";
 import { MealPlanner } from "@/components/MealPlanner";
 import { MessageBoard } from "@/components/MessageBoard";
 import { ShoppingList } from "@/components/ShoppingList";
+import { TabIcon } from "@/components/TabIcon";
 import { Mark } from "@/components/Wordmark";
 
 // The family page and the kitchen edit page, one job at a time (Melvin, 2026-11-28: "do a pass over the edit screen
@@ -96,7 +97,7 @@ export function FamilyHome({
                   t === tab ? "text-brand" : "text-soft hover:text-ink"
                 }`}
               >
-                <TabIcon tab={t} />
+                <TabIcon tab={t} size={22} />
                 {LABELS[t]}
               </button>
             </li>
@@ -130,56 +131,4 @@ export function MoreSection({ id, title, hint, children }: { id: string; title: 
       {children}
     </section>
   );
-}
-
-function TabIcon({ tab }: { tab: FamilyTab }) {
-  const common = {
-    width: 22,
-    height: 22,
-    viewBox: "0 0 24 24",
-    fill: "none",
-    stroke: "currentColor",
-    strokeWidth: 2,
-    strokeLinecap: "round" as const,
-    strokeLinejoin: "round" as const,
-    "aria-hidden": true,
-  };
-  switch (tab) {
-    case "notes":
-      return (
-        <svg {...common}>
-          <path d="M4 5h16v11H8l-4 4z" />
-          <path d="M8 9h8M8 12h5" />
-        </svg>
-      );
-    case "shopping":
-      return (
-        <svg {...common}>
-          <path d="M5 8h14l-1.2 11H6.2z" />
-          <path d="M9 8V6a3 3 0 0 1 6 0v2" />
-        </svg>
-      );
-    case "meals":
-      return (
-        <svg {...common}>
-          <path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10" />
-          <path d="M17 21V3c-2 1-3 4-3 7h3" />
-        </svg>
-      );
-    case "chores":
-      return (
-        <svg {...common}>
-          <rect x="4" y="4" width="16" height="16" rx="3" />
-          <path d="m8.5 12 2.5 2.5 4.5-5" />
-        </svg>
-      );
-    case "more":
-      return (
-        <svg {...common}>
-          <circle cx="5" cy="12" r="1.2" />
-          <circle cx="12" cy="12" r="1.2" />
-          <circle cx="19" cy="12" r="1.2" />
-        </svg>
-      );
-  }
 }

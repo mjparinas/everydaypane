@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { ConfirmButton, Section, Select, Text } from "./fields";
+import { statusStore } from "./statusStore";
 
 // Settings › UniFi network (docs/unifi.md): saves a UniFi Site Manager API key (checked with UniFi first) and lists
 // the sites it can see. The key is never shown again; only whether one is saved.
@@ -13,35 +14,9 @@ export interface UnifiStatus {
   error: string;
 }
 
-let pending: Promise<UnifiStatus> | null = null;
-const listeners = new Set<(s: UnifiStatus) => void>();
-
-export function loadUnifi(fresh = false): Promise<UnifiStatus> {
-  if (!pending || fresh) {
-    pending = fetch("/api/household/unifi/")
-      .then((r) => (r.ok ? (r.json() as Promise<UnifiStatus>) : Promise.reject(new Error(String(r.status)))))
-      .catch(() => ({ connected: false, sites: [], error: "Couldn't ask the server" }));
-    void pending.then((s) => listeners.forEach((l) => l(s)));
-  }
-  return pending;
-}
-
-export function useUnifi(): UnifiStatus | null {
-  const [status, setStatus] = useState<UnifiStatus | null>(null);
-  useEffect(() => {
-    let live = true;
-    const on = (s: UnifiStatus) => {
-      if (live) setStatus(s);
-    };
-    listeners.add(on);
-    void loadUnifi().then(on);
-    return () => {
-      live = false;
-      listeners.delete(on);
-    };
-  }, []);
-  return status;
-}
+const store = statusStore<UnifiStatus>("/api/household/unifi/", { connected: false, sites: [], error: "Couldn't ask the server" });
+export const loadUnifi = store.load;
+export const useUnifi = store.use;
 
 export function UnifiPanel() {
   const status = useUnifi();

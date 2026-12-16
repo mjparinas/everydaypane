@@ -4,82 +4,19 @@ import { useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { musicFlag } from "@/lib/featureFlags";
 
-import { ConfirmButton, Section } from "./fields";
+import { Section } from "./fields";
 import { Flagged } from "./flags";
 import { loadMusic, useMusic, type ServiceStatus } from "./music";
+import { OAuthServiceCard } from "./OAuthServiceCard";
 
 // Spotify and Sonos without Home Assistant (Melvin, 2026-11-18: "build along side it"). Each account is connected once
 // here; music widgets then pick Spotify or a Sonos speaker as their source. Tokens stay on the server.
-
-const RESULTS: Record<string, string> = {
-  connected: "is connected. Add a Music widget to a view and pick it as the source.",
-  cancelled: "Connecting was cancelled.",
-  expired: "That took too long. Try connecting again.",
-  failed: "didn't accept the connection. Try again.",
-};
 
 const noop = () => () => undefined;
 const readResults = () => {
   const q = new URLSearchParams(window.location.search);
   return `${q.get("spotify") ?? ""}|${q.get("sonos") ?? ""}`;
 };
-
-function Service({
-  name,
-  service,
-  status,
-  result,
-  intro,
-  envNames,
-  onDisconnect,
-  children,
-}: {
-  name: string;
-  service: "spotify" | "sonos";
-  status: ServiceStatus | undefined;
-  result: string;
-  intro: string;
-  envNames: string;
-  onDisconnect: () => void;
-  children?: ReactNode;
-}) {
-  const said = RESULTS[result];
-  return (
-    <div className="grid gap-2 rounded-xl border border-line p-3">
-      <h3 className="font-semibold">{name}</h3>
-      {said && (
-        <p className="rounded-xl bg-bg p-3 text-sm" role="status">
-          {result === "connected" || result === "failed" ? `${name} ${said}` : said}
-        </p>
-      )}
-      {!status ? (
-        <p className="text-sm text-soft">Checking…</p>
-      ) : !status.configured ? (
-        <p className="text-sm text-soft">
-          {name} sign-in isn&rsquo;t set up on the server yet ({envNames} in Vercel). See docs/music.md.
-        </p>
-      ) : !status.connected ? (
-        <>
-          <p className="text-sm text-soft">{status.expired ? `${name} stopped accepting the connection. Connect it again.` : intro}</p>
-          <a className="btn-primary justify-self-start" href={`/api/music/${service}/connect/`}>
-            Connect {name}
-          </a>
-        </>
-      ) : (
-        <>
-          {status.error && <p className="text-sm text-bad">{status.error}</p>}
-          {children}
-          <div className="flex flex-wrap gap-2">
-            <a className="btn-ghost" href={`/api/music/${service}/connect/`}>
-              Use Another Account
-            </a>
-            <ConfirmButton label="Disconnect" onConfirm={onDisconnect} />
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
 
 export function MusicPanel() {
   const status = useMusic();
@@ -101,7 +38,7 @@ export function MusicPanel() {
       </p>
       {error && <p className="text-sm text-bad">{error}</p>}
       <Flagged name={musicFlag("spotify")}>
-        <Service
+        <MusicService
           name="Spotify"
           service="spotify"
           status={status?.spotify}
@@ -111,10 +48,10 @@ export function MusicPanel() {
           onDisconnect={() => void disconnect("spotify")}
         >
           <p className="text-sm text-soft">Connected. Music widgets with Spotify as their source follow whatever this account plays.</p>
-        </Service>
+        </MusicService>
       </Flagged>
       <Flagged name={musicFlag("sonos")}>
-        <Service
+        <MusicService
           name="Sonos"
           service="sonos"
           status={status?.sonos}
@@ -128,8 +65,38 @@ export function MusicPanel() {
               ? `Speakers: ${status.sonos.players.map((p) => p.name).join(", ")}.`
               : "Connected, but Sonos lists no speakers yet."}
           </p>
-        </Service>
+        </MusicService>
       </Flagged>
     </Section>
+  );
+}
+
+function MusicService({
+  name,
+  service,
+  envNames,
+  ...rest
+}: {
+  name: string;
+  service: "spotify" | "sonos";
+  status: ServiceStatus | undefined;
+  result: string;
+  intro: string;
+  envNames: string;
+  onDisconnect: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <OAuthServiceCard
+      name={name}
+      connectHref={`/api/music/${service}/connect/`}
+      connectedNote="Add a Music widget to a view and pick it as the source."
+      notConfigured={
+        <>
+          {name} sign-in isn&rsquo;t set up on the server yet ({envNames} in Vercel). See docs/music.md.
+        </>
+      }
+      {...rest}
+    />
   );
 }

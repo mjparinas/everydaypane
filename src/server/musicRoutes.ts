@@ -2,8 +2,6 @@ import "server-only";
 
 import type { MusicService } from "@/lib/display/types";
 
-import { readCookie } from "./auth";
-import { safeEqual } from "./crypto";
 import { json, unauthorized } from "./http";
 import {
   clearedMusicStateCookie,
@@ -15,6 +13,7 @@ import {
   musicStateCookie,
   newMusicState,
 } from "./musicAuth";
+import { finishOAuthCallback } from "./oauthCallback";
 import { adminFor } from "./viewer";
 
 // The sign-in round trip for Spotify and Sonos, shared by /api/music/<service>/connect/ and /callback/. The one-time
@@ -41,30 +40,13 @@ export async function startMusicConnect(service: MusicService, req: Request): Pr
   });
 }
 
-export async function finishMusicConnect(service: MusicService, req: Request): Promise<Response> {
-  const session = await adminFor(req);
-  if (!session) return unauthorized();
-  const accountId = session.accountId;
-  const url = new URL(req.url);
-  const back = (result: string) =>
-    new Response(null, {
-      status: 303,
-      headers: {
-        Location: `/household/?${service}=${result}#settings`,
-        "Set-Cookie": clearedMusicStateCookie(),
-        "Cache-Control": "no-store",
-      },
-    });
-  const state = url.searchParams.get("state") ?? "";
-  const expected = readCookie(req, MUSIC_STATE_COOKIE) ?? "";
-  if (!state || !expected || !safeEqual(state, expected)) return back("expired");
-  const code = url.searchParams.get("code");
-  if (!code) return back("cancelled");
-  try {
-    await connectMusic(accountId, service, code, musicRedirectUri(service, url.origin));
-  } catch (error) {
-    console.error(`${service} connection failed`, error);
-    return back("failed");
-  }
-  return back("connected");
+export function finishMusicConnect(service: MusicService, req: Request): Promise<Response> {
+  return finishOAuthCallback(req, {
+    query: service,
+    hash: "#settings",
+    stateCookie: MUSIC_STATE_COOKIE,
+    clearCookie: clearedMusicStateCookie(),
+    logName: service,
+    connect: (accountId, code, origin) => connectMusic(accountId, service, code, musicRedirectUri(service, origin)),
+  });
 }

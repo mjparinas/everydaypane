@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { ConfirmButton, Section, Text } from "./fields";
+import { statusStore } from "./statusStore";
 
 // Settings › EcoFlow (Melvin, 2026-11-21): the household's own key pair from developer.ecoflow.com, saved encrypted on
 // the server, and the devices those keys can see. Widgets pick devices from this list.
@@ -20,35 +21,9 @@ export interface EcoFlowStatus {
   error: string;
 }
 
-let pending: Promise<EcoFlowStatus> | null = null;
-const listeners = new Set<(s: EcoFlowStatus) => void>();
-
-export function loadEcoFlow(fresh = false): Promise<EcoFlowStatus> {
-  if (!pending || fresh) {
-    pending = fetch("/api/household/ecoflow/")
-      .then((r) => (r.ok ? (r.json() as Promise<EcoFlowStatus>) : Promise.reject(new Error(String(r.status)))))
-      .catch(() => ({ connected: false, devices: [], error: "Couldn't ask the server." }));
-    void pending.then((s) => listeners.forEach((l) => l(s)));
-  }
-  return pending;
-}
-
-export function useEcoFlow(): EcoFlowStatus | null {
-  const [status, setStatus] = useState<EcoFlowStatus | null>(null);
-  useEffect(() => {
-    let live = true;
-    const on = (s: EcoFlowStatus) => {
-      if (live) setStatus(s);
-    };
-    listeners.add(on);
-    void loadEcoFlow().then(on);
-    return () => {
-      live = false;
-      listeners.delete(on);
-    };
-  }, []);
-  return status;
-}
+const store = statusStore<EcoFlowStatus>("/api/household/ecoflow/", { connected: false, devices: [], error: "Couldn't ask the server." });
+export const loadEcoFlow = store.load;
+export const useEcoFlow = store.use;
 
 export function EcoFlowPanel() {
   const status = useEcoFlow();

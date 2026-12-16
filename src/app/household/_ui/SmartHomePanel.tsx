@@ -5,21 +5,16 @@ import { useState, useSyncExternalStore } from "react";
 import { smartHomeFlag } from "@/lib/featureFlags";
 import type { NativeSmartProvider } from "@/lib/smartHome";
 
-import { setAirthingsStatus, useAirthings } from "./airthings";
-import { setPoolStatus, usePools } from "./blueRiiot";
+import { setAirthingsStatus, useAirthings, type AirthingsStatus } from "./airthings";
+import { setPoolStatus, usePools, type PoolStatus } from "./blueRiiot";
 import { ConfirmButton, NumberInput, Section, Text, Toggle } from "./fields";
 import { Flagged } from "./flags";
+import { KeyConnectForm } from "./KeyConnectForm";
 import { LaundrySection } from "./LaundrySection";
+import { OAuthServiceCard } from "./OAuthServiceCard";
 import { SprinklersSection } from "./rachio";
 import { loadSmartHome, useSmartHome, type SmartServiceStatus } from "./smartHome";
 import { useAdmin } from "./store";
-
-const RESULTS: Record<string, string> = {
-  connected: "is connected. Add a Smart device tile, pick its provider and device.",
-  cancelled: "Connecting was cancelled.",
-  expired: "That took too long. Try connecting again.",
-  failed: "didn't accept the connection. Try again.",
-};
 
 const noop = () => () => undefined;
 const readResults = () => {
@@ -30,11 +25,9 @@ const readResults = () => {
 function ServiceBlock({
   name,
   provider,
-  status,
-  result,
   envNames,
   docs,
-  onDisconnect,
+  ...rest
 }: {
   name: string;
   provider: NativeSmartProvider;
@@ -44,41 +37,19 @@ function ServiceBlock({
   docs: string;
   onDisconnect: () => void;
 }) {
-  const said = RESULTS[result];
   return (
-    <div className="grid gap-2 rounded-xl border border-line p-3">
-      <h3 className="font-semibold">{name}</h3>
-      {said && (
-        <p className="rounded-xl bg-bg p-3 text-sm" role="status">
-          {result === "connected" || result === "failed" ? `${name} ${said}` : said}
-        </p>
-      )}
-      {!status ? (
-        <p className="text-sm text-soft">Checking…</p>
-      ) : !status.configured ? (
-        <p className="text-sm text-soft">
-          {name} sign-in isn&rsquo;t set up on the server yet ({envNames}). See {docs}.
-        </p>
-      ) : !status.connected ? (
+    <OAuthServiceCard
+      name={name}
+      connectHref={`/api/smart-home/${provider}/connect/`}
+      connectedNote="Add a Smart device tile, pick its provider and device."
+      notConfigured={
         <>
-          <p className="text-sm text-soft">
-            {status.expired
-              ? `${name} stopped accepting the connection. Connect it again.`
-              : `Sign in to list ${name} devices on the wall.`}
-          </p>
-          <a className="btn-primary justify-self-start" href={`/api/smart-home/${provider}/connect/`}>
-            Connect {name}
-          </a>
+          {name} sign-in isn&rsquo;t set up on the server yet ({envNames}). See {docs}.
         </>
-      ) : (
-        <div className="flex flex-wrap gap-2">
-          <a className="btn-ghost" href={`/api/smart-home/${provider}/connect/`}>
-            Use Another Account
-          </a>
-          <ConfirmButton label="Disconnect" onConfirm={onDisconnect} />
-        </div>
-      )}
-    </div>
+      }
+      intro={`Sign in to list ${name} devices on the wall.`}
+      {...rest}
+    />
   );
 }
 
@@ -383,26 +354,6 @@ function IndoorAirSection() {
   const status = useAirthings();
   const edit = useAdmin((s) => s.edit);
   const air = useAdmin((s) => s.config.integrations.smartHome.airthings);
-  const [clientId, setClientId] = useState("");
-  const [secret, setSecret] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  async function send(method: "PUT" | "DELETE") {
-    setBusy(true);
-    setError("");
-    const r = await fetch("/api/household/airthings/", {
-      method,
-      headers: { "Content-Type": "application/json" },
-      ...(method === "PUT" ? { body: JSON.stringify({ clientId: clientId.trim(), clientSecret: secret.trim() }) } : {}),
-    }).catch(() => null);
-    const body = (await r?.json().catch(() => null)) as { error?: string; configured?: boolean; devices?: [] } | null;
-    setBusy(false);
-    if (!r?.ok) return setError(body?.error || "Couldn't save that.");
-    setClientId("");
-    setSecret("");
-    setAirthingsStatus({ configured: body?.configured ?? false, devices: body?.devices ?? [], error: "" });
-  }
 
   return (
     <Section id="settings-indoor-air" title="Indoor Air (Airthings)">
@@ -411,36 +362,28 @@ function IndoorAirSection() {
         Integrations › API (read-only is enough) and paste it here; it is checked with Airthings and saved encrypted. A Wave only reaches
         the cloud through an Airthings hub or the phone app&rsquo;s Bluetooth sync — see docs/airthings.md.
       </p>
-      {!status ? (
-        <p className="text-sm text-soft">Checking…</p>
-      ) : status.configured ? (
-        <>
-          {status.error ? (
-            <p className="text-sm text-bad">{status.error}</p>
-          ) : (
-            <p className="text-sm" role="status">
-              Connected.{" "}
-              {status.devices.length
-                ? `Devices: ${status.devices.map((d) => d.name).join(", ")}.`
-                : "Airthings lists no devices for this client yet."}
-            </p>
-          )}
-          <div className="justify-self-start">
-            <ConfirmButton label="Disconnect Airthings" onConfirm={() => void send("DELETE")} />
-          </div>
-        </>
-      ) : null}
-      <Text label="Client ID" value={clientId} maxLength={100} onChange={setClientId} />
-      <Text label="Client Secret" type="password" value={secret} maxLength={200} onChange={setSecret} />
-      {error && <p className="text-sm text-bad">{error}</p>}
-      <button
-        type="button"
-        className="btn-ghost justify-self-start"
-        disabled={busy || !clientId.trim() || !secret.trim()}
-        onClick={() => void send("PUT")}
-      >
-        {busy ? "Checking…" : status?.configured ? "Replace API Client" : "Connect Airthings"}
-      </button>
+      <KeyConnectForm
+        url="/api/household/airthings/"
+        service="Airthings"
+        status={status}
+        connectedNote={
+          status?.devices.length
+            ? `Devices: ${status.devices.map((d) => d.name).join(", ")}.`
+            : "Airthings lists no devices for this client yet."
+        }
+        fields={[
+          { name: "clientId", label: "Client ID", maxLength: 100 },
+          { name: "clientSecret", label: "Client Secret", maxLength: 200, password: true },
+        ]}
+        replaceLabel="Replace API Client"
+        onSaved={(body) =>
+          setAirthingsStatus({
+            configured: Boolean(body.configured),
+            devices: (body.devices as AirthingsStatus["devices"]) ?? [],
+            error: "",
+          })
+        }
+      />
       <Toggle
         label="High Radon on the Alert Strip"
         checked={air.alertRadon}
@@ -474,26 +417,6 @@ function PoolSection() {
   const status = usePools();
   const edit = useAdmin((s) => s.edit);
   const pool = useAdmin((s) => s.config.integrations.smartHome.blueRiiot);
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  async function send(method: "PUT" | "DELETE") {
-    setBusy(true);
-    setError("");
-    const r = await fetch("/api/household/blueriiot/", {
-      method,
-      headers: { "Content-Type": "application/json" },
-      ...(method === "PUT" ? { body: JSON.stringify({ email: email.trim(), password }) } : {}),
-    }).catch(() => null);
-    const body = (await r?.json().catch(() => null)) as { error?: string; configured?: boolean; pools?: [] } | null;
-    setBusy(false);
-    if (!r?.ok) return setError(body?.error || "Couldn't save that.");
-    setEmail("");
-    setPassword("");
-    setPoolStatus({ configured: body?.configured ?? false, pools: body?.pools ?? [], error: "" });
-  }
 
   return (
     <Section id="settings-pool" title="Pool (Blue Riiot)">
@@ -502,33 +425,20 @@ function PoolSection() {
         password you use in the Blue Riiot app, the way community integrations do; they are checked with Blue Riiot and saved encrypted.
         It&rsquo;s unofficial, so a change on Blue Riiot&rsquo;s side can break it — see docs/blue-riiot.md.
       </p>
-      {!status ? (
-        <p className="text-sm text-soft">Checking…</p>
-      ) : status.configured ? (
-        <>
-          {status.error ? (
-            <p className="text-sm text-bad">{status.error}</p>
-          ) : (
-            <p className="text-sm" role="status">
-              Connected. {status.pools.length ? `Pools: ${status.pools.map((p) => p.name).join(", ")}.` : "Blue Riiot lists no pools yet."}
-            </p>
-          )}
-          <div className="justify-self-start">
-            <ConfirmButton label="Disconnect Blue Riiot" onConfirm={() => void send("DELETE")} />
-          </div>
-        </>
-      ) : null}
-      <Text label="Blue Riiot Email" value={email} maxLength={200} onChange={setEmail} />
-      <Text label="Blue Riiot Password" type="password" value={password} maxLength={200} onChange={setPassword} />
-      {error && <p className="text-sm text-bad">{error}</p>}
-      <button
-        type="button"
-        className="btn-ghost justify-self-start"
-        disabled={busy || !email.trim() || !password}
-        onClick={() => void send("PUT")}
-      >
-        {busy ? "Checking…" : status?.configured ? "Replace Sign-In" : "Connect Blue Riiot"}
-      </button>
+      <KeyConnectForm
+        url="/api/household/blueriiot/"
+        service="Blue Riiot"
+        status={status}
+        connectedNote={status?.pools.length ? `Pools: ${status.pools.map((p) => p.name).join(", ")}.` : "Blue Riiot lists no pools yet."}
+        fields={[
+          { name: "email", label: "Blue Riiot Email", maxLength: 200 },
+          { name: "password", label: "Blue Riiot Password", maxLength: 200, password: true, raw: true },
+        ]}
+        replaceLabel="Replace Sign-In"
+        onSaved={(body) =>
+          setPoolStatus({ configured: Boolean(body.configured), pools: (body.pools as PoolStatus["pools"]) ?? [], error: "" })
+        }
+      />
       <Toggle
         label="Pool Water Out of Range on the Alert Strip"
         checked={pool.alerts}
