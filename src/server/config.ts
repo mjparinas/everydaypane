@@ -166,10 +166,11 @@ export async function saveConfig(accountId: string, input: unknown, baseVersion:
 export async function touchConfig(accountId: string, now = Date.now(), expectedVersion?: number): Promise<number | null> {
   await ensureAccountsSeeded();
   if (expectedVersion !== undefined) {
-    const changed = await run(
-      "UPDATE account_config SET version = version + 1, updated_at = ? WHERE account_id = ? AND version = ?",
-      [now, accountId, expectedVersion],
-    );
+    const changed = await run("UPDATE account_config SET version = version + 1, updated_at = ? WHERE account_id = ? AND version = ?", [
+      now,
+      accountId,
+      expectedVersion,
+    ]);
     return changed === 1 ? expectedVersion + 1 : null;
   }
   const changed = await run("UPDATE account_config SET version = version + 1, updated_at = ? WHERE account_id = ?", [now, accountId]);

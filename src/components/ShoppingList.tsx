@@ -86,9 +86,7 @@ export function ShoppingList() {
 
   /** Pending queued while a sync was replaying older ones — keep them so ticks/adds aren't wiped. */
   function mergePending(replayed: PendingChange[], started: PendingChange[]): PendingChange[] {
-    const startedKeys = new Set(
-      started.map((p) => (p.kind === "add" ? `add:${p.key}` : `done:${p.id}:${p.done}`)),
-    );
+    const startedKeys = new Set(started.map((p) => (p.kind === "add" ? `add:${p.key}` : `done:${p.id}:${p.done}`)));
     const arrived = pendingRef.current.filter((p) => !startedKeys.has(p.kind === "add" ? `add:${p.key}` : `done:${p.id}:${p.done}`));
     return [...replayed, ...arrived];
   }
@@ -189,7 +187,9 @@ export function ShoppingList() {
             setOffline(false);
             setError("");
             if (replay.failed > 0) {
-              setNote(replay.failed === 1 ? "1 offline change couldn't be synced." : `${replay.failed} offline changes couldn't be synced.`);
+              setNote(
+                replay.failed === 1 ? "1 offline change couldn't be synced." : `${replay.failed} offline changes couldn't be synced.`,
+              );
             }
             continue;
           }

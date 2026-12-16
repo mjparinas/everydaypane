@@ -73,7 +73,10 @@ export async function featureOn(name: string): Promise<boolean> {
 /** The settings a display (and every display feed) works from: `loadConfig` with switched-off integrations dropped. */
 export async function loadDisplayConfig(
   accountId: string,
-  opts: { fresh?: boolean; /** When false, leave Household widgets intact (state/preview apply lockForFree themselves). */ lockFree?: boolean } = {},
+  opts: {
+    fresh?: boolean;
+    /** When false, leave Household widgets intact (state/preview apply lockForFree themselves). */ lockFree?: boolean;
+  } = {},
 ): Promise<StoredConfig> {
   // Displays must not silently run a blank default over a corrupt document — loadConfig throws ConfigCorruptError.
   const [stored, off, plan] = await Promise.all([
