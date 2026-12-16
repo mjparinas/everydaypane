@@ -239,4 +239,13 @@ describe("rewards and PIN", () => {
     expect(await setChoreDone(LEGACY_ACCOUNT_ID, config, { chore: "bed", person: "ana", done: false, pin: "1234" }, WED)).toBe("ok");
     expect(await verifyChoresPin(LEGACY_ACCOUNT_ID, "1234")).toBe(true);
   });
+
+  it("ignores a stale pinSet flag when no PIN secret is stored", async () => {
+    const config = withChores();
+    config.chores.pinSet = true;
+    await setChoreDone(LEGACY_ACCOUNT_ID, config, { chore: "bed", person: "ana", done: true }, WED);
+    expect(await setChoreDone(LEGACY_ACCOUNT_ID, config, { chore: "bed", person: "ana", done: false }, WED)).toBe("ok");
+    const board = await choreBoard(LEGACY_ACCOUNT_ID, config, WED);
+    expect(board.pinSet).toBe(false);
+  });
 });

@@ -186,21 +186,40 @@ const mountIdleView: MountIdleView = (into, viewId) => {
   const idle = h("div", { class: "stage idle-stage", style: stageGridStyle(view) });
   into.append(idle);
   const ctx = ctxFor(p);
-  const period = currentPeriod(p.schedule, new Date(), p.location.timeZone, sun);
-  const stops: Cleanup[] = [];
-  for (const placed of placeWidgets(view.widgets.filter((w) => widgetVisible(w, period)))) {
-    const w = placed.widget;
-    const cell = h("section", { class: cellClass(placed), style: cellStyle(w), "aria-label": w.title ?? w.type });
-    idle.append(cell);
-    try {
-      stops.push(mountWidget(cell, w, ctx));
-    } catch (e) {
-      cell.textContent = "This widget couldn't load.";
-      report(e instanceof Error ? e.message : String(e), e instanceof Error ? e.stack : undefined);
+  let period = currentPeriod(p.schedule, new Date(), p.location.timeZone, sun);
+  let stops: Cleanup[] = [];
+
+  const mountPeriod = (next: typeof period) => {
+    for (const stop of stops) stop();
+    stops = [];
+    idle.replaceChildren();
+    for (const placed of placeWidgets(view.widgets.filter((w) => widgetVisible(w, next)))) {
+      const w = placed.widget;
+      const cell = h("section", { class: cellClass(placed), style: cellStyle(w), "aria-label": w.title ?? w.type });
+      idle.append(cell);
+      try {
+        stops.push(mountWidget(cell, w, ctx));
+      } catch (e) {
+        cell.textContent = "This widget couldn't load.";
+        report(e instanceof Error ? e.message : String(e), e instanceof Error ? e.stack : undefined);
+      }
     }
-  }
+  };
+
+  mountPeriod(period);
+  // Remount when the part of day changes so visiblePeriods widgets appear or leave while the saver is up.
+  const periodWatch = window.setInterval(() => {
+    const live = payload;
+    if (!live) return;
+    const next = currentPeriod(live.schedule, new Date(), live.location.timeZone, sun);
+    if (next === period) return;
+    period = next;
+    mountPeriod(next);
+    render();
+  }, 15_000);
   render();
   return () => {
+    window.clearInterval(periodWatch);
     for (const stop of stops) stop();
     idle.remove();
     // The saver is already off here (saver.ts), so this puts the dashboard's own colours back.

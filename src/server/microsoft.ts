@@ -202,9 +202,10 @@ function trimEvent(raw: unknown, calendar: { id?: string; name: string; color: s
   const allDay = e.data.isAllDay === true || Boolean(e.data.start?.date);
   const s = e.data.start?.dateTime ?? e.data.start?.date;
   if (!s) return null;
+  // Graph all-day events usually send dateTime (midnight), not date — use both so a Mon–Wed trip keeps every day.
   const en = e.data.end?.dateTime ?? e.data.end?.date ?? s;
   const start = allDay ? s.slice(0, 10) : new Date(s).toISOString();
-  const end = allDay ? (e.data.end?.date ?? s).slice(0, 10) : new Date(en).toISOString();
+  const end = allDay ? en.slice(0, 10) : new Date(en).toISOString();
   return {
     id: e.data.id,
     title: (e.data.subject ?? "Busy").slice(0, 120),

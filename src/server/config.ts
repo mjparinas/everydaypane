@@ -6,6 +6,7 @@ import { unifyFamilyMembers } from "@/lib/familyPeople";
 
 import { accountById, ensureAccountsSeeded, LEGACY_ACCOUNT_ID } from "./accounts";
 import { pruneAvatarPhotos } from "./avatarPhotos";
+import { choresPinSet } from "./chorePin";
 import { pruneCountdownPhotos } from "./countdownPhotos";
 import { query, run } from "./db";
 import { publicHaUrl, sameHaUrl } from "./haUrl";
@@ -103,6 +104,10 @@ export async function saveConfig(accountId: string, input: unknown, baseVersion:
   const parsed = configSchema.safeParse(input);
   if (!parsed.success) return { ok: false, status: 422, error: "The dashboard settings aren't valid", issues: parsed.error.issues };
   unifyFamilyMembers(parsed.data);
+  // pinSet without a stored hash would lock uncheck/redeem; keep the flag aligned with the secret.
+  if (parsed.data.chores.pinSet && !(await choresPinSet(accountId))) {
+    parsed.data.chores.pinSet = false;
+  }
   const haUrl = parsed.data.integrations.homeAssistant.url;
   if (haUrl && !publicHaUrl(haUrl)) {
     return { ok: false, status: 422, error: "Home Assistant needs a public https address." };
@@ -155,9 +160,19 @@ export async function saveConfig(accountId: string, input: unknown, baseVersion:
 /**
  * Bumps the version without changing the document, so displays reload (e.g. Refresh displays). Returns the new
  * version so the household panel can keep its working copy in sync — otherwise the next Publish looks stale.
+ * When `expectedVersion` is set, only bumps if that is still the latest (so Refresh cannot adopt a version onto a
+ * draft that another editor already overwrote).
  */
-export async function touchConfig(accountId: string, now = Date.now()): Promise<number> {
+export async function touchConfig(accountId: string, now = Date.now(), expectedVersion?: number): Promise<number | null> {
   await ensureAccountsSeeded();
+  if (expectedVersion !== undefined) {
+    const changed = await run("UPDATE account_config SET version = version + 1, updated_at = ? WHERE account_id = ? AND version = ?", [
+      now,
+      accountId,
+      expectedVersion,
+    ]);
+    return changed === 1 ? expectedVersion + 1 : null;
+  }
   const changed = await run("UPDATE account_config SET version = version + 1, updated_at = ? WHERE account_id = ?", [now, accountId]);
   if (changed === 0) {
     await run("INSERT INTO account_config (account_id, json, version, updated_at) VALUES (?, ?, 1, ?)", [

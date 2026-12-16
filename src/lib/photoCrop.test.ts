@@ -19,4 +19,11 @@ describe("photo crop", () => {
     expect(next.x).toBe(10);
     expect(next.y).toBe(10);
   });
+
+  it("keeps a locked aspect when the crop hits an edge", () => {
+    const next = resizeCrop({ x: 150, y: 10, w: 40, h: 40 }, "se", 80, 0, 200, 200, 1);
+    expect(next.w).toBeCloseTo(next.h);
+    expect(next.x + next.w).toBeLessThanOrEqual(200);
+    expect(next.y + next.h).toBeLessThanOrEqual(200);
+  });
 });

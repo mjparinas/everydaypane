@@ -299,8 +299,29 @@ export function ChoresPanel() {
       <Toggle
         label="PIN Required on the Wall"
         checked={pinSet}
-        hint="Turn off after clearing the PIN below. Save after changing this."
-        onChange={(v) => edit((c) => void (c.chores.pinSet = v))}
+        hint="Set or clear a PIN below. This stays in sync with the saved PIN; Publish after changing it."
+        onChange={(v) => {
+          if (v && !pinSet) {
+            setPinMsg("Enter a four-digit PIN below to turn this on.");
+            return;
+          }
+          if (!v) {
+            void (async () => {
+              const r = await fetch("/api/household/chores/pin/", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ pin: null }),
+              });
+              if (!r.ok) return setPinMsg("Couldn't clear the PIN.");
+              edit((c) => {
+                c.chores.pinSet = false;
+              });
+              setPinMsg("PIN cleared. Publish to update displays.");
+            })();
+            return;
+          }
+          edit((c) => void (c.chores.pinSet = v));
+        }}
       />
       <form
         className="flex flex-wrap items-end gap-2"
@@ -320,7 +341,7 @@ export function ChoresPanel() {
               c.chores.pinSet = Boolean(pin);
             });
             setPinDraft("");
-            setPinMsg(pin ? "PIN saved. Press Save to update displays." : "PIN cleared.");
+            setPinMsg(pin ? "PIN saved. Publish to update displays." : "PIN cleared. Publish to update displays.");
           })();
         }}
       >

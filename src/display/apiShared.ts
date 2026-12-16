@@ -10,5 +10,6 @@ const api = () => (globalThis as { __epApi?: typeof Api }).__epApi!;
 export const subscribe: typeof Api.subscribe = (...a) => api().subscribe(...a);
 export const refresh: typeof Api.refresh = (...a) => api().refresh(...a);
 export const send: typeof Api.send = (...a) => api().send(...a);
+export const sendJson: typeof Api.sendJson = (...a) => api().sendJson(...a);
 export const sendExplained: typeof Api.sendExplained = (...a) => api().sendExplained(...a);
 export const imageUrl: typeof Api.imageUrl = (...a) => api().imageUrl(...a);

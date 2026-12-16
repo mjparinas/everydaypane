@@ -154,6 +154,12 @@ function ClerkSignInForm({
     }
   }
 
+  function clerkError(result: unknown, fallback: string): Error | null {
+    if (!result || typeof result !== "object") return null;
+    const err = (result as { error?: { message?: string } | null }).error;
+    return err ? new Error(err.message || fallback) : null;
+  }
+
   async function sendCode(e: React.FormEvent) {
     e.preventDefault();
     if (!signIn || !signUp) return;
@@ -167,7 +173,9 @@ function ClerkSignInForm({
           unsafeMetadata: { householdName: name.trim() || "Home" },
         });
         if (error) throw new Error(error.message);
-        await signUp.verifications.sendEmailCode();
+        const sent = await signUp.verifications.sendEmailCode();
+        const sendErr = clerkError(sent, "Couldn't send a code. Try again.");
+        if (sendErr) throw sendErr;
         setFlow("signup");
       } else {
         const { error } = await signIn.create({ identifier: address });
@@ -178,10 +186,14 @@ function ClerkSignInForm({
             unsafeMetadata: { householdName: name.trim() || "Home" },
           });
           if (created.error) throw new Error(created.error.message);
-          await signUp.verifications.sendEmailCode();
+          const sent = await signUp.verifications.sendEmailCode();
+          const sendErr = clerkError(sent, "Couldn't send a code. Try again.");
+          if (sendErr) throw sendErr;
           setFlow("signup");
         } else {
-          await signIn.emailCode.sendCode({ emailAddress: address });
+          const sent = await signIn.emailCode.sendCode({ emailAddress: address });
+          const sendErr = clerkError(sent, "Couldn't send a code. Try again.");
+          if (sendErr) throw sendErr;
           setFlow("signin");
         }
       }
@@ -200,7 +212,9 @@ function ClerkSignInForm({
     setMessage(undefined);
     try {
       if (flow === "signup") {
-        await signUp.verifications.verifyEmailCode({ code: code.trim() });
+        const verified = await signUp.verifications.verifyEmailCode({ code: code.trim() });
+        const verifyErr = clerkError(verified, "Wrong code. Try again.");
+        if (verifyErr) throw verifyErr;
         await finalizeSignUp();
         if (signUp.status !== "complete") {
           setPhase("error");
@@ -208,7 +222,9 @@ function ClerkSignInForm({
         }
         return;
       }
-      await signIn.emailCode.verifyCode({ code: code.trim() });
+      const verified = await signIn.emailCode.verifyCode({ code: code.trim() });
+      const verifyErr = clerkError(verified, "Wrong code. Try again.");
+      if (verifyErr) throw verifyErr;
       await finalizeSignIn();
       if (signIn.status !== "complete") {
         setPhase("error");

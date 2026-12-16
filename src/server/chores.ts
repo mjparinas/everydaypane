@@ -8,7 +8,7 @@ import type { DashboardConfig } from "@/lib/config/schema";
 import type { ChoresData } from "@/lib/display/types";
 
 import { markChanged } from "./changes";
-import { verifyChoresPin } from "./chorePin";
+import { choresPinSet, verifyChoresPin } from "./chorePin";
 import { randomToken } from "./crypto";
 import { query, run } from "./db";
 
@@ -43,7 +43,9 @@ async function redeemedThisWeek(
 /** Today's chart for the chores widget, in the dashboard's time zone. */
 export async function choreBoard(accountId: string, config: DashboardConfig, now = Date.now()): Promise<ChoresData> {
   const today = localDate(now, config.location.timeZone);
-  const { people, items, rewards, pinSet } = config.chores;
+  const { people, items, rewards } = config.chores;
+  // Secret presence is the source of truth; config.chores.pinSet can lag Set/Clear PIN until Publish.
+  const pinSet = await choresPinSet(accountId);
   const due = dueOn(people, items, today);
   const monday = weekStart(today);
   const rows = await query<Row>(
@@ -105,7 +107,7 @@ export async function setChoreDone(
     (d) => d.choreId === input.chore && d.personId === input.person,
   );
   if (!allowed || !chore || !isDue) return "forbidden";
-  if (!input.done && config.chores.pinSet) {
+  if (!input.done && (await choresPinSet(accountId))) {
     const pin = input.pin ?? "";
     if (!(await verifyChoresPin(accountId, pin))) return "pin";
   }
@@ -139,7 +141,7 @@ export async function redeemChoreReward(
   const reward = config.chores.rewards.find((r) => r.id === input.reward);
   const person = config.chores.people.find((p) => p.id === input.person);
   if (!allowed || !reward || !person) return "forbidden";
-  if (config.chores.pinSet) {
+  if (await choresPinSet(accountId)) {
     const pin = input.pin ?? "";
     if (!(await verifyChoresPin(accountId, pin))) return "pin";
   }

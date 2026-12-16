@@ -108,6 +108,30 @@ describe("calendar links: reading iCal", () => {
     expect(parseIcal(ICS, link, "2027-03-01", "2027-04-01", zone)).toEqual([]);
   });
 
+  it("still reaches today for a long-running daily series that began years ago", () => {
+    const old = `BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+UID:old@test
+SUMMARY:Daily standup
+DTSTART:20100101T170000Z
+DTEND:20100101T173000Z
+RRULE:FREQ=DAILY
+END:VEVENT
+END:VCALENDAR`.replace(/\n/g, "\r\n");
+    const days = parseIcal(old, link, "2026-11-20", "2026-11-25", "UTC");
+    // A day either side of the feed window is included (same as Google).
+    expect(days.map((e) => e.start.slice(0, 10))).toEqual([
+      "2026-11-19",
+      "2026-11-20",
+      "2026-11-21",
+      "2026-11-22",
+      "2026-11-23",
+      "2026-11-24",
+      "2026-11-25",
+    ]);
+  });
+
   it("accepts https and webcal addresses only, and never private ones", () => {
     expect(normaliseIcalUrl("webcal://calendar.google.com/calendar/ical/x/basic.ics")).toEqual({
       url: "https://calendar.google.com/calendar/ical/x/basic.ics",

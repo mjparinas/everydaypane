@@ -30,6 +30,16 @@ describe("shared kitchen timers", () => {
     expect(await listSharedTimers(account.id)).toEqual([]);
   });
 
+  it("refuses a seventh concurrent start under the cap", async () => {
+    const account = await createAccount("Timers full", "timers-full@example.com");
+    const starts = await Promise.all(
+      Array.from({ length: 8 }, (_, i) => startSharedTimer(account.id, { label: `T${i}`, seconds: 60, by: "timers-full@example.com" })),
+    );
+    expect(starts.filter((t) => t !== "full")).toHaveLength(6);
+    expect(starts.filter((t) => t === "full")).toHaveLength(2);
+    expect(await listSharedTimers(account.id)).toHaveLength(6);
+  });
+
   it("sweeps a finished timer through mobile_devices push once", async () => {
     vi.stubEnv("FCM_SERVICE_ACCOUNT", JSON.stringify({ project_id: "p", client_email: "x@p.iam.gserviceaccount.com", private_key: "bad" }));
     const account = await createAccount("Timers push home", "timers-push@example.com");

@@ -8,7 +8,8 @@ export const runtime = "nodejs";
 /** Long enough for a quiet long-poll on Vercel without sitting forever. */
 export const maxDuration = 30;
 
-const WAIT_MS = 22_000;
+/** Leave headroom under maxDuration for auth, Turso connect, and the last versions() read (slow connects were timing out at 30s). */
+const WAIT_MS = 15_000;
 /** Poll every 2.5s (Melvin, 2026-11-26): cuts idle DB reads by 60% while keeping wall updates ~1.25s on average. */
 const TICK_MS = 2_500;
 
@@ -38,7 +39,10 @@ export async function GET(req: Request) {
   const firstLook = !seen && params.get("feeds") === "1";
   if (!firstLook) {
     while (now.config <= since && (!seen || changedFeeds(seen, now.feeds).length === 0) && Date.now() < deadline && !req.signal.aborted) {
-      await new Promise((r) => setTimeout(r, TICK_MS));
+      const left = deadline - Date.now();
+      if (left <= 0) break;
+      await new Promise((r) => setTimeout(r, Math.min(TICK_MS, left)));
+      if (Date.now() >= deadline || req.signal.aborted) break;
       now = await versions(accountId);
     }
   }

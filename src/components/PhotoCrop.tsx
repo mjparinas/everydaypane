@@ -208,23 +208,36 @@ function CropEditor({
   );
 }
 
-/** Opens a crop step for each chosen picture. Resolves null when that picture is skipped. */
+/** Opens a crop step for each chosen picture. Resolves null when that picture is skipped. Queues when one is open. */
 export function usePhotoCrop() {
   const [ask, setAsk] = useState<Ask | null>(null);
+  const askRef = useRef<Ask | null>(null);
+  const queueRef = useRef<Ask[]>([]);
+
+  function showNext(next: Ask | null) {
+    askRef.current = next;
+    setAsk(next);
+  }
 
   function askCrop(file: File, opts?: { aspect?: number | null; title?: string }): Promise<Blob | null> {
-    return new Promise((resolve) => setAsk({ file, aspect: opts?.aspect ?? null, title: opts?.title ?? "Crop Photo", resolve }));
+    return new Promise((resolve) => {
+      const next: Ask = { file, aspect: opts?.aspect ?? null, title: opts?.title ?? "Crop Photo", resolve };
+      if (askRef.current) queueRef.current.push(next);
+      else showNext(next);
+    });
   }
 
   async function finish(askNow: Ask, box: CropBox | "whole" | null) {
-    setAsk(null);
-    if (box === null) return askNow.resolve(null);
-    if (box === "whole") return askNow.resolve(askNow.file);
-    try {
-      askNow.resolve(await cropPicture(askNow.file, box));
-    } catch {
-      askNow.resolve(askNow.file);
+    if (box === null) askNow.resolve(null);
+    else if (box === "whole") askNow.resolve(askNow.file);
+    else {
+      try {
+        askNow.resolve(await cropPicture(askNow.file, box));
+      } catch {
+        askNow.resolve(askNow.file);
+      }
     }
+    showNext(queueRef.current.shift() ?? null);
   }
 
   const dialog = ask ? (

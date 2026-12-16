@@ -2,7 +2,8 @@ import { z } from "zod";
 
 import { choreBoard, choresTag, redeemChoreReward, setChoreDone } from "@/server/chores";
 import { loadConfig } from "@/server/config";
-import { allowFamilyMutation, familyEditorAccountId, familyEditorFor } from "@/server/familyAuth";
+import { rateLimit } from "@/server/db";
+import { allowFamilyMutation, familyEditorAccountId, familyEditorFor, familyEditorKey } from "@/server/familyAuth";
 import { json, readJson, unauthorized } from "@/server/http";
 
 // Kids chores phone API (Melvin, 2026-11-23): same chart as the wall, for `/family/chores/` and `/d/<token>/chores/`.
@@ -41,6 +42,9 @@ export async function POST(req: Request) {
   const editor = await familyEditorFor(req);
   if (!editor) return unauthorized();
   if (!allowFamilyMutation(req, editor)) return json({ error: "Not allowed" }, 403);
+  if (!(await rateLimit(`chores:${familyEditorKey(editor)}`, 180, 60 * 60_000))) {
+    return json({ error: "That's a lot of ticks. Try again later." }, 429);
+  }
   const accountId = familyEditorAccountId(editor);
   const config = (await loadConfig(accountId)).config;
   const raw = await readJson(req, 1000).catch(() => null);

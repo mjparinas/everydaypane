@@ -39,6 +39,12 @@ describe("familyEditorFor", () => {
     expect(fromDisplay.device.id).toBe(device.id);
     expect(familyEditorKey(fromDisplay)).toBe(`display:${device.id}`);
     expect(familyEditorIsAdmin(fromDisplay)).toBe(false);
+
+    // Kitchen edit QR wins over a signed-in session so a parent scanning another home does not write home.
+    const both = await familyEditorFor(req("/api/meals/", { headers: { cookie: family, "x-display-token": token } }));
+    expect(both?.kind).toBe("display");
+    if (both?.kind !== "display") return;
+    expect(both.device.id).toBe(device.id);
   });
 
   it("lets a display token read and write meals, shopping and messages", async () => {
