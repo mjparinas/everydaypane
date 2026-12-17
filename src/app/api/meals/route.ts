@@ -5,8 +5,9 @@ import { MEAL_SLOTS, normalizeRepeat, type MealRepeat } from "@/lib/meals";
 import { loadConfig } from "@/server/config";
 import { rateLimit } from "@/server/db";
 import { allowFamilyMutation, familyEditorAccountId, familyEditorFor, familyEditorKey } from "@/server/familyAuth";
-import { json, readJson, unauthorized } from "@/server/http";
+import { json, paymentRequired, readJson, unauthorized } from "@/server/http";
 import { deleteMealRule, MEAL_MAX, mealPlan, recentMeals, setMeal, updateMealRuleText, upsertMealRule } from "@/server/meals";
+import { requirePaidPlan } from "@/server/planGates";
 
 // The meal planner, for anyone signed in (admins and FAMILY_EMAILS) or a phone that opened `/d/<token>/edit/`.
 // PUT can set a one-off day, create/update a recurring cadence, change a series' text, or stop a series.
@@ -22,6 +23,8 @@ export async function GET(req: Request) {
   const editor = await familyEditorFor(req);
   if (!editor) return unauthorized();
   const accountId = familyEditorAccountId(editor);
+  const gate = await requirePaidPlan(accountId, "meals");
+  if (!gate.ok) return paymentRequired(gate.error);
   const today = localDate(Date.now(), (await loadConfig(accountId)).config.location.timeZone);
   const url = new URL(req.url);
   const from = isoDate.safeParse(url.searchParams.get("from"));
@@ -48,6 +51,8 @@ export async function PUT(req: Request) {
   const editor = await familyEditorFor(req);
   if (!editor) return unauthorized();
   if (!allowFamilyMutation(req, editor)) return json({ error: "Not allowed" }, 403);
+  const paid = await requirePaidPlan(familyEditorAccountId(editor), "meals");
+  if (!paid.ok) return paymentRequired(paid.error);
   const accountId = familyEditorAccountId(editor);
   const key = familyEditorKey(editor);
   if (!(await rateLimit(`meals:${key}`, 300, 60 * 60_000))) return json({ error: "That's a lot of changes. Try again later." }, 429);

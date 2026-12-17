@@ -3,8 +3,9 @@ import { z } from "zod";
 import { accountById } from "@/server/accounts";
 import { rateLimit } from "@/server/db";
 import { allowFamilyMutation, familyEditorAccountId, familyEditorFor, familyEditorIsAdmin, familyEditorKey } from "@/server/familyAuth";
-import { json, readJson, unauthorized } from "@/server/http";
+import { json, paymentRequired, readJson, unauthorized } from "@/server/http";
 import { listMessages, MESSAGE_COLOURS, postMessage, type Message } from "@/server/messages";
+import { requirePaidPlan } from "@/server/planGates";
 import { pushLater, pushNewMessage } from "@/server/push";
 
 // The family message board, for signed-in phones and `/d/<token>/edit/` (no pin from the kitchen link).
@@ -19,6 +20,8 @@ export async function GET(req: Request) {
   const editor = await familyEditorFor(req);
   if (!editor) return unauthorized();
   const accountId = familyEditorAccountId(editor);
+  const gate = await requirePaidPlan(accountId, "messages");
+  if (!gate.ok) return paymentRequired(gate.error);
   const actor = familyEditorKey(editor);
   const admin = familyEditorIsAdmin(editor);
   return json({ messages: (await listMessages(accountId, 100)).map((m) => forPerson(m, actor, admin)), admin });
@@ -41,6 +44,8 @@ export async function POST(req: Request) {
   if (!editor) return unauthorized();
   if (!allowFamilyMutation(req, editor)) return json({ error: "Not allowed" }, 403);
   const accountId = familyEditorAccountId(editor);
+  const gate = await requirePaidPlan(accountId, "messages");
+  if (!gate.ok) return paymentRequired(gate.error);
   const actor = familyEditorKey(editor);
   if (!(await rateLimit(`message:${actor}`, 30, 60 * 60_000))) return json({ error: "That's a lot of notes. Try again later." }, 429);
   const parsed = body.safeParse(await readJson(req, 4_000).catch(() => null));

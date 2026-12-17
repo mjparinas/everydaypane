@@ -23,6 +23,8 @@ interface AdminState {
   version: number;
   /** The document as last saved, to know whether there is anything to save. */
   saved: string;
+  /** True when the working copy differs from `saved` — avoids JSON.stringify on every selector read. */
+  dirty: boolean;
   status: Status;
   init: (config: DashboardConfig, version: number) => void;
   edit: (change: (draft: DashboardConfig) => void) => void;
@@ -78,11 +80,12 @@ const createAdminStore = (initial: DashboardConfig, initialVersion: number) => {
     config: start,
     version: initialVersion,
     saved: JSON.stringify(start),
+    dirty: false,
     status: { kind: "idle" },
     init: (config, version) => {
       const next = structuredClone(config);
       unifyFamilyMembers(next);
-      set({ config: next, version, saved: JSON.stringify(next), status: { kind: "idle" } });
+      set({ config: next, version, saved: JSON.stringify(next), dirty: false, status: { kind: "idle" } });
     },
     edit: (change) => {
       const draft = structuredClone(get().config);
@@ -92,7 +95,7 @@ const createAdminStore = (initial: DashboardConfig, initialVersion: number) => {
       // A save in flight stays "saving", so a second Save is ignored until it lands. A conflict stays up until
       // "Keep editing" or "Load their changes".
       const keep = status.kind === "conflict" || status.kind === "saving" ? status : { kind: "idle" as const };
-      set({ config: draft, status: keep });
+      set({ config: draft, dirty: JSON.stringify(draft) !== get().saved, status: keep });
     },
     save: async () => {
       if (get().status.kind === "saving") return;
@@ -113,7 +116,12 @@ const createAdminStore = (initial: DashboardConfig, initialVersion: number) => {
           if (r.ok && typeof body.version === "number") {
             // The draft may have moved while this request was in flight: keep it, and only mark the copy we sent as saved.
             const dirty = JSON.stringify(get().config) !== snapshot;
-            set({ version: body.version, saved: snapshot, status: dirty ? { kind: "idle" } : { kind: "saved" } });
+            set({
+              version: body.version,
+              saved: snapshot,
+              dirty,
+              status: dirty ? { kind: "idle" } : { kind: "saved" },
+            });
           } else if (r.status === 409) {
             // A late refusal after our own version already moved (an overlapping save landed) is not a conflict to show.
             if (get().version !== version) return;
@@ -151,7 +159,7 @@ const createAdminStore = (initial: DashboardConfig, initialVersion: number) => {
       const body = (await r.json()) as { config: DashboardConfig; version: number };
       get().init(body.config, body.version);
     },
-    discard: () => set({ config: JSON.parse(get().saved) as DashboardConfig, status: { kind: "idle" } }),
+    discard: () => set({ config: JSON.parse(get().saved) as DashboardConfig, dirty: false, status: { kind: "idle" } }),
     adoptVersion: (version) => set({ version }),
     clearConflict: async () => {
       if (get().status.kind !== "conflict") return;
@@ -179,7 +187,7 @@ export function useAdmin<T>(selector: (s: AdminState) => T): T {
   return useStore(store, selector);
 }
 
-export const useDirty = () => useAdmin((s) => JSON.stringify(s.config) !== s.saved);
+export const useDirty = () => useAdmin((s) => s.dirty);
 
 /** A short unique id for a new widget, view or theme. */
 export function newId(prefix: string): string {

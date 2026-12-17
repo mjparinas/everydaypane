@@ -96,6 +96,9 @@ const tokenSchema = z.object({
 });
 
 const tokens = new Map<string, { access: string; expiresAt: number; refresh: string }>();
+const refreshing = new Map<string, Promise<string>>();
+
+const cacheKey = (service: PhotoOAuthService, accountId: string) => `${service}:${accountId}`;
 
 export async function connectPhotoOAuth(
   accountId: string,
@@ -121,19 +124,22 @@ export async function connectPhotoOAuth(
   const t = tokenSchema.parse(await r.json());
   if (!t.refresh_token) throw new Error(`${info.label} didn't send a refresh token`);
   await setSecret(accountId, tokenKey(service), t.refresh_token, now);
-  tokens.set(`${service}:${accountId}`, {
+  tokens.set(cacheKey(service, accountId), {
     access: t.access_token,
     expiresAt: now + ((t.expires_in ?? 3600) - 60) * 1000,
     refresh: t.refresh_token,
   });
 }
 
-async function refreshOAuth(service: PhotoOAuthService, accountId: string, now = Date.now()): Promise<string> {
+async function doRefreshOAuth(
+  service: PhotoOAuthService,
+  accountId: string,
+  used: string,
+  now: number,
+  retried = false,
+): Promise<string> {
   const info = SERVICES[service];
-  const refresh = await getSecret(accountId, tokenKey(service));
-  if (!refresh) throw new Error(`${info.label} isn't connected`);
-  const held = tokens.get(`${service}:${accountId}`);
-  if (held && held.refresh === refresh && held.expiresAt > now) return held.access;
+  const key = cacheKey(service, accountId);
   const r = await fetch(info.tokenUrl, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -141,18 +147,43 @@ async function refreshOAuth(service: PhotoOAuthService, accountId: string, now =
       client_id: info.clientId(),
       client_secret: info.clientSecret(),
       grant_type: "refresh_token",
-      refresh_token: refresh,
+      refresh_token: used,
     }),
     signal: AbortSignal.timeout(10_000),
   });
-  if (!r.ok) throw new Error(`${info.label} needs to be connected again`);
+  if (!r.ok) {
+    // Another instance may have spent the same refresh token a moment ago and stored the new one.
+    const latest = await getSecret(accountId, tokenKey(service));
+    const held = tokens.get(key);
+    if (latest && latest !== used && held && held.refresh === latest && held.expiresAt > now) return held.access;
+    if (!retried && latest && latest !== used) return doRefreshOAuth(service, accountId, latest, now, true);
+    tokens.delete(key);
+    throw new Error(`${info.label} needs to be connected again`);
+  }
   const t = tokenSchema.parse(await r.json());
-  tokens.set(`${service}:${accountId}`, {
+  const next = t.refresh_token ?? used;
+  if (next !== used) await setSecret(accountId, tokenKey(service), next, now);
+  tokens.set(key, {
     access: t.access_token,
     expiresAt: now + ((t.expires_in ?? 3600) - 60) * 1000,
-    refresh,
+    refresh: next,
   });
   return t.access_token;
+}
+
+async function refreshOAuth(service: PhotoOAuthService, accountId: string, now = Date.now()): Promise<string> {
+  const info = SERVICES[service];
+  const refresh = await getSecret(accountId, tokenKey(service));
+  if (!refresh) throw new Error(`${info.label} isn't connected`);
+  const key = cacheKey(service, accountId);
+  const held = tokens.get(key);
+  if (held && held.refresh === refresh && held.expiresAt > now) return held.access;
+  let flight = refreshing.get(key);
+  if (!flight) {
+    flight = doRefreshOAuth(service, accountId, refresh, now).finally(() => refreshing.delete(key));
+    refreshing.set(key, flight);
+  }
+  return flight;
 }
 
 export const dropboxAccessToken = (accountId: string, now = Date.now()) => refreshOAuth("dropbox", accountId, now);

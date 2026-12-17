@@ -79,6 +79,7 @@ export async function loadDisplayConfig(
   } = {},
 ): Promise<StoredConfig> {
   // Displays must not silently run a blank default over a corrupt document — loadConfig throws ConfigCorruptError.
+  // Feed routes catch that via displayConfigResponse; state returns 503 so the wall can show a clear failure.
   const [stored, off, plan] = await Promise.all([
     loadConfig(accountId),
     opts.fresh ? flagsOffFresh() : flagsOff(),

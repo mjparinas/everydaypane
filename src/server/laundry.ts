@@ -183,17 +183,18 @@ async function lgReadings(accountId: string, auth: LgAuth, now: number): Promise
   const devices = (
     await cached(`laundry:lg:${accountId}:${auth.country}`, LIST_TTL, async () => trimLgDevices(await lgGet(auth, "devices")), now)
   ).value;
-  const out: LaundryReading[] = [];
-  for (const d of devices.slice(0, MAX_APPLIANCES)) {
-    try {
-      out.push(...trimLgState(d, await lgGet(auth, `devices/${encodeURIComponent(d.id)}/state`)));
-    } catch (e) {
-      if (e instanceof LgRefused) throw e;
-      // One machine not answering shows as off without hiding the others.
-      out.push({ id: lgId(d.id), name: d.name, kind: d.kind, source: "lg", state: "off" });
-    }
-  }
-  return out;
+  const settled = await Promise.all(
+    devices.slice(0, MAX_APPLIANCES).map(async (d) => {
+      try {
+        return trimLgState(d, await lgGet(auth, `devices/${encodeURIComponent(d.id)}/state`));
+      } catch (e) {
+        if (e instanceof LgRefused) throw e;
+        // One machine not answering shows as off without hiding the others.
+        return [{ id: lgId(d.id), name: d.name, kind: d.kind, source: "lg" as const, state: "off" as const }];
+      }
+    }),
+  );
+  return settled.flat();
 }
 
 // ---- SmartThings (Samsung washers and dryers) ----
@@ -292,16 +293,18 @@ async function stGet(accountId: string, path: string): Promise<unknown> {
 async function stReadings(accountId: string, now: number): Promise<LaundryReading[]> {
   const devices = (await cached(`laundry:st:${accountId}`, LIST_TTL, async () => trimStLaundry(await stGet(accountId, "/devices")), now))
     .value;
-  const out: LaundryReading[] = [];
-  for (const d of devices.slice(0, MAX_APPLIANCES)) {
-    try {
-      out.push(trimStStatus(d, await stGet(accountId, `/devices/${encodeURIComponent(d.id)}/status`), now));
-    } catch (e) {
-      if (e instanceof SmartHomeDisconnected) throw e;
-      out.push({ id: smartEntityId("smartthings", d.id), name: d.name, kind: d.kind, source: "smartthings", state: "off" });
-    }
-  }
-  return out;
+  return (
+    await Promise.all(
+      devices.slice(0, MAX_APPLIANCES).map(async (d) => {
+        try {
+          return trimStStatus(d, await stGet(accountId, `/devices/${encodeURIComponent(d.id)}/status`), now);
+        } catch (e) {
+          if (e instanceof SmartHomeDisconnected) throw e;
+          return { id: smartEntityId("smartthings", d.id), name: d.name, kind: d.kind, source: "smartthings" as const, state: "off" as const };
+        }
+      }),
+    )
+  );
 }
 
 // ---- Cycles: running → done ----

@@ -195,13 +195,14 @@ async function addNote(config: DashboardConfig, data: WeatherData): Promise<Weat
 }
 
 async function openMeteoWeather(config: DashboardConfig, now: number): Promise<WeatherData> {
-  const data = trimForecast(await getJson(forecastUrl(config)), config.units, now);
-  try {
-    const level = maxPollen(await getJson(pollenUrl(config)));
+  const [forecastSettled, pollenSettled] = await Promise.allSettled([getJson(forecastUrl(config)), getJson(pollenUrl(config))]);
+  if (forecastSettled.status === "rejected") throw forecastSettled.reason;
+  const data = trimForecast(forecastSettled.value, config.units, now);
+  if (pollenSettled.status === "fulfilled") {
+    const level = maxPollen(pollenSettled.value);
     if (level !== undefined) data.pollen = level;
-  } catch {
-    // Pollen is extra, and often absent in North America. A failure still leaves the forecast.
   }
+  // Pollen is extra, and often absent in North America. A failure still leaves the forecast.
   return data;
 }
 
@@ -212,18 +213,15 @@ async function environmentCanadaWeather(config: DashboardConfig, now: number): P
   );
   const data = trimCanada(await getJson(canadaCityUrl(cityId.value)), config.units, timeZone, now);
   // UV and pollen still come from Open-Meteo when EC is the forecast source (city pages don't publish them).
-  try {
-    const om = trimForecast(await getJson(forecastUrl(config)), config.units, now);
+  const [omSettled, pollenSettled] = await Promise.allSettled([getJson(forecastUrl(config)), getJson(pollenUrl(config))]);
+  if (omSettled.status === "fulfilled") {
+    const om = trimForecast(omSettled.value, config.units, now);
     if (om.current.uv !== undefined) data.current.uv = om.current.uv;
     if (om.today.uvMax !== undefined) data.today.uvMax = om.today.uvMax;
-  } catch {
-    // Forecast from EC is enough; UV is optional.
   }
-  try {
-    const level = maxPollen(await getJson(pollenUrl(config)));
+  if (pollenSettled.status === "fulfilled") {
+    const level = maxPollen(pollenSettled.value);
     if (level !== undefined) data.pollen = level;
-  } catch {
-    // Same as Open-Meteo path.
   }
   return data;
 }

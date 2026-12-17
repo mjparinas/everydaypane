@@ -89,10 +89,8 @@ export async function stocksFeed(config: DashboardConfig): Promise<StocksData> {
   const symbols = symbolsOf(config);
   const { value, fetchedAt, stale } = await cached(`stocks:${symbols.join(",")}`, TTL, async () => {
     const quotes: Record<string, StockQuote> = {};
-    for (const s of symbols) {
-      const q = await quote(s);
-      if (q) quotes[s] = q;
-    }
+    const settled = await Promise.all(symbols.map(async (s) => [s, await quote(s)] as const));
+    for (const [s, q] of settled) if (q) quotes[s] = q;
     return quotes;
   });
   return { updatedAt: fetchedAt, stale, quotes: value as Record<string, StockQuote> };

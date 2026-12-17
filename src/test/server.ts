@@ -2,6 +2,7 @@ import { beforeEach, vi } from "vitest";
 
 import { resetAccountsForTests } from "@/server/accounts";
 import { issueTestSession, testSessionCookie } from "@/server/auth";
+import { forgetConfigCache } from "@/server/config";
 import { resetForTests } from "@/server/db";
 import { displayCookieHeader } from "@/server/displayAuth";
 
@@ -10,6 +11,7 @@ export function useTestServer(envs: Record<string, string> = {}) {
   beforeEach(() => {
     resetForTests();
     resetAccountsForTests();
+    forgetConfigCache();
     vi.unstubAllEnvs();
     vi.stubEnv("SESSION_SECRET", "test-session-secret-0123456789abcdef0123");
     vi.stubEnv("DATABASE_URL", "");

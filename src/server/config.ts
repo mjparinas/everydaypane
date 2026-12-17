@@ -34,6 +34,15 @@ export class ConfigCorruptError extends Error {
   }
 }
 
+/** Short-lived parsed configs so busy walls don't re-run zod on every feed poll. */
+const CONFIG_CACHE_TTL_MS = 5_000;
+const configCache = new Map<string, { at: number; value: StoredConfig }>();
+
+export function forgetConfigCache(accountId?: string): void {
+  if (accountId) configCache.delete(accountId);
+  else configCache.clear();
+}
+
 async function emptyDefault(accountId: string): Promise<DashboardConfig> {
   const account = await accountById(accountId);
   return defaultConfigForPlan(account?.plan === "free" ? "free" : "paid");
@@ -46,6 +55,13 @@ async function emptyDefault(accountId: string): Promise<DashboardConfig> {
  */
 export async function loadConfig(accountId: string, opts: { repair?: boolean } = {}): Promise<StoredConfig> {
   await ensureAccountsSeeded();
+  // Repair path and corrupt handling must always hit the DB; only cache clean parses.
+  if (!opts.repair) {
+    const hit = configCache.get(accountId);
+    if (hit && Date.now() - hit.at < CONFIG_CACHE_TTL_MS) {
+      return { ...hit.value, config: structuredClone(hit.value.config) };
+    }
+  }
   const rows = await query<{ json: string; version: number; updated_at: number }>(
     "SELECT json, version, updated_at FROM account_config WHERE account_id = ?",
     [accountId],
@@ -70,11 +86,13 @@ export async function loadConfig(accountId: string, opts: { repair?: boolean } =
     return corruptConfig(accountId, Number(row.version), Number(row.updated_at), opts.repair);
   }
   unifyFamilyMembers(parsed.data);
-  return {
+  const stored: StoredConfig = {
     config: parsed.data,
     version: Number(row.version),
     updatedAt: Number(row.updated_at),
   };
+  configCache.set(accountId, { at: Date.now(), value: stored });
+  return { ...stored, config: structuredClone(stored.config) };
 }
 
 async function corruptConfig(accountId: string, version: number, updatedAt: number, repair: boolean | undefined): Promise<StoredConfig> {
@@ -139,18 +157,32 @@ export async function saveConfig(accountId: string, input: unknown, baseVersion:
     if (updated === 1) version = baseVersion + 1;
   }
   if (version === null) return { ok: false, status: 409, error: "Someone else changed the dashboard. Reload to see their changes." };
-  const prevHa = previous.config.integrations.homeAssistant.url;
-  if (prevHa && !sameHaUrl(prevHa, haUrl)) {
-    await setSecret(accountId, "homeAssistant.token", null, now);
-    await setSecret(accountId, "homeAssistant.accessId", null, now);
-    await setSecret(accountId, "homeAssistant.accessSecret", null, now);
+  forgetConfigCache(accountId);
+  // Side effects after the version bump must not fail the Publish: the wall already sees the new document.
+  try {
+    const prevHa = previous.config.integrations.homeAssistant.url;
+    if (prevHa && !sameHaUrl(prevHa, haUrl)) {
+      await setSecret(accountId, "homeAssistant.token", null, now);
+      await setSecret(accountId, "homeAssistant.accessId", null, now);
+      await setSecret(accountId, "homeAssistant.accessSecret", null, now);
+    }
+    const kept = new Set(parsed.data.integrations.photos.sources.filter((s) => s.kind === "library").map((s) => s.id));
+    for (const source of previous.config.integrations.photos.sources) {
+      if (source.kind === "library" && !kept.has(source.id)) await removePhotos(accountId, source.id);
+    }
+    // Message pop-ups switched off: every screen forgets its place, so switching them on again pops nothing old.
+    if (previous.config.messagePopups.enabled && !parsed.data.messagePopups.enabled) await resetPopups(accountId);
+    // Clear Immich keys when a source's address changes or the source is removed.
+    for (const prev of previous.config.integrations.photos.sources) {
+      if (prev.kind !== "immich") continue;
+      const next = parsed.data.integrations.photos.sources.find((s) => s.id === prev.id);
+      if (!next || next.kind !== "immich" || next.baseUrl !== prev.baseUrl) {
+        await setSecret(accountId, `immich.${prev.id}`, null, now);
+      }
+    }
+  } catch (error) {
+    console.error("[config] post-save side effects", accountId, error);
   }
-  const kept = new Set(parsed.data.integrations.photos.sources.filter((s) => s.kind === "library").map((s) => s.id));
-  for (const source of previous.config.integrations.photos.sources) {
-    if (source.kind === "library" && !kept.has(source.id)) await removePhotos(accountId, source.id);
-  }
-  // Message pop-ups switched off: every screen forgets its place, so switching them on again pops nothing old.
-  if (previous.config.messagePopups.enabled && !parsed.data.messagePopups.enabled) await resetPopups(accountId);
   // Birthday and anniversary photos no countdown date uses any more; a storage hiccup never fails the save.
   await pruneCountdownPhotos(accountId, parsed.data, now).catch(() => 0);
   await pruneAvatarPhotos(accountId, parsed.data, now).catch(() => 0);
@@ -171,6 +203,7 @@ export async function touchConfig(accountId: string, now = Date.now(), expectedV
       accountId,
       expectedVersion,
     ]);
+    if (changed === 1) forgetConfigCache(accountId);
     return changed === 1 ? expectedVersion + 1 : null;
   }
   const changed = await run("UPDATE account_config SET version = version + 1, updated_at = ? WHERE account_id = ?", [now, accountId]);
@@ -180,8 +213,10 @@ export async function touchConfig(accountId: string, now = Date.now(), expectedV
       JSON.stringify(defaultConfig()),
       now,
     ]);
+    forgetConfigCache(accountId);
     return 1;
   }
+  forgetConfigCache(accountId);
   return await configVersion(accountId);
 }
 

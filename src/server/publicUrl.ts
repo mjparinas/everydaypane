@@ -70,7 +70,8 @@ export function publicHttpsUrl(raw: string): string | null {
   }
 }
 
-async function assertPublicDns(hostname: string): Promise<void> {
+/** Rejects a hostname whose DNS points at a private, loopback or link-local address. */
+export async function assertPublicDns(hostname: string): Promise<void> {
   if (isPrivateHost(hostname)) throw new Error(PRIVATE_MESSAGE);
   let addresses: string[];
   try {

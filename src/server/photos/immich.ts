@@ -1,13 +1,16 @@
 import "server-only";
 
 import { cached } from "../cache";
+import { fetchPublicHttps, publicHttpsUrl } from "../publicUrl";
 import { getSecret } from "../secrets";
 import { MAX_PHOTOS, type Listed } from "./types";
 
 const TTL = 30 * 60_000;
 
 function base(url: string): string {
-  const u = new URL(url);
+  const checked = publicHttpsUrl(url);
+  if (!checked) throw new Error("Immich needs a public https address");
+  const u = new URL(checked);
   u.pathname = u.pathname.replace(/\/$/, "");
   return u.origin + u.pathname;
 }
@@ -44,7 +47,7 @@ export async function listImmich(accountId: string, sourceId: string, baseUrl: s
     `photos:immich:${accountId}:${sourceId}:${origin}`,
     TTL,
     async () => {
-      const r = await fetch(`${origin}/api/search/metadata?size=${MAX_PHOTOS}`, {
+      const r = await fetchPublicHttps(`${origin}/api/search/metadata?size=${MAX_PHOTOS}`, {
         headers: { "x-api-key": key, Accept: "application/json" },
         signal: AbortSignal.timeout(20_000),
       });
@@ -63,11 +66,19 @@ export async function listImmich(accountId: string, sourceId: string, baseUrl: s
 export async function immichImage(accountId: string, sourceId: string, baseUrl: string, photoId: string, width: number): Promise<Response> {
   const key = await getSecret(accountId, `immich.${sourceId}`);
   if (!key) return new Response(null, { status: 404 });
-  const origin = base(baseUrl);
+  let origin: string;
+  try {
+    origin = base(baseUrl);
+  } catch {
+    return new Response(null, { status: 404 });
+  }
   const size = width >= 1200 ? "preview" : "thumbnail";
-  const r = await fetch(`${origin}/api/assets/${encodeURIComponent(photoId)}/thumbnail?size=${size}`, {
-    headers: { "x-api-key": key },
-    signal: AbortSignal.timeout(20_000),
-  });
-  return r;
+  try {
+    return await fetchPublicHttps(`${origin}/api/assets/${encodeURIComponent(photoId)}/thumbnail?size=${size}`, {
+      headers: { "x-api-key": key },
+      signal: AbortSignal.timeout(20_000),
+    });
+  } catch {
+    return new Response(null, { status: 404 });
+  }
 }

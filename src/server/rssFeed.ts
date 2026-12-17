@@ -6,6 +6,7 @@ import { newsPresetUrl } from "@/lib/newsPresets";
 
 import { cached, getJson } from "./cache";
 import { env } from "./env";
+import { fetchPublicHttps, publicHttpsUrl } from "./publicUrl";
 import { parseRss } from "./rssParse";
 
 // RSS and news headlines (Phase 5): server fetch and trim.
@@ -23,7 +24,7 @@ function feedUrls(config: DashboardConfig, widgetId: string): { id: string; name
         if (w.source === "preset") {
           const url = newsPresetUrl(w.presetId as Parameters<typeof newsPresetUrl>[0]);
           if (url) out.push({ id: `preset-${w.presetId}`, name: "News", url });
-        } else if (w.source === "custom" && w.customUrl.startsWith("http")) {
+        } else if (w.source === "custom" && publicHttpsUrl(w.customUrl)) {
           out.push({ id: "custom", name: "News", url: w.customUrl });
         }
       }
@@ -33,9 +34,17 @@ function feedUrls(config: DashboardConfig, widgetId: string): { id: string; name
 }
 
 async function loadFeed(url: string, max: number) {
-  const r = await fetch(url, { headers: { Accept: "application/rss+xml, application/xml, text/xml" }, signal: AbortSignal.timeout(8000) });
-  if (!r.ok) return [];
-  return parseRss(await r.text(), max);
+  if (!publicHttpsUrl(url)) return [];
+  try {
+    const r = await fetchPublicHttps(url, {
+      headers: { Accept: "application/rss+xml, application/xml, text/xml" },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!r.ok) return [];
+    return parseRss(await r.text(), max);
+  } catch {
+    return [];
+  }
 }
 
 async function gnews(query: string, max: number) {

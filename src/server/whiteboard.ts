@@ -99,9 +99,21 @@ export async function getWhiteboard(accountId: string, now = Date.now()): Promis
   return (await read(accountId, now)).data;
 }
 
-export function whiteboardTag(data: WhiteboardData): string {
-  const body = `${data.revision}:${data.updatedAt}:${data.strokes.map((s) => s.id).join(".")}`;
-  return `"wb-${createHash("sha1").update(body).digest("base64url").slice(0, 24)}"`;
+/** Revision + updatedAt only — cheap ETag so a 304 never parses stroke JSON. */
+export async function whiteboardMeta(accountId: string, now = Date.now()): Promise<{ revision: number; updatedAt: number }> {
+  const rows = await query<Row>("SELECT revision, updated_at FROM account_whiteboard WHERE account_id = ?", [accountId]);
+  const stored = rows[0];
+  const row =
+    stored ??
+    (accountId === LEGACY_ACCOUNT_ID
+      ? (await query<Row>("SELECT revision, updated_at FROM whiteboard WHERE id = 1"))[0]
+      : undefined);
+  if (!row) return { revision: empty(now).revision, updatedAt: now };
+  return { revision: Number(row.revision), updatedAt: Number(row.updated_at) };
+}
+
+export function whiteboardTag(meta: { revision: number; updatedAt: number }): string {
+  return `"wb-${createHash("sha1").update(`${meta.revision}:${meta.updatedAt}`).digest("base64url").slice(0, 24)}"`;
 }
 
 const COLOUR_SET = new Set<string>(WHITEBOARD_COLOURS);

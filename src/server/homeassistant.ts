@@ -7,6 +7,7 @@ import type { HaData, HaEntity, HaMedia } from "@/lib/display/types";
 import { nativeProviderFromEntity } from "@/lib/smartHome";
 
 import { publicHaUrl } from "./haUrl";
+import { assertPublicDns } from "./publicUrl";
 import { getSecret } from "./secrets";
 import { nativeAct, nativeEntityFeed, usedNativeDevices } from "./smartDevices";
 
@@ -31,11 +32,15 @@ export class HaNotConfigured extends Error {
 
 async function connection(accountId: string, config: DashboardConfig): Promise<{ base: string; headers: Record<string, string> }> {
   const base = publicHaUrl(config.integrations.homeAssistant.url);
-  const token = await getSecret(accountId, "homeAssistant.token");
+  const [token, accessId, accessSecret] = await Promise.all([
+    getSecret(accountId, "homeAssistant.token"),
+    getSecret(accountId, "homeAssistant.accessId"),
+    getSecret(accountId, "homeAssistant.accessSecret"),
+  ]);
   if (!base || !token) throw new HaNotConfigured();
+  // Re-check DNS on every hop so a public name can't rebind onto a private address after save.
+  await assertPublicDns(new URL(base).hostname);
   const headers: Record<string, string> = { Authorization: `Bearer ${token}`, "User-Agent": "Everydaypane/1.0" };
-  const accessId = await getSecret(accountId, "homeAssistant.accessId");
-  const accessSecret = await getSecret(accountId, "homeAssistant.accessSecret");
   if (accessId && accessSecret) {
     headers["CF-Access-Client-Id"] = accessId;
     headers["CF-Access-Client-Secret"] = accessSecret;

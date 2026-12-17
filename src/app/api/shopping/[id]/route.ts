@@ -3,7 +3,8 @@ import { z } from "zod";
 import { SHOPPING_CATEGORIES } from "@/lib/shopping";
 import { rateLimit } from "@/server/db";
 import { allowFamilyMutation, familyEditorAccountId, familyEditorFor, familyEditorKey } from "@/server/familyAuth";
-import { json, notFound, readJson, unauthorized } from "@/server/http";
+import { json, notFound, paymentRequired, readJson, unauthorized } from "@/server/http";
+import { requirePaidPlan } from "@/server/planGates";
 import { removeShoppingItem, setShoppingDoneFromPhone, updateShoppingItem } from "@/server/shopping";
 
 // Ticking, moving to another aisle, marking running low and removing one item, for a signed-in phone or `/d/<token>/edit/`. The wall has its own route and must
@@ -21,6 +22,8 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   if (!editor) return unauthorized();
   if (!allowFamilyMutation(req, editor)) return json({ error: "Not allowed" }, 403);
   const accountId = familyEditorAccountId(editor);
+  const gate = await requirePaidPlan(accountId, "shopping");
+  if (!gate.ok) return paymentRequired(gate.error);
   if (!(await limited(familyEditorKey(editor)))) return tooMany();
   const parsed = patch.safeParse(await readJson(req, 1_000).catch(() => null));
   if (!parsed.success) return json({ error: "Bad request" }, 400);
@@ -38,6 +41,8 @@ export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }
   if (!editor) return unauthorized();
   if (!allowFamilyMutation(req, editor)) return json({ error: "Not allowed" }, 403);
   const accountId = familyEditorAccountId(editor);
+  const gate = await requirePaidPlan(accountId, "shopping");
+  if (!gate.ok) return paymentRequired(gate.error);
   if (!(await limited(familyEditorKey(editor)))) return tooMany();
   return (await removeShoppingItem(accountId, (await ctx.params).id)) ? json({ ok: true }) : notFound();
 }

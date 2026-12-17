@@ -1,8 +1,9 @@
 import { lockForFree } from "@/lib/config/freeWall";
+import { ConfigCorruptError } from "@/server/config";
 import { displayPayload } from "@/server/display";
 import { DISPLAY_ASSET_VERSION } from "@/server/displayHtml";
 import { loadDisplayConfig } from "@/server/featureFlags";
-import { json, unauthorized } from "@/server/http";
+import { configCorrupt, json, unauthorized } from "@/server/http";
 import { planForAccount } from "@/server/planGates";
 import { accountIdOf, viewerFor } from "@/server/viewer";
 
@@ -14,10 +15,18 @@ export async function GET(req: Request) {
   const accountId = accountIdOf(viewer);
   const preview = viewer.kind === "person" && viewer.session.role === "admin" ? new URL(req.url).searchParams.get("view") : null;
   if (viewer.kind === "person" && !preview) return unauthorized();
-  const [{ config, version }, plan] = await Promise.all([
-    loadDisplayConfig(accountId, { fresh: true, lockFree: false }),
-    planForAccount(accountId),
-  ]);
+  let config;
+  let version: number;
+  let plan: Awaited<ReturnType<typeof planForAccount>>;
+  try {
+    [{ config, version }, plan] = await Promise.all([
+      loadDisplayConfig(accountId, { fresh: true, lockFree: false }),
+      planForAccount(accountId),
+    ]);
+  } catch (e) {
+    if (e instanceof ConfigCorruptError) return configCorrupt();
+    throw e;
+  }
   const device = viewer.kind === "device" ? viewer.device : null;
   const etag = `"${version}-${device?.viewId ?? preview ?? "auto"}-${plan}"`;
   if (req.headers.get("if-none-match") === etag)
