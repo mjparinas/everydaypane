@@ -929,16 +929,14 @@ export const photoSourceSchema = z.discriminatedUnion("kind", [
     kind: z.literal("immich"),
     name: z.string().max(60),
     // Public https only (same bar as Home Assistant / iCal): the server fetches with the household API key.
-    baseUrl: z
-      .url()
-      .refine((u) => {
-        try {
-          const parsed = new URL(u);
-          return parsed.protocol === "https:" && !parsed.username && !parsed.password;
-        } catch {
-          return false;
-        }
-      }, "Immich needs a public https address"),
+    baseUrl: z.url().refine((u) => {
+      try {
+        const parsed = new URL(u);
+        return parsed.protocol === "https:" && !parsed.username && !parsed.password;
+      } catch {
+        return false;
+      }
+    }, "Immich needs a public https address"),
   }),
   z.object({ id, kind: z.literal("dropbox"), name: z.string().max(60), path: z.string().max(500).default("") }),
   z.object({ id, kind: z.literal("onedrive"), name: z.string().max(60), folderId: z.string().max(200).default("root") }),

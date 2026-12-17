@@ -105,9 +105,7 @@ export async function whiteboardMeta(accountId: string, now = Date.now()): Promi
   const stored = rows[0];
   const row =
     stored ??
-    (accountId === LEGACY_ACCOUNT_ID
-      ? (await query<Row>("SELECT revision, updated_at FROM whiteboard WHERE id = 1"))[0]
-      : undefined);
+    (accountId === LEGACY_ACCOUNT_ID ? (await query<Row>("SELECT revision, updated_at FROM whiteboard WHERE id = 1"))[0] : undefined);
   if (!row) return { revision: empty(now).revision, updatedAt: now };
   return { revision: Number(row.revision), updatedAt: Number(row.updated_at) };
 }

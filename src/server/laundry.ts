@@ -293,17 +293,21 @@ async function stGet(accountId: string, path: string): Promise<unknown> {
 async function stReadings(accountId: string, now: number): Promise<LaundryReading[]> {
   const devices = (await cached(`laundry:st:${accountId}`, LIST_TTL, async () => trimStLaundry(await stGet(accountId, "/devices")), now))
     .value;
-  return (
-    await Promise.all(
-      devices.slice(0, MAX_APPLIANCES).map(async (d) => {
-        try {
-          return trimStStatus(d, await stGet(accountId, `/devices/${encodeURIComponent(d.id)}/status`), now);
-        } catch (e) {
-          if (e instanceof SmartHomeDisconnected) throw e;
-          return { id: smartEntityId("smartthings", d.id), name: d.name, kind: d.kind, source: "smartthings" as const, state: "off" as const };
-        }
-      }),
-    )
+  return await Promise.all(
+    devices.slice(0, MAX_APPLIANCES).map(async (d) => {
+      try {
+        return trimStStatus(d, await stGet(accountId, `/devices/${encodeURIComponent(d.id)}/status`), now);
+      } catch (e) {
+        if (e instanceof SmartHomeDisconnected) throw e;
+        return {
+          id: smartEntityId("smartthings", d.id),
+          name: d.name,
+          kind: d.kind,
+          source: "smartthings" as const,
+          state: "off" as const,
+        };
+      }
+    }),
   );
 }
 

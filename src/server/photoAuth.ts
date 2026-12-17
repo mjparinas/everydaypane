@@ -131,13 +131,7 @@ export async function connectPhotoOAuth(
   });
 }
 
-async function doRefreshOAuth(
-  service: PhotoOAuthService,
-  accountId: string,
-  used: string,
-  now: number,
-  retried = false,
-): Promise<string> {
+async function doRefreshOAuth(service: PhotoOAuthService, accountId: string, used: string, now: number, retried = false): Promise<string> {
   const info = SERVICES[service];
   const key = cacheKey(service, accountId);
   const r = await fetch(info.tokenUrl, {
