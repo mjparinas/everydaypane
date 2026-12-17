@@ -74,9 +74,11 @@ export async function addPhoto(
   ]);
   if (Number(count?.n ?? 0) >= MAX_PER_SOURCE) return { ok: false, reason: `This album is full (${MAX_PER_SOURCE} photos)` };
 
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(sourceId)) return { ok: false, reason: "Bad album id" };
   const id = randomToken(12);
   const ext = type === "image/png" ? "png" : type === "image/webp" ? "webp" : "jpg";
-  const pathname = `photos/${sourceId}/${id}.${ext}`;
+  // accountId prefix keeps households out of each other's blob namespace (legacy rows keep their old pathname).
+  const pathname = `photos/${accountId}/${sourceId}/${id}.${ext}`;
   await put(pathname, Buffer.from(bytes), { access: "private", contentType: type, addRandomSuffix: false });
   const photo: LibraryPhoto = {
     id,
@@ -110,10 +112,11 @@ export async function addVideo(
     sourceId,
   ]);
   if (Number(count?.n ?? 0) >= MAX_PER_SOURCE) return { ok: false, reason: `This album is full (${MAX_PER_SOURCE} photos)` };
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(sourceId)) return { ok: false, reason: "Bad album id" };
 
   const id = randomToken(12);
   const ext = type === "video/webm" ? "webm" : type === "video/quicktime" ? "mov" : "mp4";
-  const pathname = `photos/${sourceId}/${id}.${ext}`;
+  const pathname = `photos/${accountId}/${sourceId}/${id}.${ext}`;
   await put(pathname, Buffer.from(bytes), { access: "private", contentType: type, addRandomSuffix: false });
   const photo: LibraryPhoto = {
     id,

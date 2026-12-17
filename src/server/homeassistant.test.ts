@@ -15,6 +15,9 @@ import { addDevice } from "./devices";
 import { resetHaForTests, serviceFor, trimMedia, trimState, usedEntities } from "./homeassistant";
 import { getSecret, setSecret } from "./secrets";
 
+const lookup = vi.hoisted(() => vi.fn(async () => [{ address: "1.1.1.1", family: 4 }]));
+vi.mock("node:dns/promises", () => ({ lookup }));
+
 const HA = "https://ha.example.com";
 
 describe("Home Assistant actions", () => {

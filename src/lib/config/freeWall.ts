@@ -54,9 +54,14 @@ function lockedNote(w: Widget): Widget {
 
 function limitSwitches(c: DashboardConfig): void {
   c.schedule = { ...c.schedule, enabled: false };
-  c.screenSaver = { ...c.screenSaver, idle: false, night: false };
+  // Drop Household-only HA reads (doorbell camera / motion) so a Free wall token can't still pull them.
+  c.screenSaver = { ...c.screenSaver, idle: false, night: false, motionEntityIds: [] };
   c.messagePopups = { ...c.messagePopups, enabled: false, readAloud: false, cacheAmy: false };
   c.alerts = { ...c.alerts, notifyEmail: false };
+  c.integrations.homeAssistant = {
+    ...c.integrations.homeAssistant,
+    doorbell: { ...c.integrations.homeAssistant.doorbell, entityId: "", cameraEntityId: "" },
+  };
   c.integrations.icals = c.integrations.icals.map((i) => ({ ...i, enabled: false }));
   let calendars = 0;
   const keep = <T extends { enabled: boolean }>(cal: T): T => {

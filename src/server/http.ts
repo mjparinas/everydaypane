@@ -1,11 +1,28 @@
 import "server-only";
 
+import { ConfigCorruptError } from "./config";
+
 export const json = (body: unknown, status = 200, headers: HeadersInit = {}) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store", ...headers } });
 
 export const notFound = () => json({ error: "Not found" }, 404);
 export const unauthorized = () => json({ error: "Sign in first" }, 401);
 export const forbidden = () => json({ error: "Not allowed" }, 403);
+export const paymentRequired = (error: string) => json({ error, upgrade: true }, 402);
+
+/** Wall feeds when account_config JSON no longer parses — open Household Settings to repair. */
+export const configCorrupt = () =>
+  json({ error: "The saved dashboard settings aren't valid. Open Household Settings to repair them.", corrupt: true }, 503);
+
+/** Runs a display handler; turns ConfigCorruptError into a stable 503 instead of an unhandled 500. */
+export async function withDisplayConfig<T>(run: () => Promise<T>): Promise<T | Response> {
+  try {
+    return await run();
+  } catch (e) {
+    if (e instanceof ConfigCorruptError) return configCorrupt();
+    throw e;
+  }
+}
 
 /** Requests that change something must come from our own pages (no cross-site form posts). */
 export function sameOrigin(req: Request): boolean {

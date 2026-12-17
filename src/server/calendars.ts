@@ -25,38 +25,39 @@ export async function combinedFeed(accountId: string, config: DashboardConfig, n
   const m365On = config.integrations.microsoft.calendars.some((c) => c.enabled);
   const timeZone = config.location.timeZone;
   const { from, to } = feedRange(now, timeZone);
-  const family = await familyEvents(accountId, from, to, timeZone);
+  const [familySettled, googleSettled, m365Settled, ...icalSettled] = await Promise.allSettled([
+    familyEvents(accountId, from, to, timeZone),
+    calendarFeed(accountId, config, now),
+    m365On ? microsoftFeed(accountId, config, now) : Promise.resolve(null),
+    ...links.map((l) => icalEvents(accountId, l, from, to, timeZone, now)),
+  ]);
+
+  const family = familySettled.status === "fulfilled" ? familySettled.value : [];
+  if (familySettled.status === "rejected") console.error("[calendar] family failed", familySettled.reason);
 
   let google: Awaited<ReturnType<typeof calendarFeed>> | null = null;
   let googleConnected = true;
-  try {
-    google = await calendarFeed(accountId, config, now);
-  } catch (error) {
-    if (error instanceof GoogleDisconnected) googleConnected = false;
-    else if (!links.length && !family.length && !m365On) throw error;
-    else console.error("[calendar] Google failed", error);
-  }
+  if (googleSettled.status === "fulfilled") google = googleSettled.value;
+  else if (googleSettled.reason instanceof GoogleDisconnected) googleConnected = false;
+  else if (!links.length && !family.length && !m365On) throw googleSettled.reason;
+  else console.error("[calendar] Google failed", googleSettled.reason);
 
   let m365: Awaited<ReturnType<typeof microsoftFeed>> | null = null;
   if (m365On) {
-    try {
-      m365 = await microsoftFeed(accountId, config, now);
-    } catch (error) {
-      if (error instanceof MicrosoftDisconnected) console.error("[calendar] Microsoft disconnected");
-      else console.error("[calendar] Microsoft failed", error);
-    }
+    if (m365Settled.status === "fulfilled") m365 = m365Settled.value;
+    else if (m365Settled.reason instanceof MicrosoftDisconnected) console.error("[calendar] Microsoft disconnected");
+    else console.error("[calendar] Microsoft failed", m365Settled.reason);
   }
 
   if (!googleConnected && !m365 && !links.length && !family.length)
     return { data: { updatedAt: now, from: "", to: "", events: [] }, connected: false, stale: false };
 
-  const results = await Promise.allSettled(links.map((l) => icalEvents(accountId, l, from, to, timeZone, now)));
-  const linked = results.flatMap((r, i) => {
-    if (r.status === "fulfilled") return r.value;
+  const linked = icalSettled.flatMap((r, i) => {
+    if (r.status === "fulfilled") return r.value as Awaited<ReturnType<typeof icalEvents>>;
     console.error(`[calendar] link ${links[i]?.id} failed`, r.reason);
     return [];
   });
-  if (!google && !m365 && results.every((r) => r.status === "rejected") && !family.length) {
+  if (!google && !m365 && icalSettled.every((r) => r.status === "rejected") && !family.length) {
     throw new Error("Every calendar failed");
   }
   return {

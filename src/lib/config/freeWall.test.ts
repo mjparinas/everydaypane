@@ -27,6 +27,19 @@ describe("Free wall after a trial", () => {
     expect(paused.length).toBeGreaterThan(0);
     expect(paused.every((w) => w.title)).toBe(true);
   });
+
+  it("lockForFree clears doorbell and motion entity ids", () => {
+    const full = defaultConfig();
+    full.integrations.homeAssistant.doorbell.entityId = "binary_sensor.doorbell";
+    full.integrations.homeAssistant.doorbell.cameraEntityId = "camera.porch";
+    full.screenSaver.motionEntityIds = ["binary_sensor.kitchen_motion"];
+    const locked = lockForFree(full);
+    expect(locked.integrations.homeAssistant.doorbell.entityId).toBe("");
+    expect(locked.integrations.homeAssistant.doorbell.cameraEntityId).toBe("");
+    expect(locked.screenSaver.motionEntityIds).toEqual([]);
+    // Saved document is untouched.
+    expect(full.integrations.homeAssistant.doorbell.entityId).toBe("binary_sensor.doorbell");
+  });
 });
 
 describe("trial plan helpers", () => {

@@ -190,25 +190,27 @@ export async function tidesFeed(accountId: string, config: DashboardConfig, now 
       const byStation: Record<string, TideEvent[]> = {};
       const curves: Record<string, TideCurve> = {};
       const units: "m" | "ft" = config.units === "imperial" ? "ft" : "m";
-      for (const s of stations) {
-        try {
-          // Keep the one that just went by, so the wall can say "Low 5:42 AM" for a little while.
-          byStation[s.stationId] = (await events(s.stationId, now))
-            .filter((e) => Date.parse(e.time) > now - 3_600_000)
-            .slice(0, s.count * 2);
-        } catch (error) {
-          console.error(`[tides] ${s.stationId}`, error);
-          byStation[s.stationId] = [];
-        }
-        if (s.curve) {
+      await Promise.all(
+        stations.map(async (s) => {
           try {
-            const c = await curve(s.stationId, now);
-            if (c) curves[s.stationId] = c;
+            // Keep the one that just went by, so the wall can say "Low 5:42 AM" for a little while.
+            byStation[s.stationId] = (await events(s.stationId, now))
+              .filter((e) => Date.parse(e.time) > now - 3_600_000)
+              .slice(0, s.count * 2);
           } catch (error) {
-            console.error(`[tides] curve ${s.stationId}`, error);
+            console.error(`[tides] ${s.stationId}`, error);
+            byStation[s.stationId] = [];
           }
-        }
-      }
+          if (s.curve) {
+            try {
+              const c = await curve(s.stationId, now);
+              if (c) curves[s.stationId] = c;
+            } catch (error) {
+              console.error(`[tides] curve ${s.stationId}`, error);
+            }
+          }
+        }),
+      );
       const first = stations[0];
       return {
         updatedAt: now,

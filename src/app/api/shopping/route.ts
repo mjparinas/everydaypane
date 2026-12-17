@@ -3,7 +3,8 @@ import { z } from "zod";
 import { SHOPPING_CATEGORIES } from "@/lib/shopping";
 import { rateLimit } from "@/server/db";
 import { allowFamilyMutation, familyEditorAccountId, familyEditorFor, familyEditorKey } from "@/server/familyAuth";
-import { json, readJson, unauthorized } from "@/server/http";
+import { json, paymentRequired, readJson, unauthorized } from "@/server/http";
+import { requirePaidPlan } from "@/server/planGates";
 import { addShoppingItem, clearDoneShopping, ITEM_MAX, listShopping } from "@/server/shopping";
 
 // The family shopping list, for anyone signed in or a phone on `/d/<token>/edit/`.
@@ -16,6 +17,8 @@ export async function GET(req: Request) {
   const editor = await familyEditorFor(req);
   if (!editor) return unauthorized();
   const accountId = familyEditorAccountId(editor);
+  const gate = await requirePaidPlan(accountId, "shopping");
+  if (!gate.ok) return paymentRequired(gate.error);
   return json(await listShopping(accountId));
 }
 
@@ -31,6 +34,8 @@ export async function POST(req: Request) {
   if (!editor) return unauthorized();
   if (!allowFamilyMutation(req, editor)) return json({ error: "Not allowed" }, 403);
   const accountId = familyEditorAccountId(editor);
+  const gate = await requirePaidPlan(accountId, "shopping");
+  if (!gate.ok) return paymentRequired(gate.error);
   const key = familyEditorKey(editor);
   if (!(await limited(key))) return tooMany();
   const parsed = body.safeParse(await readJson(req, 1_000).catch(() => null));
@@ -55,6 +60,8 @@ export async function DELETE(req: Request) {
   if (!allowFamilyMutation(req, editor)) return json({ error: "Not allowed" }, 403);
   if (new URL(req.url).searchParams.get("done") !== "1") return json({ error: "Bad request" }, 400);
   const accountId = familyEditorAccountId(editor);
+  const gate = await requirePaidPlan(accountId, "shopping");
+  if (!gate.ok) return paymentRequired(gate.error);
   if (!(await limited(familyEditorKey(editor)))) return tooMany();
   return json({ ok: true, removed: await clearDoneShopping(accountId) });
 }

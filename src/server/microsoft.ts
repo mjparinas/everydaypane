@@ -84,6 +84,7 @@ async function tokenRequest(params: Record<string, string>): Promise<z.infer<typ
 }
 
 const access = new Map<string, { token: string; expiresAt: number; refresh: string }>();
+const refreshing = new Map<string, Promise<string>>();
 
 export async function connect(accountId: string, code: string, redirect: string, now = Date.now()): Promise<void> {
   const t = await tokenRequest({ grant_type: "authorization_code", code, redirect_uri: redirect });
@@ -97,8 +98,29 @@ export async function connect(accountId: string, code: string, redirect: string,
 
 export async function disconnect(accountId: string): Promise<void> {
   access.delete(accountId);
+  refreshing.delete(accountId);
   await setSecret(accountId, "microsoft.refreshToken", null);
   await forget("calendar:");
+}
+
+async function refreshAccess(accountId: string, used: string, now: number, retried = false): Promise<string> {
+  try {
+    const t = await tokenRequest({ grant_type: "refresh_token", refresh_token: used });
+    // Microsoft may hand out a new refresh token; the old one can stop working, so keep the new one.
+    const next = t.refresh_token ?? used;
+    if (next !== used) await setSecret(accountId, "microsoft.refreshToken", next, now);
+    access.set(accountId, { token: t.access_token, expiresAt: now + (t.expires_in - 60) * 1000, refresh: next });
+    return t.access_token;
+  } catch (error) {
+    if (!(error instanceof MicrosoftDisconnected)) throw error;
+    // Another instance may have spent the same refresh token a moment ago and stored the new pair.
+    const latest = await getSecret(accountId, "microsoft.refreshToken");
+    const held = access.get(accountId);
+    if (latest && latest !== used && held && held.refresh === latest && held.expiresAt > now) return held.token;
+    if (!retried && latest && latest !== used) return refreshAccess(accountId, latest, now, true);
+    access.delete(accountId);
+    throw error;
+  }
 }
 
 export async function accessToken(accountId: string, now = Date.now()): Promise<string> {
@@ -106,14 +128,12 @@ export async function accessToken(accountId: string, now = Date.now()): Promise<
   if (!refresh) throw new MicrosoftDisconnected();
   const held = access.get(accountId);
   if (held && held.refresh === refresh && held.expiresAt > now) return held.token;
-  try {
-    const t = await tokenRequest({ grant_type: "refresh_token", refresh_token: refresh });
-    access.set(accountId, { token: t.access_token, expiresAt: now + (t.expires_in - 60) * 1000, refresh });
-    return t.access_token;
-  } catch (error) {
-    if (error instanceof MicrosoftDisconnected) access.delete(accountId);
-    throw error;
+  let flight = refreshing.get(accountId);
+  if (!flight) {
+    flight = refreshAccess(accountId, refresh, now).finally(() => refreshing.delete(accountId));
+    refreshing.set(accountId, flight);
   }
+  return flight;
 }
 
 async function graph(accountId: string, path: string, params: Record<string, string> = {}): Promise<unknown> {

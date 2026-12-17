@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { DashboardConfig } from "@/lib/config/schema";
-import { FREE_LIMITS, isFreeWidgetType, limitsFor, type PlanId } from "@/lib/plans";
+import { FREE_LIMITS, isFreeWidgetType, limitsFor, UPGRADE_REASONS, type PlanId, type UpgradeReasonKey } from "@/lib/plans";
 
 import { accountById } from "./accounts";
 import { countDevices } from "./devices";
@@ -12,6 +12,12 @@ export async function planForAccount(accountId: string): Promise<PlanId> {
 }
 
 export type GateResult = { ok: true } | { ok: false; error: string };
+
+/** Family list APIs (meals, shopping, messages) are Household-only — UI soft-locks are not enough. */
+export async function requirePaidPlan(accountId: string, reason: UpgradeReasonKey = "default"): Promise<GateResult> {
+  if ((await planForAccount(accountId)) === "paid") return { ok: true };
+  return { ok: false, error: UPGRADE_REASONS[reason] };
+}
 
 /** Rejects a settings save that Free households are not allowed to keep. */
 export function gateConfig(plan: PlanId, config: DashboardConfig): GateResult {
