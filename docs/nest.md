@@ -10,7 +10,7 @@ Household only. Nest thermostats and some lights show on **Smart device** tiles 
    `https://<your-site>/api/smart-home/nest/callback/`  
    Use the same client as Google Calendar, or dedicated `NEST_CLIENT_ID` / `NEST_CLIENT_SECRET`.
 
-## Vercel environment variables
+## Worker secrets
 
 - `NEST_PROJECT_ID` (required)
 - `NEST_CLIENT_ID` and `NEST_CLIENT_SECRET` (optional if `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` are set)

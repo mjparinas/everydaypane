@@ -14,34 +14,16 @@ import { query } from "./db";
 import { addDevice } from "./devices";
 import { consentUrl, PHOTOS_SCOPE } from "./google";
 import { fitted } from "./googlePhotos";
+import { objectStoreKeysForTests, objectStoreSizeForTests } from "./objectStore";
 import { setSecret } from "./secrets";
-
-// The private Blob store, kept in memory.
-const store = vi.hoisted(() => new Map<string, { bytes: Uint8Array<ArrayBuffer>; type: string }>());
-vi.mock("@vercel/blob", () => ({
-  put: vi.fn((pathname: string, body: Buffer, opts: { access: string; contentType: string }) => {
-    if (opts.access !== "private") throw new Error("photos must be private");
-    store.set(pathname, { bytes: Uint8Array.from(body), type: opts.contentType });
-    return Promise.resolve({ pathname, url: `https://store.private.blob.vercel-storage.com/${pathname}` });
-  }),
-  get: vi.fn((pathname: string) => {
-    const hit = store.get(pathname);
-    return Promise.resolve(hit ? { statusCode: 200, stream: new Response(hit.bytes).body, blob: { contentType: hit.type } } : null);
-  }),
-  del: vi.fn((paths: string[]) => {
-    for (const p of paths) store.delete(p);
-    return Promise.resolve();
-  }),
-}));
 
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70]);
 
 describe("photo library", () => {
-  useTestServer({ BLOB_READ_WRITE_TOKEN: "test-blob-token" });
+  useTestServer();
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
-    store.clear();
   });
 
   async function withLibrary(familyUploads = false): Promise<string> {
@@ -67,7 +49,7 @@ describe("photo library", () => {
     expect((await upload(new TextEncoder().encode("<html>"))).status).toBe(400);
     expect((await upload(JPEG, admin, "5000", "100")).status).toBe(400);
     expect((await upload(JPEG, await cookieFor("kid@example.com"))).status).toBe(401);
-    expect([...store.keys()]).toHaveLength(1);
+    expect(objectStoreKeysForTests()).toHaveLength(1);
 
     const list = (await (await libraryGET(req("/api/household/library/?source=family", { headers: { cookie: admin } }))).json()) as {
       photos: { id: string; w: number }[];
@@ -81,14 +63,14 @@ describe("photo library", () => {
     expect(img.status).toBe(200);
     expect(img.headers.get("content-type")).toBe("image/jpeg");
     expect(new Uint8Array(await img.arrayBuffer())).toEqual(JPEG);
-    // The Blob store's own address never reaches a display.
-    expect(JSON.stringify(feed)).not.toContain("blob.vercel-storage");
+    // The object store's own address never reaches a display.
+    expect(JSON.stringify(feed)).not.toContain(".data/photos");
 
     expect(
       (await libraryDELETE(req(`/api/household/library/?source=family&photo=${id}`, { method: "DELETE", headers: { cookie: admin } })))
         .status,
     ).toBe(200);
-    expect(store.size).toBe(0);
+    expect(objectStoreSizeForTests()).toBe(0);
     expect((await photoGET(req(`/api/display/photo/?s=family&i=${id}`, { headers: { cookie: displayCookieFor(token) } }))).status).toBe(
       404,
     );
@@ -114,7 +96,7 @@ describe("photo library", () => {
     await withLibrary(false);
     expect(await (await familyGET(req("/api/family/photos/", { headers: { cookie: kid } }))).json()).toMatchObject({ albums: [] });
     expect((await send({ cookie: kid })).status).toBe(404);
-    expect(store.size).toBe(0);
+    expect(objectStoreSizeForTests()).toBe(0);
 
     const token = await withLibrary(true);
     expect(await (await familyGET(req("/api/family/photos/", { headers: { cookie: kid } }))).json()).toMatchObject({
@@ -125,7 +107,7 @@ describe("photo library", () => {
     const fromKid = (await (await send({ cookie: kid })).json()) as { id: string };
     // The kitchen edit link can add too, with the display's token.
     const fromWall = (await (await send({ "x-display-token": token })).json()) as { id: string };
-    expect(store.size).toBe(2);
+    expect(objectStoreSizeForTests()).toBe(2);
 
     const feed = (await (await photosGET(req("/api/display/photos/", { headers: { "x-display-token": token } }))).json()) as PhotoData;
     expect(feed.sources.family?.photos).toContainEqual([fromKid.id, 1536, 2048, "2019-11-26"]);
@@ -137,7 +119,7 @@ describe("photo library", () => {
     expect((await takeBack(fromKid.id, { cookie: kid })).status).toBe(404);
     // An admin may take back anyone's.
     expect((await takeBack(fromWall.id, { cookie: await cookieFor("admin@example.com") })).status).toBe(200);
-    expect(store.size).toBe(0);
+    expect(objectStoreSizeForTests()).toBe(0);
   });
 
   it("answers an unchanged photo list with 304", async () => {
@@ -164,13 +146,13 @@ describe("photo library", () => {
         )
       ).status,
     ).toBe(200);
-    expect(store.size).toBe(1);
+    expect(objectStoreSizeForTests()).toBe(1);
 
     const stored = await loadConfig(LEGACY_ACCOUNT_ID);
     const without = structuredClone(stored.config);
     without.integrations.photos.sources = [];
     expect((await saveConfig(LEGACY_ACCOUNT_ID, without, stored.version)).ok).toBe(true);
-    expect(store.size).toBe(0);
+    expect(objectStoreSizeForTests()).toBe(0);
   });
 
   it("copies photos picked in Google Photos, skipping videos and ones already added", async () => {
@@ -266,12 +248,12 @@ describe("photo library", () => {
         )
       ).status,
     ).toBe(200);
-    expect(store.size).toBe(1);
+    expect(objectStoreSizeForTests()).toBe(1);
     const stored = await loadConfig(LEGACY_ACCOUNT_ID);
     const config = structuredClone(stored.config);
     config.integrations.photos.sources = [];
     expect((await saveConfig(LEGACY_ACCOUNT_ID, config, stored.version)).ok).toBe(true);
-    expect(store.size).toBe(0);
+    expect(objectStoreSizeForTests()).toBe(0);
     const left = await query<{ n: number }>("SELECT COUNT(*) AS n FROM photos");
     expect(Number(left[0]?.n)).toBe(0);
   });

@@ -5,12 +5,14 @@ import { issueTestSession, testSessionCookie } from "@/server/auth";
 import { forgetConfigCache } from "@/server/config";
 import { resetForTests } from "@/server/db";
 import { displayCookieHeader } from "@/server/displayAuth";
+import { resetObjectStoreForTests } from "@/server/objectStore";
 
 /** A fresh in-memory database and test environment for each server test. */
 export function useTestServer(envs: Record<string, string> = {}) {
   beforeEach(() => {
     resetForTests();
     resetAccountsForTests();
+    resetObjectStoreForTests();
     forgetConfigCache();
     vi.unstubAllEnvs();
     vi.stubEnv("SESSION_SECRET", "test-session-secret-0123456789abcdef0123");

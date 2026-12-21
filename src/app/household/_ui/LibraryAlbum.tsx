@@ -11,7 +11,7 @@ import { useAdmin } from "./store";
 
 // One library album in Settings › Photos: its photos as small thumbnails, uploads from this phone or computer, and
 // picking from Google Photos. Pictures are shrunk here, in the browser, to at most 2048 px JPEG before they're sent,
-// so a 12 MB phone photo goes up as a few hundred KB and fits Vercel's request limit.
+// so a 12 MB phone photo goes up as a few hundred KB and fits the upload limit.
 
 interface Item {
   id: string;

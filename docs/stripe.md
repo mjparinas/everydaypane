@@ -1,7 +1,7 @@
 # Stripe billing setup
 
 Everydaypane sells one paid plan, **Household**, through Stripe Checkout, the Customer Portal and a webhook
-(`src/server/billing.ts`). Nothing charges until the variables below are set in Vercel. Do it in **test mode** first,
+(`src/server/billing.ts`). Nothing charges until the variables below are set as Worker secrets. Do it in **test mode** first,
 buy once with a test card, then repeat with live keys.
 
 ## 1. Account
@@ -15,7 +15,7 @@ live. Test mode works before that.
 Product catalogue › Add product: **Household**, recurring, two prices in USD (the marketing copy in
 `src/lib/marketingPlans.ts` is in US dollars):
 
-| Price | Amount | Vercel variable |
+| Price | Amount | Worker secret |
 | --- | --- | --- |
 | Monthly | $7.00 every month | `STRIPE_PRICE_ID` |
 | Yearly | $59.00 every year | `STRIPE_PRICE_ID_YEARLY` |
@@ -53,9 +53,9 @@ If you are registered to collect GST/HST or another tax, add the registrations u
 `STRIPE_AUTOMATIC_TAX=1`. Checkout then asks for the buyer's address and adds tax. Leave it unset until you have
 registrations, or Checkout charges no tax but still asks for an address.
 
-## 7. Vercel and check
+## 7. Worker secrets and check
 
-Add the variables to the **Production** environment in Vercel and redeploy. `/admin/` › System shows each Stripe key
+Add the variables as Worker secrets on `everydaypane` and redeploy. `/admin/` › System shows each Stripe key
 as Set or Missing. Then, signed in to a Free household, open Settings › Plan › See Why Household › Get Household and
 pay with `4242 4242 4242 4242`; the household should turn Household within seconds, and Manage Billing should open
 the portal.

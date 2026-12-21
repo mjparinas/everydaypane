@@ -2,7 +2,7 @@
 
 Household only. The **Sprinklers** widget (`rachio`) shows each Rachio controller's next watering (when, which
 schedule, how long and which zones) and, when the widget allows it, a **Skip** button on the wall. It reads Rachio's
-official public API (`api.rach.io/1/public`) directly, with no Home Assistant. Nothing goes in Vercel: each household
+official public API (`api.rach.io/1/public`) directly, with no Home Assistant. Nothing goes in Worker secrets: each household
 pastes its own API key.
 
 ## Set it up

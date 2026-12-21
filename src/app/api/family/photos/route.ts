@@ -2,7 +2,7 @@ import { rateLimit } from "@/server/db";
 import { familyEditorAccountId, familyEditorFor, familyEditorIsAdmin, familyEditorKey } from "@/server/familyAuth";
 import { loadDisplayConfig } from "@/server/featureFlags";
 import { json, notFound, sameOrigin, unauthorized } from "@/server/http";
-import { addPhoto, blobConfigured, MAX_BYTES, MAX_SIDE, photoAddedBy, removePhotos } from "@/server/library";
+import { addPhoto, MAX_BYTES, MAX_SIDE, objectConfigured, photoAddedBy, removePhotos } from "@/server/library";
 
 // Family photos from phones (Melvin, 2026-11-26: photo frame polish, "family uploads from phones"): anyone on the
 // Family page or the kitchen edit link adds pictures to a library album whose admin switched on "Family can add photos".
@@ -18,7 +18,7 @@ async function albums(accountId: string) {
 export async function GET(req: Request) {
   const editor = await familyEditorFor(req);
   if (!editor) return unauthorized();
-  return json({ storage: blobConfigured(), albums: await albums(familyEditorAccountId(editor)) });
+  return json({ storage: objectConfigured(), albums: await albums(familyEditorAccountId(editor)) });
 }
 
 export async function POST(req: Request) {
@@ -28,7 +28,7 @@ export async function POST(req: Request) {
   const accountId = familyEditorAccountId(editor);
   const album = new URL(req.url).searchParams.get("album") ?? "";
   if (!(await albums(accountId)).some((a) => a.id === album)) return json({ error: "That album doesn't take photos from phones." }, 404);
-  if (!blobConfigured()) return json({ error: "Photo storage isn't set up yet." }, 503);
+  if (!objectConfigured()) return json({ error: "Photo storage isn't set up yet." }, 503);
   const actor = familyEditorKey(editor);
   if (!(await rateLimit(`family-photo:${actor}`, 100, 60 * 60_000)))
     return json({ error: "That's a lot of photos. Try again in an hour." }, 429);

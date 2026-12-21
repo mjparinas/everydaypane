@@ -13,7 +13,7 @@ import { dropPushToken, listMobileDevices, type MobileDevice } from "./mobile";
 
 // Push notifications for the Everydaypane app (Melvin, 2026-11-27). iOS goes straight to Apple's APNs with a token
 // key (.p8), so the iPhone app needs no Firebase SDK; Android goes through Firebase Cloud Messaging's HTTP v1 API with
-// a service account. Both are Everydaypane's own keys in Vercel (PLATFORM_KEYS "apns" and "fcm"); without them
+// a service account. Both are Everydaypane's own keys as Worker secrets (PLATFORM_KEYS "apns" and "fcm"); without them
 // nothing is sent and nothing fails. Three things push today: a new message board note (to everyone else in the
 // household), a new alert worth the strip or a washer or dryer finishing, and a shared kitchen timer going off.
 // This is the only sender, and `mobile_devices` (registered by NativeAppBridge after a tap) the only registry: the old
@@ -31,7 +31,7 @@ export interface PushMessage {
 const apnsConfig = () => {
   const keyId = process.env.APNS_KEY_ID?.trim() ?? "";
   const teamId = process.env.APNS_TEAM_ID?.trim() ?? "";
-  // Vercel keeps newlines in a pasted .p8; a one-line copy with literal \n works too.
+  // Worker secrets keep newlines in a pasted .p8; a one-line copy with literal \n works too.
   const key = (process.env.APNS_PRIVATE_KEY ?? "").replace(/\\n/g, "\n").trim();
   const topic = process.env.APNS_BUNDLE_ID?.trim() || "com.everydaypane.app";
   return keyId && teamId && key ? { keyId, teamId, key, topic } : null;
@@ -200,7 +200,7 @@ async function toFcm(device: MobileDevice, m: PushMessage): Promise<SendOutcome>
 }
 
 /**
- * Runs a push after the response is sent (Vercel keeps the function alive for it). Outside a request, as in unit
+ * Runs a push after the response is sent (the Worker keeps the request alive for it). Outside a request, as in unit
  * tests, it just runs.
  */
 export function pushLater(task: () => Promise<unknown>): void {

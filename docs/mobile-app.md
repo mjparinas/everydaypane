@@ -41,7 +41,7 @@ Everything below is a one-time setup. Steps marked **(you)** need your accounts;
    - `com.everydaypane.app.widget` with **App Groups**.
 3. **Keys** › add a key with **Apple Push Notifications service (APNs)** enabled. Download the `.p8` file (you can only
    download it once) and note the **Key ID** and your **Team ID** (top right of the page).
-4. In **Vercel** › everydaypane › Settings › Environment Variables (Production), add:
+4. Add these as Worker secrets on `everydaypane`:
    - `APNS_KEY_ID` = the Key ID
    - `APNS_TEAM_ID` = your Team ID
    - `APNS_PRIVATE_KEY` = the whole contents of the `.p8` file, including the BEGIN and END lines
@@ -56,8 +56,8 @@ Everything below is a one-time setup. Steps marked **(you)** need your accounts;
 2. **Add app › Android**, package name `com.everydaypane.app`. Download `google-services.json` and put it at
    `mobile/android/app/google-services.json`. It isn't a secret (it's built into every APK), so it can be committed;
    send it to me and I'll add it, or commit it yourself.
-3. **Project settings › Service accounts › Generate new private key**. In Vercel add `FCM_SERVICE_ACCOUNT` = the whole
-   JSON file (or it base64 encoded). This one **is** a secret: Vercel only, never the repo.
+3. **Project settings › Service accounts › Generate new private key**. Add `FCM_SERVICE_ACCOUNT` as a Worker secret = the whole
+   JSON file (or it base64 encoded). This one **is** a secret: Worker only, never the repo.
 4. iOS doesn't use Firebase; it goes straight to Apple.
 
 ### 4. Build and run on your Mac (you)

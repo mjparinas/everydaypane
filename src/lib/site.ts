@@ -1,7 +1,7 @@
 import { BRAND } from "./brand";
 import { inNativeApp } from "./nativeApp";
 
-/** Canonical site URL (set `NEXT_PUBLIC_SITE_URL` in Vercel / local env; baked into the client at build). */
+/** Canonical site URL (set `NEXT_PUBLIC_SITE_URL` as a Worker secret / local env; baked into the client at build). */
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.everydaypane.com").replace(/\/$/, "");
 
 export const CONTACT_EMAIL = "hello@everydaypane.com";

@@ -5,6 +5,8 @@ import { keyState, keyVarNames, PLATFORM_KEYS, unconfiguredFlags, type KeyState 
 import { stripeEnabled } from "./billing";
 import { query } from "./db";
 import { env } from "./env";
+import { objectConfigured } from "./library";
+import { d1 } from "./workersEnv";
 
 export type SettingRow = { name: string; group: string; powers: string; state: KeyState; label?: string; docs?: string; hides?: boolean };
 
@@ -13,20 +15,20 @@ const hasEnv = (name: string) => Boolean(process.env[name]?.trim());
 /** Each integration key's state on this deploy (names only, never values). */
 export function platformKeyRows(): SettingRow[] {
   return PLATFORM_KEYS.map((k) => ({
-    name: keyVarNames(k).join(" + "),
+    name: k.id === "photos" ? "R2" : keyVarNames(k).join(" + "),
     label: k.label,
     group: k.group,
     powers: k.powers,
     docs: k.docs,
     // Missing, this key hides widgets or providers from the household panel.
     hides: k.unlocks.length > 0,
-    state: keyState(k, hasEnv),
+    state: k.id === "photos" && objectConfigured() ? "set" : keyState(k, hasEnv),
   }));
 }
 
 /** Ids of the integration keys that are fully set on this deploy. */
 export function readyPlatformKeys(): Set<string> {
-  return new Set(PLATFORM_KEYS.filter((k) => keyState(k, hasEnv) === "set").map((k) => k.id));
+  return new Set(PLATFORM_KEYS.filter((k) => (k.id === "photos" ? objectConfigured() : keyState(k, hasEnv) === "set")).map((k) => k.id));
 }
 
 /** Household-panel flag names hidden because their platform key is missing. */
@@ -44,10 +46,10 @@ export function settingsChecklist(): SettingRow[] {
       state: env.sessionSecret().length >= 32 ? "set" : "missing",
     },
     {
-      name: "DATABASE_URL / TURSO_*",
+      name: d1() ? "D1" : "DATABASE_URL / TURSO_*",
       group: "Core",
-      powers: "Turso / libsql",
-      state: env.databaseUrl() ? "set" : "missing",
+      powers: d1() ? "Cloudflare D1" : "Turso / libsql",
+      state: d1() || env.databaseUrl() ? "set" : "missing",
     },
     { name: "NEXT_PUBLIC_SITE_URL", group: "Core", powers: "Canonical site URL", state: env.siteUrl() ? "set" : "missing" },
     {
@@ -88,7 +90,6 @@ export function settingsChecklist(): SettingRow[] {
     { name: "STRIPE_WEBHOOK_SECRET", group: "Billing", powers: "Stripe webhooks", state: env.stripeWebhookSecret() ? "set" : "missing" },
     { name: "CRON_SECRET", group: "Jobs", powers: "Scheduled digests", state: env.cronSecret() ? "set" : "missing" },
     { name: "GITHUB_TOKEN", group: "Monitoring", powers: "CI status (optional)", state: env.githubToken() ? "set" : "missing" },
-    { name: "VERCEL_TOKEN", group: "Monitoring", powers: "Deploy history (optional)", state: env.vercelToken() ? "set" : "missing" },
     {
       name: "GOOGLE_SERVICE_ACCOUNT_KEY",
       group: "Search",
@@ -120,7 +121,7 @@ export async function systemHealth() {
     counts: { accounts: Number(accounts[0]?.n ?? 0), devices: Number(devices[0]?.n ?? 0) },
     failedSignInsToday: Number(fails[0]?.n ?? 0),
     commit: process.env.NEXT_PUBLIC_COMMIT_SHA?.slice(0, 7) ?? "dev",
-    vercelEnv: process.env.VERCEL_ENV ?? "local",
+    env: process.env.CLOUDFLARE === "1" ? "production" : "local",
     settings: settingsChecklist(),
     keys: platformKeyRows(),
   };

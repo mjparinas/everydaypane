@@ -5,16 +5,16 @@ import { freeDefaultConfig } from "@/lib/config/defaults";
 import { localise, placeFromHeaders, untouchedStarter } from "./firstLocation";
 
 const toronto = new Headers({
-  "x-vercel-ip-city": "Toronto",
-  "x-vercel-ip-country": "CA",
-  "x-vercel-ip-country-region": "ON",
-  "x-vercel-ip-latitude": "43.6532",
-  "x-vercel-ip-longitude": "-79.3832",
-  "x-vercel-ip-timezone": "America/Toronto",
+  "cf-ipcity": "Toronto",
+  "cf-ipcountry": "CA",
+  "cf-region-code": "ON",
+  "cf-iplatitude": "43.6532",
+  "cf-iplongitude": "-79.3832",
+  "cf-timezone": "America/Toronto",
 });
 
 describe("first visit location", () => {
-  it("reads the visitor's city from Vercel's headers", () => {
+  it("reads the visitor's city from Cloudflare's headers", () => {
     expect(placeFromHeaders(toronto)).toEqual({
       name: "Toronto, ON",
       latitude: 43.6532,
@@ -26,11 +26,11 @@ describe("first visit location", () => {
     expect(
       placeFromHeaders(
         new Headers({
-          "x-vercel-ip-city": "S%C3%A3o%20Paulo",
-          "x-vercel-ip-latitude": "-23.5",
-          "x-vercel-ip-longitude": "-46.6",
-          "x-vercel-ip-timezone": "America/Sao_Paulo",
-          "x-vercel-ip-country": "BR",
+          "cf-ipcity": "S%C3%A3o%20Paulo",
+          "cf-iplatitude": "-23.5",
+          "cf-iplongitude": "-46.6",
+          "cf-timezone": "America/Sao_Paulo",
+          "cf-ipcountry": "BR",
         }),
       )?.name,
     ).toBe("São Paulo, BR");
@@ -50,12 +50,12 @@ describe("first visit location", () => {
 
   it("switches U.S. households to Fahrenheit", () => {
     const seattle = new Headers({
-      "x-vercel-ip-city": "Seattle",
-      "x-vercel-ip-country": "US",
-      "x-vercel-ip-country-region": "WA",
-      "x-vercel-ip-latitude": "47.6",
-      "x-vercel-ip-longitude": "-122.3",
-      "x-vercel-ip-timezone": "America/Los_Angeles",
+      "cf-ipcity": "Seattle",
+      "cf-ipcountry": "US",
+      "cf-region-code": "WA",
+      "cf-iplatitude": "47.6",
+      "cf-iplongitude": "-122.3",
+      "cf-timezone": "America/Los_Angeles",
     });
     expect(localise(freeDefaultConfig(), placeFromHeaders(seattle)!)!.units).toBe("imperial");
   });

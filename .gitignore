@@ -14,10 +14,13 @@ next-env.d.ts
 !.env.example
 *.db
 *.db-*
-.vercel
+.data/
 e2e.db
 public/display
 public/fonts
 .agents
 .codex
 .claude
+/dist/
+.vinext/
+.cloudflare/

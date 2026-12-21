@@ -1,7 +1,7 @@
 // Transit agencies the departures widget can read (regional packs, Melvin, 2026-11-26: "Do 1, 2, 3, 4", item 3 being
 // regional packs so the local strength scales beyond the Lower Mainland). Every one publishes GTFS-realtime trip
 // updates and a static GTFS zip, so one reader (src/server/translink.ts) serves them all. TransLink is the only one that
-// needs a key (TRANSLINK_API_KEY in Vercel); the rest are open with no sign-up. Feeds checked 2026-11-26: the realtime
+// needs a key (TRANSLINK_API_KEY as a Worker secret); the rest are open with no sign-up. Feeds checked 2026-11-26: the realtime
 // files of TTC, Edmonton, Halifax and King County Metro answered with protobuf, Calgary's open data portal redirects to
 // its file; the static zips of Edmonton, Halifax, Calgary and TTC answered (King County's wasn't reachable from the
 // sandbox, its address is the one King County Metro publishes).

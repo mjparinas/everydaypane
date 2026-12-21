@@ -1,5 +1,5 @@
 // Getting a phone photo ready to send (Settings › Photos and the family's phones): shrunk in the browser to at most
-// 2048 px JPEG, so a 12 MB photo goes up as a few hundred KB under Vercel's request limit, and the day it was taken,
+// 2048 px JPEG, so a 12 MB photo goes up as a few hundred KB under the upload limit, and the day it was taken,
 // read from its EXIF, so "On this day" on the photo frame knows it (photo frame polish, 2026-11-26).
 
 export const UPLOAD_MAX_SIDE = 2048;

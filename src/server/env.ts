@@ -1,7 +1,7 @@
 import "server-only";
 
-// Every environment variable the server reads, in one place. Set them in Vercel (Project › Settings › Environment
-// Variables), never in the repo. .env.example lists them for local development.
+// Every environment variable the server reads, in one place. Set them as Worker secrets on Cloudflare, never in the
+// repo. .env.example lists them for local development.
 export const env = {
   databaseUrl: () => process.env.DATABASE_URL || process.env.TURSO_DATABASE_URL || "",
   databaseToken: () => process.env.DATABASE_AUTH_TOKEN || process.env.TURSO_AUTH_TOKEN || undefined,
@@ -26,7 +26,6 @@ export const env = {
   bingWebmasterKey: () => process.env.BING_WEBMASTER_API_KEY ?? "",
   bingSiteUrl: () => process.env.BING_SITE_URL || "https://www.everydaypane.com/",
   githubToken: () => process.env.GITHUB_TOKEN ?? "",
-  vercelToken: () => process.env.VERCEL_TOKEN ?? "",
   resendInboxKey: () => process.env.RESEND_INBOX_API_KEY ?? "",
   inboxDomains: () =>
     (process.env.INBOX_DOMAINS || "everydaypane.com")
@@ -37,9 +36,7 @@ export const env = {
   /** Sender's postal address, required in every marketing-style email (CASL, CAN-SPAM). Onboarding emails wait for it. */
   mailPostalAddress: () => process.env.MAIL_POSTAL_ADDRESS?.trim() ?? "",
   mailFrom: () => process.env.MAIL_FROM || "Everydaypane <onboarding@resend.dev>",
-  siteUrl: () =>
-    process.env.NEXT_PUBLIC_SITE_URL ||
-    (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : ""),
+  siteUrl: () => process.env.NEXT_PUBLIC_SITE_URL || "",
   googleClientId: () => process.env.GOOGLE_CLIENT_ID ?? "",
   googleClientSecret: () => process.env.GOOGLE_CLIENT_SECRET ?? "",
   microsoftClientId: () => process.env.MICROSOFT_CLIENT_ID ?? "",
@@ -102,7 +99,7 @@ export const env = {
   /** "1" turns on Stripe Tax in Checkout once the account has tax registrations (Settings › Tax in Stripe). */
   stripeAutomaticTax: () => process.env.STRIPE_AUTOMATIC_TAX === "1",
   stripeWebhookSecret: () => process.env.STRIPE_WEBHOOK_SECRET ?? "",
-  isProduction: () => process.env.VERCEL_ENV === "production",
+  isProduction: () => process.env.CLOUDFLARE === "1",
 };
 
 function list(v: string | undefined): Set<string> {

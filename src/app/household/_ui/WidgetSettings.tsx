@@ -2749,7 +2749,7 @@ function TransitStops({
     setBusy(false);
     setMatches(body?.stops ?? []);
     if (!r?.ok) setNote(body?.error ?? `Couldn't search ${agencyOf(agency).name}'s stops.`);
-    else if (body?.keySet === false) setNote("Departures show once TRANSLINK_API_KEY is set in Vercel (docs/translink.md).");
+    else if (body?.keySet === false) setNote("Departures show once TRANSLINK_API_KEY is set as a Worker secret (docs/translink.md).");
   }
 
   return (

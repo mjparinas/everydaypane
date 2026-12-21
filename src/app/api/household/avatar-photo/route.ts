@@ -1,6 +1,6 @@
 import { AVATAR_PHOTO_SIDE, AVATAR_SOURCE } from "@/server/avatarPhotos";
 import { json, sameOrigin, unauthorized } from "@/server/http";
-import { addPhoto, blobConfigured, MAX_BYTES } from "@/server/library";
+import { addPhoto, MAX_BYTES, objectConfigured } from "@/server/library";
 import { adminFor } from "@/server/viewer";
 
 // Uploads one face photo for a calendar person or a chore person. The browser has already shrunk it.
@@ -8,7 +8,7 @@ export async function POST(req: Request) {
   if (!sameOrigin(req)) return json({ error: "Not allowed" }, 403);
   const session = await adminFor(req);
   if (!session) return unauthorized();
-  if (!blobConfigured()) return json({ error: "Photo storage isn't set up (BLOB_READ_WRITE_TOKEN)" }, 503);
+  if (!objectConfigured()) return json({ error: "Photo storage isn't set up" }, 503);
   const length = Number(req.headers.get("content-length") ?? 0);
   if (length > MAX_BYTES) return json({ error: "That picture is bigger than 4 MB" }, 413);
   const bytes = new Uint8Array(await req.arrayBuffer());

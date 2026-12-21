@@ -8,7 +8,7 @@ import { getSecret, setSecret } from "./secrets";
 import { dropSmartHomeToken, SmartHomeDisconnected, smartHomeToken } from "./smartHomeAuth";
 
 // Philips Hue lights (Melvin, 2026-11-25: Hue and LIFX beside Govee), through Hue's official Remote API: OAuth with
-// Everydaypane's app from developers.meethue.com (HUE_CLIENT_ID / HUE_CLIENT_SECRET in Vercel), then the bridge's CLIP
+// Everydaypane's app from developers.meethue.com (HUE_CLIENT_ID / HUE_CLIENT_SECRET as Worker secrets), then the bridge's CLIP
 // v2 API through Hue's cloud (`api.meethue.com/route/clip/v2/…`). Native, not through Home Assistant, and nothing runs
 // at home: the bridge already talks to Hue's cloud. Lights show on the Smart device widget (`provider: "hue"`) as
 // `hue.*` entities on the shared five-second feed, with on/off, brightness and colour.

@@ -5,7 +5,7 @@ import { planForAccount } from "@/server/planGates";
 import { accountIdOf, viewerFor } from "@/server/viewer";
 
 export const runtime = "nodejs";
-/** Long enough for a quiet long-poll on Vercel without sitting forever. */
+/** Long enough for a quiet long-poll on the Worker without sitting forever. */
 export const maxDuration = 30;
 
 /** Leave headroom under maxDuration for auth, Turso connect, and the last versions() read (slow connects were timing out at 30s). */

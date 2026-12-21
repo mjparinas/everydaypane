@@ -1,16 +1,15 @@
 import "server-only";
 
-import { del, get, put } from "@vercel/blob";
-
 import { markChanged } from "./changes";
 import { randomToken } from "./crypto";
 import { query, run } from "./db";
+import { objectDel, objectGet, objectPut } from "./objectStore";
 
 // The photo library (Melvin, 2026-11-17, after Amazon turned our server away): photos uploaded from the admin panel or
-// picked in Google Photos, kept in a private Vercel Blob store (everydaypane-photos, BLOB_READ_WRITE_TOKEN) with a row
-// each in the photos table. Pictures are stored once at no more than 2048 px on the long side as JPEG (uploads are
-// shrunk in the admin's browser, Google sends that size), which is plenty for a 1920 × 1080 screen. Blobs are private:
-// a display only ever gets them through our photo route.
+// picked in Google Photos, kept in a private object store (R2 in production, local disk otherwise) with a row each in
+// the photos table. Pictures are stored once at no more than 2048 px on the long side as JPEG (uploads are shrunk in
+// the admin's browser, Google sends that size), which is plenty for a 1920 × 1080 screen. Objects are private: a
+// display only ever gets them through our photo route.
 
 export const MAX_SIDE = 2048;
 export const MAX_BYTES = 4 * 1024 * 1024;
@@ -28,7 +27,7 @@ export interface LibraryPhoto {
   kind: "image" | "video";
 }
 
-export const blobConfigured = () => Boolean(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
+export { objectConfigured } from "./objectStore";
 
 /** JPEG, PNG or WebP by the first bytes; anything else isn't stored. */
 export function storedType(b: Uint8Array): "image/jpeg" | "image/png" | "image/webp" | null {
@@ -77,9 +76,9 @@ export async function addPhoto(
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(sourceId)) return { ok: false, reason: "Bad album id" };
   const id = randomToken(12);
   const ext = type === "image/png" ? "png" : type === "image/webp" ? "webp" : "jpg";
-  // accountId prefix keeps households out of each other's blob namespace (legacy rows keep their old pathname).
+  // accountId prefix keeps households out of each other's object namespace (legacy rows keep their old pathname).
   const pathname = `photos/${accountId}/${sourceId}/${id}.${ext}`;
-  await put(pathname, Buffer.from(bytes), { access: "private", contentType: type, addRandomSuffix: false });
+  await objectPut(pathname, bytes, type);
   const photo: LibraryPhoto = {
     id,
     pathname,
@@ -117,7 +116,7 @@ export async function addVideo(
   const id = randomToken(12);
   const ext = type === "video/webm" ? "webm" : type === "video/quicktime" ? "mov" : "mp4";
   const pathname = `photos/${accountId}/${sourceId}/${id}.${ext}`;
-  await put(pathname, Buffer.from(bytes), { access: "private", contentType: type, addRandomSuffix: false });
+  await objectPut(pathname, bytes, type);
   const photo: LibraryPhoto = {
     id,
     pathname,
@@ -182,9 +181,9 @@ function videoRange(bytes: Uint8Array, range: string, headers: Record<string, st
 
 /** A stored picture or video, straight from the private store. */
 export async function libraryImage(pathname: string, range?: string | null): Promise<Response | null> {
-  const r = await get(pathname, { access: "private" });
-  if (!r || r.statusCode !== 200 || !r.stream) return null;
-  const type = r.blob.contentType ?? "image/jpeg";
+  const r = await objectGet(pathname);
+  if (!r) return null;
+  const type = r.contentType ?? "image/jpeg";
   const headers: Record<string, string> = {
     "Content-Type": type,
     "Cache-Control": "private, max-age=604800, immutable",
@@ -197,9 +196,9 @@ export async function libraryImage(pathname: string, range?: string | null): Pro
   return new Response(r.stream, { headers });
 }
 
-async function blobBytes(pathname: string): Promise<Uint8Array | null> {
-  const r = await get(pathname, { access: "private" });
-  if (!r || r.statusCode !== 200 || !r.stream) return null;
+async function objectBytes(pathname: string): Promise<Uint8Array | null> {
+  const r = await objectGet(pathname);
+  if (!r) return null;
   return new Uint8Array(await new Response(r.stream).arrayBuffer());
 }
 
@@ -233,17 +232,13 @@ export async function startVideoUpload(
     h: meta.h,
     taken: meta.taken && /^\d{4}-\d{2}-\d{2}/.test(meta.taken) ? meta.taken.slice(0, 10) : null,
   };
-  await put(`video-parts/${accountId}/${id}/meta.json`, JSON.stringify(body), {
-    access: "private",
-    contentType: "application/json",
-    addRandomSuffix: false,
-  });
+  await objectPut(`video-parts/${accountId}/${id}/meta.json`, JSON.stringify(body), "application/json");
   return { ok: true, id, chunkBytes: VIDEO_CHUNK_BYTES };
 }
 
 async function readVideoMeta(accountId: string, uploadId: string): Promise<VideoMeta | null> {
   if (!uploadIdOk(uploadId)) return null;
-  const bytes = await blobBytes(`video-parts/${accountId}/${uploadId}/meta.json`);
+  const bytes = await objectBytes(`video-parts/${accountId}/${uploadId}/meta.json`);
   if (!bytes) return null;
   try {
     const meta = JSON.parse(new TextDecoder().decode(bytes)) as VideoMeta;
@@ -264,11 +259,7 @@ export async function putVideoPart(
   if (!meta) return { ok: false, reason: "That upload has expired. Try again." };
   if (!Number.isInteger(index) || index < 0 || index >= meta.parts) return { ok: false, reason: "Bad video piece" };
   if (!bytes.byteLength || bytes.byteLength > VIDEO_CHUNK_BYTES) return { ok: false, reason: "Bad video piece" };
-  await put(`video-parts/${accountId}/${uploadId}/${index}`, Buffer.from(bytes), {
-    access: "private",
-    contentType: "application/octet-stream",
-    addRandomSuffix: false,
-  });
+  await objectPut(`video-parts/${accountId}/${uploadId}/${index}`, bytes, "application/octet-stream");
   return { ok: true };
 }
 
@@ -278,7 +269,7 @@ export async function finishVideoUpload(accountId: string, uploadId: string): Pr
   const chunks: Uint8Array[] = [];
   let total = 0;
   for (let i = 0; i < meta.parts; i++) {
-    const part = await blobBytes(`video-parts/${accountId}/${uploadId}/${i}`);
+    const part = await objectBytes(`video-parts/${accountId}/${uploadId}/${i}`);
     if (!part) return { ok: false, reason: "The video didn't finish uploading. Try again." };
     chunks.push(part);
     total += part.byteLength;
@@ -291,7 +282,7 @@ export async function finishVideoUpload(accountId: string, uploadId: string): Pr
     at += part.byteLength;
   }
   const added = await addVideo(accountId, meta.sourceId, bytes, { w: meta.w, h: meta.h, taken: meta.taken });
-  await del([
+  await objectDel([
     `video-parts/${accountId}/${uploadId}/meta.json`,
     ...Array.from({ length: meta.parts }, (_, i) => `video-parts/${accountId}/${uploadId}/${i}`),
   ]).catch(() => undefined);
@@ -307,7 +298,7 @@ export async function removePhotos(accountId: string, sourceId: string, photoId?
     photoId ? [accountId, sourceId, photoId] : [accountId, sourceId],
   );
   if (!rows.length) return 0;
-  for (let i = 0; i < rows.length; i += 100) await del(rows.slice(i, i + 100).map((r) => r.pathname));
+  for (let i = 0; i < rows.length; i += 100) await objectDel(rows.slice(i, i + 100).map((r) => r.pathname));
   await run(
     photoId
       ? "DELETE FROM photos WHERE account_id = ? AND source_id = ? AND id = ?"

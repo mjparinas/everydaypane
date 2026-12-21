@@ -13,7 +13,7 @@ Use the same project as the Google Calendar sign-in (console.cloud.google.com, c
    `https://www.googleapis.com/auth/tasks` (search for "Tasks", or paste it under "Manually add scopes"), then
    **Update**, and **Save** at the bottom of the Data Access page.
 
-Nothing changes in Vercel: the same `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are used.
+Nothing new is needed on the Worker: the same `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are used.
 
 ## In the household panel
 

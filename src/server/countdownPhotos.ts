@@ -6,7 +6,7 @@ import { query } from "./db";
 import { libraryImage, removePhotos } from "./library";
 
 // Photos on birthdays and anniversaries (Melvin, 2026-11-26: "birthdays and anniversaries with a countdown and a
-// photo"). They live in the photo library's private Blob store under one reserved source id per household, never in a
+// photo"). They live in the photo library's private object store under one reserved source id per household, never in a
 // photos widget's albums, and are uploaded already shrunk to about 800 px. A display gets one only through
 // /api/display/countdown-photo/ and only while a countdown widget in the saved settings names it; the admin's live
 // preview may show any of the household's own, so a photo appears before Publish.

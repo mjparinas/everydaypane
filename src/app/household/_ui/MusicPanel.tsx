@@ -93,7 +93,7 @@ function MusicService({
       connectedNote="Add a Music widget to a view and pick it as the source."
       notConfigured={
         <>
-          {name} sign-in isn&rsquo;t set up on the server yet ({envNames} in Vercel). See docs/music.md.
+          {name} sign-in isn&rsquo;t set up on the server yet ({envNames} as Worker secrets). See docs/music.md.
         </>
       }
       {...rest}

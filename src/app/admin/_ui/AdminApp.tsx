@@ -817,7 +817,7 @@ function TrafficTab({ days }: { days: number }) {
       ) : (
         <Bones lines={2} />
       )}
-      <Card title="Organic Search" sub="Optional — add keys in Vercel when you want this here">
+      <Card title="Organic Search" sub="Optional — add keys as Worker secrets when you want this here">
         <p className="text-sm text-soft">Until then, check Google Search Console or Bing Webmaster for search traffic.</p>
       </Card>
     </>
@@ -1775,7 +1775,8 @@ type SettingRow = { name: string; group: string; powers: string; state: SettingS
 
 // Where staff add a missing key (Melvin, 2026-11-26). Values never come back from the server; a new value takes effect
 // on the next deploy, so the page says to redeploy.
-const VERCEL_ENV_URL = "https://vercel.com/melvins-projects-b69f55c3/everydaypane/settings/environment-variables";
+const WORKER_SECRETS_URL =
+  "https://dash.cloudflare.com/358a1840bc1a20fec337b83f294a1054/workers/services/view/everydaypane/production/settings";
 
 function KeyStatus({ state }: { state: SettingState }) {
   const tone = state === "set" ? "bg-good/15 text-good" : state === "partly" ? "bg-sun/20 text-sun" : "bg-bad/15 text-bad";
@@ -1792,7 +1793,7 @@ function SystemTab() {
     counts: { accounts: number; devices: number };
     failedSignInsToday: number;
     commit: string;
-    vercelEnv: string;
+    env: string;
     settings: SettingRow[];
     keys: SettingRow[];
   }>("/api/admin/system/");
@@ -1811,22 +1812,22 @@ function SystemTab() {
         <Tile label="Failed Staff Sign-Ins" value={String(data.failedSignInsToday)} hint="24h" />
         <Tile label="API Keys Missing" value={String(missing.length)} hint={`of ${data.keys.length}`} />
       </div>
-      <Card title="This Deployment" sub={`${data.vercelEnv} · ${data.commit}`}>
+      <Card title="This Deployment" sub={`${data.env} · ${data.commit}`}>
         <p className="text-sm text-soft">Environment and commit for the build that’s live right now.</p>
       </Card>
       <Card
         title="Integration API Keys"
-        sub="Everydaypane’s own keys, shared by every household. Names only; values never leave Vercel."
+        sub="Everydaypane’s own keys, shared by every household. Names only; values never leave the Worker."
         right={
-          <a className="btn-ghost text-sm" href={VERCEL_ENV_URL} target="_blank" rel="noreferrer">
-            Open Vercel Environment Variables
+          <a className="btn-ghost text-sm" href={WORKER_SECRETS_URL} target="_blank" rel="noreferrer">
+            Open Worker Secrets
           </a>
         }
       >
         <p className="mb-3 text-sm text-soft">
           {missing.length === 0
             ? "Every integration key is set."
-            : `${missing.length} still missing. Widgets and providers marked “Hidden” aren’t offered in the household panel until their key is set; ones already on a wall stay and say they aren’t set up. Add the key in Vercel for Production, then redeploy.`}
+            : `${missing.length} still missing. Widgets and providers marked “Hidden” aren’t offered in the household panel until their key is set; ones already on a wall stay and say they aren’t set up. Add the key as a Worker secret, then redeploy.`}
         </p>
         <div className="grid gap-4">
           {keyGroups.map((g) => (

@@ -1,10 +1,10 @@
 import { loadConfig } from "@/server/config";
 import { json, notFound, sameOrigin, unauthorized } from "@/server/http";
-import { addPhoto, blobConfigured, listLibrary, MAX_BYTES, MAX_SIDE, removePhotos } from "@/server/library";
+import { addPhoto, listLibrary, MAX_BYTES, MAX_SIDE, objectConfigured, removePhotos } from "@/server/library";
 import { adminFor } from "@/server/viewer";
 
 // The photo library's admin side: list, upload and remove photos of one "library" source. Uploads arrive already
-// shrunk by the admin's browser (at most 2048 px, JPEG), one picture per request, under Vercel's 4.5 MB body limit.
+// shrunk by the admin's browser (at most 2048 px, JPEG), one picture per request, under the 4 MB upload limit.
 
 async function librarySource(accountId: string, req: Request): Promise<string | null> {
   const id = new URL(req.url).searchParams.get("source") ?? "";
@@ -20,7 +20,7 @@ export async function GET(req: Request) {
   if (!source) return notFound();
   const photos = await listLibrary(accountId, source);
   return json({
-    storage: blobConfigured(),
+    storage: objectConfigured(),
     photos: photos.map(({ id, w, h, taken, origin, kind }) => ({ id, w, h, taken, origin, kind })),
   });
 }
@@ -32,7 +32,7 @@ export async function POST(req: Request) {
   const accountId = session.accountId;
   const source = await librarySource(accountId, req);
   if (!source) return json({ error: "Save the album first, then upload to it." }, 404);
-  if (!blobConfigured()) return json({ error: "Photo storage isn't set up (BLOB_READ_WRITE_TOKEN)" }, 503);
+  if (!objectConfigured()) return json({ error: "Photo storage isn't set up" }, 503);
   const length = Number(req.headers.get("content-length") ?? 0);
   if (length > MAX_BYTES) return json({ error: "That picture is bigger than 4 MB" }, 413);
   const bytes = new Uint8Array(await req.arrayBuffer());

@@ -2,7 +2,7 @@ import { musicFlag, photoFlag, smartHomeFlag, tasksFlag, widgetFlag } from "./fe
 
 // Everydaypane's own API keys for integrations (Melvin, 2026-11-26: "add all these api settings to admin system, i
 // want an indication that they're still missing. also if there's a widget that needs keys, don't show it in
-// /household unless it's set"). These live in Vercel's environment variables, one set for every household, so the
+// /household unless it's set"). These live as Worker secrets, one set for every household, so the
 // admin's System tab shows each one as set or missing (never its value) and the household panel stops offering what
 // a missing key would leave broken. Keys a household pastes for itself (Govee, LIFX, UniFi, Airthings, EcoFlow,
 // Rachio, Blue Riiot, 17TRACK, YNAB's token) are not here: those widgets work without anything from us.
@@ -152,10 +152,10 @@ export const PLATFORM_KEYS: readonly PlatformKey[] = [
     unlocks: [musicFlag("sonos")],
   },
   {
-    id: "blob",
-    label: "Vercel Blob",
+    id: "photos",
+    label: "Photo storage",
     group: "Photos",
-    needs: [["BLOB_READ_WRITE_TOKEN", "BLOB_STORE_ID"]],
+    needs: [],
     powers: "Photo library uploads, Google Photos picks, family and countdown photos",
     docs: "docs/google-photos.md",
     unlocks: [photoFlag("library")],

@@ -14,7 +14,7 @@ if (dsn && typeof window !== "undefined") {
     void import("@sentry/nextjs").then((Sentry) => {
       Sentry.init({
         dsn,
-        environment: process.env.NEXT_PUBLIC_VERCEL_ENV ?? process.env.NODE_ENV,
+        environment: process.env.NODE_ENV,
         tracesSampleRate: 0,
         integrations: (defaults) =>
           defaults.filter((i) => ["GlobalHandlers", "Dedupe", "InboundFilters", "FunctionToString", "LinkedErrors"].includes(i.name)),

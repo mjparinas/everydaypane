@@ -37,7 +37,7 @@ export async function derivedTodo(): Promise<TodoItem[]> {
   if (!env.sessionSecret() || env.sessionSecret().length < 32) missing.push("SESSION_SECRET");
   if (!env.resendKey()) missing.push("RESEND_API_KEY");
   if (!env.siteUrl()) missing.push("NEXT_PUBLIC_SITE_URL");
-  if (!env.databaseUrl() && env.isProduction()) missing.push("DATABASE_URL");
+  if (!env.databaseUrl() && env.isProduction() && process.env.CLOUDFLARE !== "1") missing.push("DATABASE_URL");
   if (!stripeEnabled()) missing.push("STRIPE_SECRET_KEY / STRIPE_PRICE_ID");
   if (!env.analyticsSecret()) missing.push("ANALYTICS_SECRET");
   if (missing.length) {

@@ -25,7 +25,7 @@ days isn't shown.
 2. **APIs & Services › Library** → enable **Places API (New)**.
 3. **APIs & Services › Credentials** → **Create credentials › API key**. Restrict it to **Places API (New)**. The
    server sends it as the `X-Goog-Api-Key` header, so no website restriction is needed (don't add an HTTP referrer one).
-4. In Vercel, set `GOOGLE_MAPS_API_KEY` for Production and redeploy.
+4. Add `GOOGLE_MAPS_API_KEY` as a Worker secret and redeploy.
 
 Until the key is set, the widget says "Gas prices aren't set up yet" and the server never calls Google.
 

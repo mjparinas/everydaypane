@@ -36,13 +36,13 @@ const nextConfig: NextConfig = {
     { source: "/fonts/:file*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
   ],
   env: {
-    NEXT_PUBLIC_COMMIT_SHA: process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.GITHUB_SHA ?? "",
+    NEXT_PUBLIC_COMMIT_SHA: process.env.GITHUB_SHA ?? "",
     NEXT_PUBLIC_APP_VERSION: process.env.npm_package_version ?? "0.1.0",
   },
 };
 
-// Readable error reports: when SENTRY_AUTH_TOKEN, SENTRY_ORG and SENTRY_PROJECT are set at build time (Vercel's Sentry
-// integration sets them), the build uploads source maps. Otherwise the config is returned untouched (as in Gradelings).
+// Readable error reports: when SENTRY_AUTH_TOKEN, SENTRY_ORG and SENTRY_PROJECT are set at build time, the build
+// uploads source maps. Otherwise the config is returned untouched (as in Gradelings).
 const uploadSourceMaps = Boolean(process.env.SENTRY_AUTH_TOKEN && process.env.SENTRY_ORG && process.env.SENTRY_PROJECT);
 
 export default uploadSourceMaps

@@ -17,7 +17,7 @@ Assistant.
 2. **Views › Add widget › Smart device**, set **Provider** to **Govee lights**, and pick the light from **Device**.
    Colour swatches show for colour lights and a scene list for lights with scenes, while the light is on.
 
-Nothing goes in Vercel: each household brings its own key.
+Nothing goes in Worker secrets: each household brings its own key.
 
 ## How often it asks Govee
 
