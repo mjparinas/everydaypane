@@ -207,7 +207,7 @@ npm test               # Vitest unit and integration tests
 npm run test:coverage
 npm run lint && npm run typecheck && npm run format:check
 npm run build          # Next.js production build (CI and local)
-npm run deploy:vinext  # production Worker on Cloudflare
+npm run deploy:vinext  # builds the display bundle, then the production Worker on Cloudflare
 npm run build:icons    # favicon.ico, Apple touch / PWA icons, and Capacitor iOS/Android icons + splashes from public/brand/
 node scripts/e2e.mjs   # Playwright browser tests against the build (CHROMIUM_PATH=… to use a local Chromium)
 npm run templates:previews  # regenerate public/templates/*.png from real widgets + sample feeds
@@ -1364,8 +1364,10 @@ panel can be complex if you need it to be."
 
 - `.github/workflows/ci.yml` runs on every pull request and every push to `main`: types, lint, formatting and
   dependency audit; Vitest with coverage; the production build; and the Playwright browser tests against that build
-  (`scripts/e2e.mjs`, which signs in with `AUTH_TEST_MODE` and fails on any console error). Capacitor Android and iOS
-  unsigned builds run in `.github/workflows/mobile.yml` when `mobile/` changes (Melvin, 2026-11-27), and
+  (`scripts/e2e.mjs`, which signs in with `AUTH_TEST_MODE` and fails on any console error). After the Next build it
+  also checks that `scripts/build-display.mjs` wrote `public/display/` and `public/fonts/`
+  (`scripts/check-display-assets.mjs`). Capacitor Android and iOS unsigned builds run in `.github/workflows/mobile.yml`
+  when `mobile/` changes (Melvin, 2026-11-27), and
   `.github/workflows/android-release.yml` publishes an Android APK GitHub Release (`android-v<version>-b<build>`) on
   `main` whenever Android-affecting files change — release-signed when `ANDROID_KEYSTORE_*` secrets are set, otherwise
   debug-signed (Melvin, 2026-12-02). **"CI passed"** is the
@@ -1388,7 +1390,9 @@ panel can be complex if you need it to be."
 ## Hosting (Melvin, 2026-11-17; Cloudflare 2026-12-21)
 
 - **Cloudflare Worker** `everydaypane` (account `358a1840bc1a20fec337b83f294a1054`): a merge to `main` that passes
-  CI deploys production (`.github/workflows/deploy.yml`, `npm run deploy:vinext`). Secrets live as Worker secrets,
+  CI deploys production (`.github/workflows/deploy.yml`). That job builds the gitignored display bundle and fonts
+  (`npm run build:display`), refuses to deploy if they are missing, runs `npm run deploy:vinext`, then checks
+  `/display/display.js`, `/display/display.css` and the fonts on www.everydaypane.com. Secrets live as Worker secrets,
   never in the repo (`.env.example` lists them). The hourly job is the Worker's scheduled trigger (`0 * * * *`),
   which calls `/api/cron/admin/` with `CRON_SECRET`.
 - **Preview deployments are off**; CI's own build and browser tests cover pull requests.

@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const workflow = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
+const deployWorkflow = readFileSync(new URL("../../.github/workflows/deploy.yml", import.meta.url), "utf8");
+const packageJson = readFileSync(new URL("../../package.json", import.meta.url), "utf8");
 const androidReleaseWorkflow = readFileSync(new URL("../../.github/workflows/android-release.yml", import.meta.url), "utf8");
 const androidAppGradle = readFileSync(new URL("../../mobile/android/app/build.gradle", import.meta.url), "utf8");
 
@@ -10,6 +12,21 @@ describe("CI workflow", () => {
     // Pull requests share a group per branch; pushes to main get one group per commit, so nothing cancels them.
     expect(workflow).toContain("group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}");
     expect(workflow).toContain("cancel-in-progress: true");
+  });
+
+  it("fails the Next build job when kitchen display assets were not generated", () => {
+    expect(workflow).toContain("node scripts/check-display-assets.mjs");
+  });
+});
+
+describe("Cloudflare deploy workflow", () => {
+  it("builds the gitignored display bundle before deploying and checks it is live after", () => {
+    // A clean checkout has no public/display or public/fonts; deploying without them leaves the kitchen wall blank.
+    expect(packageJson).toContain('"predeploy:vinext": "node scripts/build-display.mjs && node scripts/check-display-assets.mjs"');
+    expect(deployWorkflow).toContain("npm run build:display");
+    expect(deployWorkflow).toContain("node scripts/check-display-assets.mjs");
+    expect(deployWorkflow).toContain("npm run deploy:vinext");
+    expect(deployWorkflow).toContain("node scripts/check-display-live.mjs");
   });
 });
 
