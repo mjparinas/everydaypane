@@ -14,7 +14,6 @@ describe("adminTodo", () => {
     process.env.ANALYTICS_SECRET = "salt";
     process.env.STRIPE_SECRET_KEY = "sk_test";
     process.env.STRIPE_PRICE_ID = "price_test";
-    process.env.VERCEL_ENV = "development";
   });
 
   afterEach(() => {

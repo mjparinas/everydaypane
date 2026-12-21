@@ -118,7 +118,7 @@ export function CommutePanel() {
       <p className="text-sm text-soft">Drive times with live traffic from home to work, school or anywhere else, for the commute widget.</p>
       {ready === false && (
         <p className="text-sm text-bad">
-          Add a TomTom key as TOMTOM_API_KEY in Vercel first. It&rsquo;s free; the steps are in docs/commute.md.
+          Add a TomTom key as TOMTOM_API_KEY in Worker secrets first. It&rsquo;s free; the steps are in docs/commute.md.
         </p>
       )}
       <p className="text-sm">

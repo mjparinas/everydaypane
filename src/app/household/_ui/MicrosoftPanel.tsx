@@ -16,7 +16,7 @@ export function MicrosoftPanel() {
       title="Microsoft 365"
       results={RESULTS}
       notConfigured={
-        <>Microsoft sign-in isn&rsquo;t set up on the server yet (MICROSOFT_CLIENT_ID and MICROSOFT_CLIENT_SECRET in Vercel).</>
+        <>Microsoft sign-in isn&rsquo;t set up on the server yet (MICROSOFT_CLIENT_ID and MICROSOFT_CLIENT_SECRET as Worker secrets).</>
       }
       connectHint={(expired) =>
         expired

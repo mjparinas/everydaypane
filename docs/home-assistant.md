@@ -1,6 +1,6 @@
 # Connecting Home Assistant
 
-Everydaypane's server (on Vercel) calls Home Assistant, so Home Assistant has to be reachable from the internet. This
+Everydaypane's server (on Cloudflare) calls Home Assistant, so Home Assistant has to be reachable from the internet. This
 uses a free Cloudflare Tunnel instead of Nabu Casa, and Cloudflare Access in front of it, so only Everydaypane's
 server can get through (Melvin, 2026-11-17). About 20 minutes, once.
 

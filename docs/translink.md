@@ -14,11 +14,11 @@ they need no key and nothing below. Only TransLink needs the key.
 1. Go to **developer.translink.ca** and register (it's free). Confirm the email TransLink sends.
 2. Sign in and copy your **API key** from your account page.
 
-## In Vercel
+## On the Worker
 
-1. Project **everydaypane** › **Settings** › **Environment Variables** › **Add**.
-2. Key `TRANSLINK_API_KEY`, value the key, environment **Production** (and Development if you run it locally).
-3. **Deployments** › the latest one › **⋯** › **Redeploy**, so the new variable is picked up.
+1. Put `TRANSLINK_API_KEY` in `.env.local` for local development.
+2. In production, add it as a Worker secret on `everydaypane` (`npx wrangler secret put TRANSLINK_API_KEY --name everydaypane`).
+3. Redeploy so the Worker picks it up.
 
 ## In the household panel
 

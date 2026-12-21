@@ -8,7 +8,7 @@ Assistant):
 - **Spotify:** the Spotify account you connect, on whatever speaker it is playing.
 - **Sonos:** one Sonos speaker, controlled through your Sonos account, together with whatever group it is in.
 
-Each needs a free developer app, made once. The keys go in Vercel; the sign-in happens in the household panel.
+Each needs a free developer app, made once. The keys go in Worker secrets; the sign-in happens in the household panel.
 
 ## Spotify
 
@@ -18,8 +18,7 @@ Each needs a free developer app, made once. The keys go in Vercel; the sign-in h
      followed by `/api/music/spotify/callback/`, with the slash at the end). Click **Add**.
    - APIs used: tick **Web API**. Accept the terms and **Save**.
 2. Open the app's **Settings**. Copy the **Client ID**, then **View client secret** and copy that too.
-3. In Vercel (Project › Settings › Environment Variables) add `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET`, then
-   redeploy.
+3. Add `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET` as Worker secrets, then redeploy.
 4. A new Spotify app is in **development mode**, which only lets in the Spotify accounts listed under the app's
    **User Management**. Add the email of each account you'll connect (your own is usually there already).
 5. In the household panel: **Settings › Music › Connect Spotify**, and sign in.
@@ -40,7 +39,7 @@ speaker that has been idle for a while may need opening in the Spotify app once.
    - Under **Keys**, create a key. Set its **Redirect URI** to
      `https://pane.getliftsmith.com/api/music/sonos/callback/`. No event callback is needed (displays poll).
 2. Copy the **Key** and the **Secret**.
-3. In Vercel add `SONOS_CLIENT_ID` (the key) and `SONOS_CLIENT_SECRET` (the secret), then redeploy.
+3. Add `SONOS_CLIENT_ID` (the key) and `SONOS_CLIENT_SECRET` (the secret) as Worker secrets, then redeploy.
 4. In the household panel: **Settings › Music › Connect Sonos**, sign in with your **Sonos account** (the one in the Sonos
    app) and allow access to your household.
 

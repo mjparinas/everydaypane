@@ -52,7 +52,7 @@ export const transit: Mount<"transit"> = (el, w, ctx) => {
   const draw = () => {
     if (!data) return;
     if (agency.needsKey && !data.configured)
-      return fill(root, h("div", { class: "w-empty" }, "Add a TransLink API key in Vercel to show departures."));
+      return fill(root, h("div", { class: "w-empty" }, "Add a TransLink API key to show departures."));
     if (w.stops.length === 0) return fill(root, h("div", { class: "w-empty" }, "Pick your stops in this widget's settings."));
     const nowS = Math.floor(Date.now() / 1000);
     fill(

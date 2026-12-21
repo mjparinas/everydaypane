@@ -8,7 +8,7 @@ own cloud link), with no Home Assistant and nothing extra running at home.
 
 1. Sign in at [developers.meethue.com](https://developers.meethue.com) › **My Apps** › **Add new Hue Remote API app**.
 2. **Callback URL**: `https://www.everydaypane.com/api/smart-home/hue/callback/` (it must match `NEXT_PUBLIC_SITE_URL`).
-3. Copy the **ClientId** and **ClientSecret** into Vercel as `HUE_CLIENT_ID` and `HUE_CLIENT_SECRET`, then redeploy.
+3. Add `HUE_CLIENT_ID` and `HUE_CLIENT_SECRET` as Worker secrets, then redeploy.
 
 ## Each household
 
@@ -30,7 +30,7 @@ switch can take up to 15 seconds to appear. Colours go to Hue as CIE xy, convert
 
 ## When something's wrong
 
-- **"Philips Hue sign-in isn't set up on the server yet"**: `HUE_CLIENT_ID` / `HUE_CLIENT_SECRET` are missing in Vercel.
+- **"Philips Hue sign-in isn't set up on the server yet"**: `HUE_CLIENT_ID` / `HUE_CLIENT_SECRET` are missing as Worker secrets.
 - **"Philips Hue stopped accepting the connection"**: connect again (Hue refresh tokens last about 16 weeks unused).
 - **Tiles are empty but Hue is connected**: the bridge is offline or remote access is off in the Hue app.
 - Only the bridge the Hue account authorized is reached; a second bridge on the same account isn't listed.

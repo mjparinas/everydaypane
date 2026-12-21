@@ -13,8 +13,7 @@ Oura removed personal access tokens in December 2025, so the dashboard connects 
    - Redirect URI: `https://www.everydaypane.com/api/oura/callback/` (add `http://localhost:3000/api/oura/callback/`
      too for local development).
    - Scopes: tick **daily**. The others aren't used.
-2. Copy the **Client ID** and **Client Secret** into Vercel as `OURA_CLIENT_ID` and `OURA_CLIENT_SECRET`
-   (Production), then redeploy.
+2. Add `OURA_CLIENT_ID` and `OURA_CLIENT_SECRET` as Worker secrets, then redeploy.
 3. In the household panel: **Settings › Content & finance › Oura › Connect Oura**, sign in with the ring's Oura
    account and allow access.
 4. Add the **Oura** widget (Add widget › News & fun) and pick which scores it shows.

@@ -19,7 +19,7 @@ export async function GET(req: Request) {
   const ready = Boolean(env.tomtomKey());
   const raw = new URL(req.url).searchParams.get("address");
   if (raw === null) return json({ ready });
-  if (!ready) return json({ error: "Add TOMTOM_API_KEY in Vercel first (see docs/commute.md)." }, 503);
+  if (!ready) return json({ error: "Add TOMTOM_API_KEY as a Worker secret first (see docs/commute.md)." }, 503);
   const p = address.safeParse(raw);
   if (!p.success) return json({ error: "Type an address" }, 400);
   try {

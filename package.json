@@ -22,7 +22,11 @@
     "build:display": "node scripts/build-display.mjs",
     "build:icons": "node scripts/build-icons.mjs",
     "bundle:check": "node scripts/bundle-check.mjs",
-    "templates:previews": "node scripts/render-template-previews.mjs"
+    "templates:previews": "node scripts/render-template-previews.mjs",
+    "dev:vinext": "vite dev --port 3001",
+    "build:vinext": "vite build",
+    "start:vinext": "vite preview",
+    "deploy:vinext": "vinext-cloudflare deploy"
   },
   "dependencies": {
     "@clerk/nextjs": "7.15.0",
@@ -31,9 +35,8 @@
     "@fontsource-variable/outfit": "5.3.1",
     "@libsql/client": "0.18.0",
     "@mintplex-labs/piper-tts-web": "1.0.5",
-    "@sentry/nextjs": "11.27.0",
-    "@vercel/analytics": "2.0.1",
-    "@vercel/blob": "2.9.0",
+    "@sentry/nextjs": "11.28.0",
+    "@vinext/cloudflare": "1.5.1",
     "heic-to": "1.6.7",
     "ical.js": "2.2.1",
     "jose": "6.3.1",
@@ -42,12 +45,15 @@
     "qrcode-generator": "2.0.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "react-server-dom-webpack": "19.3.1",
     "server-only": "0.0.1",
     "stripe": "23.3.0",
+    "vinext": "1.4.9",
     "zod": "4.6.7",
     "zustand": "5.1.0"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "2.2.0",
     "@fontsource-variable/inter": "5.3.1",
     "@fontsource-variable/manrope": "5.3.2",
     "@fontsource-variable/space-grotesk": "5.3.1",
@@ -58,7 +64,10 @@
     "@types/node": "26.6.12",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "@vitejs/plugin-rsc": "0.5.41",
     "@vitest/coverage-v8": "5.1.2",
+    "cf": "1.2.0",
     "esbuild": "0.28.2",
     "eslint": "10.17.0",
     "eslint-config-next": "16.5.1",
@@ -68,11 +77,7 @@
     "sharp": "0.35.6",
     "tailwindcss": "4.3.5",
     "typescript": "npm:@typescript/typescript6@6.0.2",
+    "vite": "8.4.4",
     "vitest": "5.1.2"
-  },
-  "overrides": {
-    "@vercel/cli-config": {
-      "zod": "$zod"
-    }
   }
 }

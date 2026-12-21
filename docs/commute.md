@@ -13,8 +13,7 @@ for traffic-aware routes after 5,000 a month.)
 1. Sign up at **developer.tomtom.com** (free, no card) and open the **Dashboard**.
 2. Under **Keys**, copy the key it made for you (or **Create key**). It needs the **Routing API** and the **Search
    API**, which new keys have.
-3. In Vercel: project `everydaypane` › **Settings › Environment Variables**, add `TOMTOM_API_KEY` with that key for
-   Production, then **Redeploy** the latest deployment so it's picked up.
+3. Add `TOMTOM_API_KEY` as a Worker secret on `everydaypane`, then redeploy so it's picked up.
 
 The key stays on the server. Displays never see it, and they never see the addresses either: only the place names and
 drive times.

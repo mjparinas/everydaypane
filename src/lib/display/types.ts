@@ -595,7 +595,7 @@ export interface TransitDeparture {
 
 export interface TransitData {
   updatedAt: number;
-  /** False until TRANSLINK_API_KEY is set in Vercel. Only TransLink widgets look at it: the other agencies need no key. */
+  /** False until TRANSLINK_API_KEY is set as a Worker secret. Only TransLink widgets look at it: the other agencies need no key. */
   configured: boolean;
   /** stopKey(agency, stop id) → its next departures, soonest first (TransLink's stops keep their bare id). */
   stops: Record<string, TransitDeparture[]>;

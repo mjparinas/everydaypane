@@ -22,7 +22,7 @@ export async function POST(req: Request) {
   }
   const gpc = req.headers.get("sec-gpc") === "1";
   if (gpc) return json({ ok: true });
-  const country = req.headers.get("x-vercel-ip-country") || undefined;
+  const country = req.headers.get("cf-ipcountry") || undefined;
   await recordPageView({
     path,
     referrer: body?.referrer,

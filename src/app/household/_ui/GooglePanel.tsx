@@ -18,7 +18,9 @@ export function GooglePanel() {
       provider="google"
       title="Google Calendar"
       results={RESULTS}
-      notConfigured={<>Google sign-in isn&rsquo;t set up on the server yet (GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Vercel).</>}
+      notConfigured={
+        <>Google sign-in isn&rsquo;t set up on the server yet (GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET as Worker secrets).</>
+      }
       connectHint={(expired) =>
         expired
           ? "Google stopped accepting the connection (it was revoked or the password changed). Connect it again."

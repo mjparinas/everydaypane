@@ -1,11 +1,11 @@
 import "server-only";
 
-import { del } from "@vercel/blob";
-
 import { accountById, LEGACY_ACCOUNT_ID } from "./accounts";
 import { stripe } from "./billing";
 import { query, run } from "./db";
 import { env } from "./env";
+import { objectConfigured } from "./library";
+import { objectDel } from "./objectStore";
 
 // Delete Account (Melvin, 2026-11-28: "go", for App Store guideline 5.1.1(v): an app that lets people make an
 // account must let them delete it inside the app). It works the same on the website. Deleting removes the person
@@ -83,13 +83,13 @@ export async function deleteAccount(email: string): Promise<DeletionResult> {
 
 /**
  * Every row of a household, in every table with an `account_id` column (found from the schema, so a table added
- * later is covered with no change here), its library photos in Blob, and the account row itself.
+ * later is covered with no change here), its library photos in the object store, and the account row itself.
  */
 export async function deleteHousehold(accountId: string): Promise<void> {
   if (accountId === LEGACY_ACCOUNT_ID) throw new Error("The grandfather household can't be deleted");
   const photos = await query<{ pathname: string }>("SELECT pathname FROM photos WHERE account_id = ?", [accountId]);
-  if (photos.length && (process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID)) {
-    for (let i = 0; i < photos.length; i += 100) await del(photos.slice(i, i + 100).map((p) => p.pathname));
+  if (photos.length && objectConfigured()) {
+    for (let i = 0; i < photos.length; i += 100) await objectDel(photos.slice(i, i + 100).map((p) => p.pathname));
   }
   for (const table of await householdTables()) await run(`DELETE FROM ${table} WHERE account_id = ?`, [accountId]);
   await run("DELETE FROM accounts WHERE id = ?", [accountId]);

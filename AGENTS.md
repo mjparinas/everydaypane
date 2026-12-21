@@ -156,7 +156,7 @@ which transit agencies the departures widget offers first, and the "Your region"
 
 **Getting-started emails** (`src/lib/onboarding.ts`, `src/server/onboarding.ts`): 18 daily emails to a new household's admins, one feature each with a picture of the app (`public/email/onboarding/`, `node scripts/email-images.mjs`); 7 Free, 11 marked Household (during the trial they say "In Your Trial"). Plus two **trial-ending emails** on day 10 and day 13 with the household's own usage (`src/lib/trialEmail.ts`, Fitbod-style empathy and resume on the last send). After Household lapses (trial ended or paid → Free), **comeback emails** on day 3 and 14 (`src/lib/comebackEmail.ts`, `docs/retention-emails.md`, promo **COMEBACK**) ride the same hourly job and `onboarding_sends` table. One-click unsubscribe (`/api/email/unsubscribe/`), paused from `/admin/` › Automations.
 
-**Household trial and conversion** (Melvin, 2026-11-28): every new household gets **14 days of Household, no card** (`accounts.trial_ends_at`, `TRIAL_DAYS` in `src/lib/plans.ts`); a Free household that never had one starts it from any **Try Household** button (`POST /api/household/billing/?action=trial`). The plan chip counts the days, a banner joins in the last four, and Checkout during the trial keeps the days left (`subscription_data.trial_end`). When it ends the wall shows only Free things, with each Household widget left in its cell as a "paused" note (`lockForFree`, `src/lib/config/freeWall.ts`; the saved settings never change), and the household panel offers Keep Household or **Switch to the Free Layout** (`fitFree`). **Get Started** on the Views tab (calendar, photos, a screen; `GettingStarted.tsx`), and a new household's first visit moves the starter's weather, clock and date from Langley to the visitor's city from Vercel's IP headers (`src/server/firstLocation.ts`). Marketing pages lead with the trial; the Household price leads with yearly. Cancel survey: Stripe's own in the Customer Portal (cancellation reasons are on in the live portal configuration), answers recorded as `household_cancelled` events and shown in `/admin/` › Revenue with running trials.
+**Household trial and conversion** (Melvin, 2026-11-28): every new household gets **14 days of Household, no card** (`accounts.trial_ends_at`, `TRIAL_DAYS` in `src/lib/plans.ts`); a Free household that never had one starts it from any **Try Household** button (`POST /api/household/billing/?action=trial`). The plan chip counts the days, a banner joins in the last four, and Checkout during the trial keeps the days left (`subscription_data.trial_end`). When it ends the wall shows only Free things, with each Household widget left in its cell as a "paused" note (`lockForFree`, `src/lib/config/freeWall.ts`; the saved settings never change), and the household panel offers Keep Household or **Switch to the Free Layout** (`fitFree`). **Get Started** on the Views tab (calendar, photos, a screen; `GettingStarted.tsx`), and a new household's first visit moves the starter's weather, clock and date from Langley to the visitor's city from Cloudflare's IP headers (`src/server/firstLocation.ts`). Marketing pages lead with the trial; the Household price leads with yearly. Cancel survey: Stripe's own in the Customer Portal (cancellation reasons are on in the live portal configuration), answers recorded as `household_cancelled` events and shown in `/admin/` › Revenue with running trials.
 
 **Household and family:** Clerk Account Portal in production (`accounts.everydaypane.com/sign-in` and `/sign-up`, from `NEXT_PUBLIC_CLERK_SIGN_IN_URL` / `SIGN_UP_URL`); local and CI stay on `/signin/`; Turso
 `account_members` stays the source of truth for household roles; `user.created` webhook seeds Free households
@@ -184,12 +184,12 @@ with `?mode=`, and a quiet Day/Night control on the preview swaps without reload
 **Platform admin** (`/admin/`): Everydaypane ops for `ADMIN_EMAILS`,
 separate from the household panel — same split as Tuned and Liftsmith. Staff use the same Clerk sign-in as households,
 gated by that allow-list; Overview through Log (Households, Displays,
-Revenue, Traffic, Codes, Flags, …). **System** lists every integration API key Everydaypane itself holds in Vercel (`PLATFORM_KEYS` in `src/lib/platformKeys.ts`) as Set, Partly Set or Missing, names only, with a count on the nav (Melvin, 2026-11-26). Cookieless marketing beacon. Customer path is `/household/`. **Flags** has an
+Revenue, Traffic, Codes, Flags, …). **System** lists every integration API key Everydaypane itself holds as Worker secrets (`PLATFORM_KEYS` in `src/lib/platformKeys.ts`) as Set, Partly Set or Missing, names only, with a count on the nav (Melvin, 2026-11-26). Cookieless marketing beacon. Customer path is `/household/`. **Flags** has an
 on/off switch for every widget, smart-home provider, music and to-do service and photo source, plus the **idle view**,
 **smart notices** and **regional packs**, for everyone; there are no per-household overrides (see Architecture, Feature flags).
 
 **Integrations connected from Settings:** Google Calendar, Microsoft 365 calendars and **To Do** (OAuth, `?todo=1` / `?files=1`), Google Tasks, **Todoist**, Google Photos (Picker), iCal calendar links (with iCloud publish steps in Settings and `docs/icloud-calendar.md`),
-**Govee** (API key, Settings › Smart home), **Philips Hue** (OAuth, Settings › Smart home), **LIFX** (personal token, Settings › Smart home), Amazon Photos, **photo sources** (Bing, Reddit, weather albums, Immich API keys, Dropbox/Box/SmugMug OAuth, OneDrive via Microsoft, Flickr API key, iCloud published URLs), the photo library (Vercel Blob), Home Assistant (Cloudflare Tunnel + Access), Spotify, Sonos, garbage
+**Govee** (API key, Settings › Smart home), **Philips Hue** (OAuth, Settings › Smart home), **LIFX** (personal token, Settings › Smart home), Amazon Photos, **photo sources** (Bing, Reddit, weather albums, Immich API keys, Dropbox/Box/SmugMug OAuth, OneDrive via Microsoft, Flickr API key, iCloud published URLs), the photo library (R2 on Cloudflare, local disk otherwise), Home Assistant (Cloudflare Tunnel + Access), Spotify, Sonos, garbage
 zone lookup, sports teams to follow, TransLink (the TTC, Calgary, Edmonton, Halifax, King County Metro and BC Transit feeds need nothing), commute places (TomTom geocoding), optional **package tracking** key, **UniFi Site Manager** API key (Settings › UniFi network), **EcoFlow** access and secret keys, **Oura** (OAuth, Settings › Content & finance), **Airthings** (API client id and secret, Settings › Indoor air), **Rachio** (API key, Settings › Sprinklers), **Blue Riiot** (app email and password, Settings › Pool; unofficial), **LG ThinQ** personal access token (Settings › Laundry), **17TRACK** API key (Settings › Packages).
 
 **Android app updates** (Melvin, 2026-12-05): More › This Phone shows the installed app version, What’s New and Check for Updates. GitHub APK installs check on startup and on return after 12 hours, and offer the newer APK with its release notes. Google Play installs use Google Play. Android confirms the install and GitHub debug APKs require a fresh install because CI uses a new key each time. See [Mobile app setup](docs/mobile-app.md).
@@ -206,7 +206,8 @@ npm run dev            # http://localhost:3000 (household at /household/, platfo
 npm test               # Vitest unit and integration tests
 npm run test:coverage
 npm run lint && npm run typecheck && npm run format:check
-npm run build          # production build (what Vercel runs)
+npm run build          # Next.js production build (CI and local)
+npm run deploy:vinext  # production Worker on Cloudflare
 npm run build:icons    # favicon.ico, Apple touch / PWA icons, and Capacitor iOS/Android icons + splashes from public/brand/
 node scripts/e2e.mjs   # Playwright browser tests against the build (CHROMIUM_PATH=… to use a local Chromium)
 npm run templates:previews  # regenerate public/templates/*.png from real widgets + sample feeds
@@ -297,7 +298,7 @@ npm run templates:previews  # regenerate public/templates/*.png from real widget
   whiteboard, family calendar events, library photos or who's home bumps a per-household counter (`account_changes`,
   `markChanged` in `src/server/changes.ts`); config-watch reads it with the settings version in one query every 2.5
   seconds and answers when one moves, and the wall refetches only that feed (`refresh(path)`), so a phone's note shows in
-  a second or two. No new connection, no SSE or WebSocket (on Vercel they hold a function the same way). A new
+  a second or two. No new connection, no SSE or WebSocket (on the Worker they hold a request the same way). A new
   family-editable feed adds its name to `LIVE_FEEDS` and a `markChanged` after each write. Free keeps each feed's own
   timer (30 s messages, 60 s shopping, meals and chores). State responses carry the release
   version even on `304`s, so a deploy is detected without an extra request or downloading display HTML. No WebSocket.
@@ -433,7 +434,7 @@ npm run templates:previews  # regenerate public/templates/*.png from real widget
   feeds couldn't be confirmed from the sandbox: Ontario and Alberta 511 road events, Ontario and Alberta power outages,
   BC Transit (Victoria, Kelowna); STM, OC Transpo and Sound Transit need keys. **Second round** (Melvin, 2026-11-26:
   "can you add these: Ontario and Alberta 511 road events, Ontario and Alberta power outages, and Victoria's BC
-  Transit"): Ontario 511 and 511 Alberta road events (Everydaypane's own developer key per province, in Vercel), EPCOR
+  Transit"): Ontario 511 and 511 Alberta road events (Everydaypane's own developer key per province, as a Worker secret), EPCOR
   outages for Edmonton, and BC Transit Victoria with a Greater Victoria region; Alberta and Ontario regions outside the
   metros. Hydro One, Toronto Hydro, ENMAX and FortisAlberta publish no outage feed anyone may read, so the rest of
   Ontario and Alberta has no power source (checked 2026-11-26).
@@ -619,9 +620,9 @@ panel can be complex if you need it to be."
 - **Secrets are not in the document.** Tokens (Google refresh token and its scopes, Amazon cookie, Home Assistant
   token) are stored encrypted (AES-256-GCM, key from `SESSION_SECRET`) in `account_secrets` and never sent to a browser
   (`src/server/secrets.ts`). The WiFi password is the exception: showing it is the widget's job.
-- **Database:** Turso in production (`DATABASE_URL` + `DATABASE_AUTH_TOKEN`, or the `TURSO_*` pair Vercel's
-  integration creates), `file:local.db` in development, memory in tests. Tables are created on first use; migrations only
-  ever add (`src/server/db.ts`).
+- **Database:** D1 (`everydaypane`) on Cloudflare. `DATABASE_URL` + `DATABASE_AUTH_TOKEN` (or the `TURSO_*` pair)
+  still open a Turso database when set, `file:local.db` in development, memory in tests. Tables are created on
+  first use; migrations only ever add (`src/server/db.ts`).
 - **Displays** (Melvin, 2026-11-23: wall behind auth): the kitchen dashboard opens at **`/display/`**, not a public
   `/d/<token>/` capability URL (that path redirects to `/display/`). Unlock with a phone QR (non-touch TVs) or a
   signed-in household member picking the device on the wall; claim sets `ep_wall` + `ep_display` cookies, not a
@@ -650,7 +651,7 @@ panel can be complex if you need it to be."
   `ADMIN_EMAILS`); Tuned-style tabs via `/api/admin/[action]/`. Not the household settings UI.
 - **Platform API keys** (Melvin, 2026-11-26: "add all these api settings to admin system, i want an indication that
   they're still missing. also if there's a widget that needs keys, don't show it in /household unless it's set"):
-  `PLATFORM_KEYS` (`src/lib/platformKeys.ts`) names each Vercel key, what it powers and the flag names (`widget.*`,
+  `PLATFORM_KEYS` (`src/lib/platformKeys.ts`) names each Worker secret, what it powers and the flag names (`widget.*`,
   `smartHome.*`, `music.*`, `tasks.*`, `photos.*`) it unlocks. `/admin/` › System reads `process.env` and shows each
   as set or missing (never values). The household page passes `unconfiguredFlagsNow()` to `FlagsProvider` as
   `unconfigured`: those widgets, providers, photo sources and Settings cards aren't offered (a name unlocked by
@@ -832,7 +833,7 @@ panel can be complex if you need it to be."
   set. The stop search takes `?agency=`. TTC's static zip is about 29 MB on Toronto's CKAN, read whole when ranges
   aren't offered. Calgary's open data addresses redirect to signed S3 files.
 - **TransLink:** departure times come only from the GTFS-realtime trip updates
-  (`gtfsapi.translink.ca/v3/gtfsrealtime`, key in `TRANSLINK_API_KEY` in Vercel), decoded by a small hand-written
+  (`gtfsapi.translink.ca/v3/gtfsrealtime`, key in `TRANSLINK_API_KEY` as a Worker secret), decoded by a small hand-written
   protobuf reader (`src/server/gtfs.ts`, no protobuf dependency). Route numbers, headsigns and the stop list come from
   the static GTFS zip, read with HTTP range requests (only `routes.txt`, `trips.txt`, `stops.txt`; never
   `stop_times.txt`) and cached three days. A widget stores its stops (`id`, the stop number on the sign, name), so only
@@ -897,13 +898,13 @@ panel can be complex if you need it to be."
   count or error. The Photos screen saver resumes with unseen photos after each wake-up until the wall page reloads,
   and can pair portraits from anywhere in its remaining rotation.
 - **Photo library** (Melvin, 2026-11-17, after Amazon turned our server away; he asked for both): a `library` photo
-  source keeps its own photos in a **private Vercel Blob store** (`everydaypane-photos`, `BLOB_READ_WRITE_TOKEN`), one
-  row each in the `photos` table (`src/server/library.ts`). Photos get in two ways: **uploads** from Settings › Photos,
-  shrunk in the admin's browser to at most 2048 px JPEG (so they fit Vercel's 4.5 MB request limit; HEIC and HEIF photos are accepted and converted there), and **Google
+  source keeps its own photos in a **private object store** (R2 bucket `everydaypane-photos` on Cloudflare, local disk
+  otherwise), one row each in the `photos` table (`src/server/library.ts`). Photos get in two ways: **uploads** from Settings › Photos,
+  shrunk in the admin's browser to at most 2048 px JPEG (so they fit the 4 MB upload limit; HEIC and HEIF photos are accepted and converted there), and **Google
   Photos through Google's Picker API** (`src/server/googlePhotos.ts`, scope `photospicker.mediaitems.readonly`, asked
   for only by "Connect Google Photos"): the admin picks in Google's own window, then the panel has the server copy the
   picks a page at a time (`=w2048-h2048`, with our token; Google's links last an hour, so photos are copied, not
-  linked). Videos are skipped and a Google photo is never copied twice into one album. Blobs are never public; displays
+  linked). Videos are skipped and a Google photo is never copied twice into one album. Stored photos are never public; displays
   get them only through `/api/display/photo/`. Removing a library album deletes its photos when the settings are saved
   (Undo before Save keeps them). Setup: `docs/google-photos.md`. Uploads (admin and family) send the EXIF
   DateTimeOriginal day read on the phone (`src/lib/photoUpload.ts`) so captions and "On this day" know it.
@@ -935,7 +936,7 @@ panel can be complex if you need it to be."
   delay: a second tap takes it back) and the server accepts only a chore due today for that person, shown by a chores
   widget with `allowCheck`.
 - **Commute time:** TomTom's Routing API (`traffic=true`, car, fastest) through `src/server/commute.ts`, with the key in
-  `TOMTOM_API_KEY` (Vercel). TomTom was Claude's pick (2026-11-19): free 2,500 requests a day with no credit card, where
+  `TOMTOM_API_KEY` (Worker secret). TomTom was Claude's pick (2026-11-19): free 2,500 requests a day with no credit card, where
   Google's Routes API needs billing for traffic. Home and each place are geocoded once in the admin panel with TomTom's
   Search API; the settings document keeps a label and coordinates (`integrations.commute`), and displays get only names
   and times from `/api/display/commute/`. Each drive is cached five minutes, shared by every display, and six places at
@@ -1073,7 +1074,7 @@ panel can be complex if you need it to be."
   count as use for the screen saver. The CSP's `frame-src` allows embed.windy.com. This sandbox can't reach Windy, so
   tests check the address and the frame's life, and preview screenshots use a stand-in (`public/templates/samples/windy.html`).
 - **Countdown photos** (`src/server/countdownPhotos.ts`): a date's photo is shrunk to 800 px JPEG in the admin's
-  browser and uploaded to `/api/household/countdown-photo/`, which stores it in the photo library's private Blob store
+  browser and uploaded to `/api/household/countdown-photo/`, which stores it in the photo library's private object store
   under the reserved source id `countdown` (never a photos widget's album, so `/api/display/photo/` can't reach it);
   the date keeps only the id (`photo`). Walls get it from `/api/display/countdown-photo/?i=` only while a saved
   countdown widget names it; an admin's live preview may show any of the household's own, so it appears before
@@ -1089,8 +1090,8 @@ panel can be complex if you need it to be."
   (`dryRun`, the panel shows what the file holds), upgraded like a stored document, and saved as an ordinary versioned
   save, so displays reload and a stale restore gets 409.
 - **Internet ping and speed:** run entirely on the display, no server (`src/display/widgets/internet.ts`, arithmetic in
-  `src/lib/internet.ts`), because only the screen at home can see the home connection; our server on Vercel would
-  measure Vercel's. It talks to Cloudflare's speed test servers (`speed.cloudflare.com/__down?bytes=N` and `/__up`,
+  `src/lib/internet.ts`), because only the screen at home can see the home connection; our server would
+  measure the Worker's. It talks to Cloudflare's speed test servers (`speed.cloudflare.com/__down?bytes=N` and `/__up`,
   the ones its own speed test page uses; they answer any origin, need no key and have a Vancouver location), so the
   CSP's `connect-src` allows that host. A check is three pings one after another and keeps the middle one; two failed
   checks in a row is Offline, one ping above `slowMs` is Slow. A speed test downloads 1, 10 then 50 MB and stops at the
@@ -1150,7 +1151,7 @@ panel can be complex if you need it to be."
     connected account plays, on any speaker; its sources are the Spotify Connect devices) or `sonos` (one speaker,
     controlled with the group it is in; its sources are the Sonos favourites). Each account is connected once from
     Settings › Music (OAuth with the client secret as Basic auth, `src/server/musicAuth.ts`; developer apps from
-    `SPOTIFY_*` / `SONOS_*` in Vercel); the refresh tokens are encrypted secrets. The server reads Spotify's Web API
+    `SPOTIFY_*` / `SONOS_*` as Worker secrets); the refresh tokens are encrypted secrets. The server reads Spotify's Web API
     and Sonos's cloud Control API into one feed shaped like Home Assistant's media players (`/api/display/music/`,
     polled every five seconds, a few seconds' server cache), so the widget draws both the same way. Only players on a
     widget, a fixed set of actions, and speakers or favourites from the account's own list; art only from addresses
@@ -1212,7 +1213,7 @@ panel can be complex if you need it to be."
   `consumer-api.airthings.com/v1/accounts`, `/accounts/<id>/devices` and `/accounts/<id>/sensors?unit=metric`). Each
   household makes its own API client on dashboard.airthings.com and pastes it in Settings › Indoor air
   (`/api/household/airthings/`), which checks it with Airthings before saving the pair as secrets
-  (`airthings.clientId`, `airthings.clientSecret`); no Vercel variable. Access tokens stay in memory, never in the
+  (`airthings.clientId`, `airthings.clientSecret`); no Worker secret. Access tokens stay in memory, never in the
   cache table. Sensors are read every 5 minutes per household (the API allows about 120 an hour) and device names
   hourly, shared by every display through `/api/display/airthings/`. Levels come from Airthings' own bands on the
   metric value (`src/lib/airthings.ts`: radon red from 150 Bq/m³, CO₂ from 1,000 ppm, VOC from 2,000 ppb, PM from
@@ -1303,7 +1304,7 @@ panel can be complex if you need it to be."
   day's order is a shuffle seeded by the date, so every screen shows the same items until midnight.
 - **EcoFlow** (`src/server/ecoflow.ts`): EcoFlow's IoT Developer Platform with the household's own access key and
   secret key (encrypted `ecoflow.accessKey` / `ecoflow.secretKey`, saved from Settings › EcoFlow through
-  `/api/household/ecoflow/`; never in Vercel env, since a key sees one EcoFlow account's devices). Requests are signed:
+  `/api/household/ecoflow/`; never as a Worker secret, since a key sees one EcoFlow account's devices). Requests are signed:
   HMAC-SHA256 (hex) with the secret key over the parameters sorted by name, then `accessKey`, `nonce` and `timestamp`,
   sent as headers with `sign`. Keys work only on their region's host, so `api-a`, `api-e` and `api.ecoflow.com` are
   tried in turn and the one that answers is cached with the device list (ten minutes). Each device's
@@ -1384,26 +1385,24 @@ panel can be complex if you need it to be."
 - **Dependabot** (`.github/dependabot.yml`) opens weekly pull requests for npm (minor and patch grouped) and GitHub
   Actions.
 
-## Hosting (Melvin, 2026-11-17)
+## Hosting (Melvin, 2026-11-17; Cloudflare 2026-12-21)
 
-- **Vercel**, deployed by Vercel's GitHub integration: a merge to `main` deploys to production. The project is
-  `everydaypane` in team `melvins-projects-b69f55c3` (created 2026-11-17). Environment variables live in Vercel, never in
-  the repo (`.env.example` lists them).
-- **Preview deployments are off**, as in Liftsmith; CI's own build and browser tests cover pull requests.
-- **Vercel Authentication is off** for this project: a display can't sign in to Vercel, and every page and API route
-  checks its own session or display token.
-- **Address:** **www.everydaypane.com** (and apex). `NEXT_PUBLIC_SITE_URL` in Vercel must match (baked into
+- **Cloudflare Worker** `everydaypane` (account `358a1840bc1a20fec337b83f294a1054`): a merge to `main` that passes
+  CI deploys production (`.github/workflows/deploy.yml`, `npm run deploy:vinext`). Secrets live as Worker secrets,
+  never in the repo (`.env.example` lists them). The hourly job is the Worker's scheduled trigger (`0 * * * *`),
+  which calls `/api/cron/admin/` with `CRON_SECRET`.
+- **Preview deployments are off**; CI's own build and browser tests cover pull requests.
+- **Address:** **www.everydaypane.com** (and apex). `NEXT_PUBLIC_SITE_URL` must match (baked into
   `metadataBase` / icon hrefs at build — a stale host makes CI e2e fail with `net::ERR_SSL_PROTOCOL_ERROR`). CI and
   `scripts/e2e.mjs` set it to `http://localhost:3100`.
 - **Alert email** is sent from `hello@getliftsmith.com` (verified in Resend, click tracking off so links aren't
   rewritten) until everydaypane.com mail is verified. Sign-in codes are sent by Clerk. `ADMIN_EMAILS` seeds Melvin's
   grandfather Household admin and platform staff.
-- **Database:** a Turso database from the Vercel Marketplace integration, connected to the project (its `TURSO_*`
-  variables are read by `src/server/db.ts`).
-- **CDN billing** (Melvin, 2026-12-06): Flat Rate CDN is off for the Vercel team. The 13 December 2026 renewal bills
-  usage as you go, the team spend budget is $50, and the sites stay on Vercel with Cloudflare as DNS only. Everyday
-  Pane was 350 thousand requests and 15.5 GB of a team total of 16.1 million requests. The analysis is in
-  `docs/vercel-cdn.md`.
+- **Database:** D1 (`everydaypane`, id `166f00e8-6848-4957-a036-bcc0ee25a59d`) on the Worker. Photos: R2 bucket
+  `everydaypane-photos`. Local development uses `file:local.db` and `.data/photos`.
+- **Visitor location:** the Worker copies `request.cf` onto `cf-ipcity`, `cf-ipcountry`, `cf-region-code`,
+  `cf-iplatitude`, `cf-iplongitude` and `cf-timezone`, so first visit location (`src/server/firstLocation.ts`)
+  and Traffic country can read the visitor's city.
 
 ## Code conventions
 

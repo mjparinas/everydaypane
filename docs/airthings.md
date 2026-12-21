@@ -2,7 +2,7 @@
 
 Household only. The **Indoor air** widget (`airthings`) shows radon, CO₂, VOC, PM2.5, PM1, humidity and temperature
 from your Airthings monitors, each coloured green, amber or red by Airthings' own levels. It reads Airthings' official
-consumer API directly, with no Home Assistant. Nothing goes in Vercel: each household pastes its own API client.
+consumer API directly, with no Home Assistant. Nothing goes in Worker secrets: each household pastes its own API client.
 
 ## Your monitor has to sync to the Airthings cloud
 

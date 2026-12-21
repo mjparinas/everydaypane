@@ -14,7 +14,7 @@ brightness, and a row of colours for colour bulbs. Straight to LIFX's official c
    encrypted (`lifx.token` in `account_secrets`); it never reaches a browser or a wall screen.
 2. **Views › Add widget › Smart device**, set **Provider** to **LIFX lights**, and pick the light from **Device**.
 
-Nothing goes in Vercel: each household brings its own token.
+Nothing goes in Worker secrets: each household brings its own token.
 
 ## How often it asks LIFX
 

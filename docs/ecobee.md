@@ -9,7 +9,7 @@ Household only. ecobee thermostats on the wall through **Smart device** tiles (`
    `https://<your-site>/api/smart-home/ecobee/callback/`
 3. Scope: `smartWrite`
 
-## Vercel
+## Worker secrets
 
 - `ECOBEE_CLIENT_ID`
 - `ECOBEE_CLIENT_SECRET`

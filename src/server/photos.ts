@@ -101,7 +101,7 @@ async function amazonJson(url: string, headers: Record<string, string> = {}, dea
     r = await get();
   }
   if (!r.ok) {
-    // Logged with the path only (the query holds the share id), so the reason shows in Vercel's logs and Sentry.
+    // Logged with the path only (the query holds the share id), so the reason shows in the Worker logs and Sentry.
     console.error(`[photos] Amazon answered ${r.status} for ${new URL(url).pathname}: ${(await r.text().catch(() => "")).slice(0, 200)}`);
     if (r.status === 401 || r.status === 403) throw new Error("Amazon refused: the album isn't shared with a link, or the sign-in expired");
     if (r.status === 503 || r.status === 429)

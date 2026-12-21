@@ -29,5 +29,8 @@ export default defineConfig([
     "next-env.d.ts",
     "reports/**",
     "mobile/**",
+    ".cloudflare/**",
+    ".vinext/**",
+    "dist/**",
   ]),
 ]);

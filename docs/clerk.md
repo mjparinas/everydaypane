@@ -4,7 +4,7 @@ Everydaypane uses [Clerk](https://clerk.com) for household and platform-staff id
 
 ## Dashboard setup
 
-1. Create an application (or `vercel integration add clerk`).
+1. Create an application at dashboard.clerk.com.
 2. **User & authentication:** enable email address, verify at sign-up with **Email verification code**, sign-in with email code. Disable passwords unless you want them.
 3. **Staff:** `ADMIN_EMAILS` use that same Clerk sign-in. A second factor, if you want one, is turned on in the Clerk Dashboard. This app does not run its own.
 4. **Account Portal:** production sign-in and sign-up buttons use `NEXT_PUBLIC_CLERK_SIGN_IN_URL` (`https://accounts.everydaypane.com/sign-in`) and `NEXT_PUBLIC_CLERK_SIGN_UP_URL` (`https://accounts.everydaypane.com/sign-up`). Leave the Dashboard component paths unset so the portal stays on. `/signin/` remains the local and CI page.

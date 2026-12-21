@@ -8,7 +8,7 @@ Household only. Lights, thermostats and **locks (lock only, never unlock)** on *
 2. Redirect URI: `https://<your-site>/api/smart-home/smartthings/callback/`
 3. Scopes: device read and write as configured in the app (Everydaypane requests `r:devices:* w:devices:* x:devices:*`).
 
-## Vercel
+## Worker secrets
 
 - `SMARTTHINGS_CLIENT_ID`
 - `SMARTTHINGS_CLIENT_SECRET`

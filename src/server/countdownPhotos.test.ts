@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { GET as photoGET } from "@/app/api/display/countdown-photo/route";
 import { POST as uploadPOST } from "@/app/api/household/countdown-photo/route";
@@ -9,31 +9,13 @@ import { cookieFor, req, useTestServer } from "@/test/server";
 
 import { loadConfig, saveConfig } from "./config";
 import { addDevice } from "./devices";
-
-// The private Blob store, kept in memory.
-const store = vi.hoisted(() => new Map<string, { bytes: Uint8Array<ArrayBuffer>; type: string }>());
-vi.mock("@vercel/blob", () => ({
-  put: vi.fn((pathname: string, body: Buffer, opts: { access: string; contentType: string }) => {
-    if (opts.access !== "private") throw new Error("photos must be private");
-    store.set(pathname, { bytes: Uint8Array.from(body), type: opts.contentType });
-    return Promise.resolve({ pathname, url: `https://store.private.blob.vercel-storage.com/${pathname}` });
-  }),
-  get: vi.fn((pathname: string) => {
-    const hit = store.get(pathname);
-    return Promise.resolve(hit ? { statusCode: 200, stream: new Response(hit.bytes).body, blob: { contentType: hit.type } } : null);
-  }),
-  del: vi.fn((paths: string[]) => {
-    for (const p of paths) store.delete(p);
-    return Promise.resolve();
-  }),
-}));
+import { objectStoreSizeForTests } from "./objectStore";
 
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70]);
 const DAY = 24 * 3600_000;
 
 describe("countdown photos", () => {
-  useTestServer({ BLOB_READ_WRITE_TOKEN: "test-blob-token" });
-  afterEach(() => store.clear());
+  useTestServer();
 
   const upload = async (cookie: string, w = "800", h = "600") =>
     uploadPOST(
@@ -81,10 +63,10 @@ describe("countdown photos", () => {
 
     // Removed from the date: kept for a day (it may be about to be published from another tab), then deleted.
     await saveWith(undefined);
-    expect(store.size).toBe(1);
+    expect(objectStoreSizeForTests()).toBe(1);
     expect((await wall()).status).toBe(404);
     await saveWith(undefined, Date.now() + 2 * DAY);
-    expect(store.size).toBe(0);
+    expect(objectStoreSizeForTests()).toBe(0);
   });
 
   it("never serves another source's photos or a malformed id", async () => {

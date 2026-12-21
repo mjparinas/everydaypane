@@ -1,7 +1,7 @@
 name: CI
 
 # Everything runs in parallel; "CI passed" is the one check to require in branch protection, and it is green
-# only when every other job is. Vercel deploys main through its Git integration, so a merge is a release.
+# only when every other job is. A merge to main deploys the Cloudflare Worker once this workflow passes.
 # Markdown-only changes still run this workflow so the required check reports, but the heavy jobs are skipped
 # (Melvin, 2026-11-23: document changes shouldn't trigger CI tests).
 

@@ -1,6 +1,6 @@
 // The internet widget's arithmetic (Melvin, 2026-11-21: "can we add an internet ping one", "or internet speed").
 // The measuring happens in the display's own browser (src/display/widgets/internet.ts), because only the screen at
-// home can see the home connection: our server on Vercel would measure Vercel's. It talks to Cloudflare's speed test
+// home can see the home connection: our server would measure the Worker's connection. It talks to Cloudflare's speed test
 // servers (speed.cloudflare.com, the same ones its own speed test page uses), which answer any origin, have a
 // server in Vancouver, and need no key. Kept free of the DOM so it can be tested on its own.
 

@@ -307,7 +307,7 @@ const GUIDES: Post[] = [
       { h2: "Setup" },
       {
         ol: [
-          "Add a `TRANSLINK_API_KEY` in Vercel.",
+          "Add a `TRANSLINK_API_KEY` as a Worker secret.",
           "In the widget, search stops and keep up to six.",
           "Optionally filter routes and set a walk-minutes cutoff.",
         ],
@@ -421,14 +421,14 @@ const GUIDES: Post[] = [
     "photos-amazon-google-library",
     "2026-11-17",
     "Family Photos Without a Public Album URL",
-    "Amazon shared albums and people search, Google Photos Picker copies into a private Vercel Blob library, and proxied images at cell size.",
+    "Amazon shared albums and people search, Google Photos Picker copies into a private photo library, and proxied images at cell size.",
     "Photos",
     [
       {
         p: "Amazon has no official personal API. Shared albums use the share page's own endpoints; people search needs the admin's pasted cookies (encrypted). When Amazon returns a robot 503, Everydaypane waits, retries once, then serves the last good list — we never disguise the server.",
       },
       {
-        p: "The photo library stores uploads and Google Photos picks in a private Blob store. Displays only receive ids the server listed; `/api/display/photo/` fetches at the width the cell draws.",
+        p: "The photo library stores uploads and Google Photos picks in a private object store. Displays only receive ids the server listed; `/api/display/photo/` fetches at the width the cell draws.",
       },
     ],
     "/templates/photo-frame.png",
@@ -623,7 +623,7 @@ const COMPARES: Post[] = [
       },
       { h2: "Hosting" },
       {
-        p: "Home Screens runs on your Pi and network. Everydaypane runs on Vercel with a Turso database; displays are just a browser URL.",
+        p: "Home Screens runs on your Pi and network. Everydaypane runs on Cloudflare with a D1 database; displays are just a browser URL.",
       },
       { h2: "Layout" },
       {

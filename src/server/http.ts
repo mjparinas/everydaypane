@@ -53,8 +53,9 @@ export function allowSessionMutation(req: Request, session: { email: string } | 
   return auth.toLowerCase().startsWith("bearer ");
 }
 
-/** The caller's address. Vercel sets x-forwarded-for itself, so its first entry can be trusted there. */
-export const clientIp = (req: Request) => req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+/** The caller's address. Cloudflare sets CF-Connecting-IP itself, so that value can be trusted. */
+export const clientIp = (req: Request) =>
+  req.headers.get("cf-connecting-ip")?.trim() || req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
 
 export async function readJson(req: Request, maxBytes = 512_000): Promise<unknown> {
   const text = await req.text();

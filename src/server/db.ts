@@ -3,10 +3,11 @@ import "server-only";
 import { createClient, type Client, type InArgs, type Row } from "@libsql/client";
 
 import { env } from "./env";
+import { d1 } from "./workersEnv";
 
-// One libsql database (Turso in production, as in Liftsmith and Gradelings; a local file in development; memory in
-// tests). The schema is created on first use and only ever grows: add a CREATE TABLE IF NOT EXISTS to MIGRATIONS or
-// an ADD COLUMN to COLUMNS, never edit an old one.
+// One SQLite database: D1 on Cloudflare, a local file in development, memory in tests. Turso is still used when
+// DATABASE_URL is set. The schema is created on first use and only ever grows: add a CREATE TABLE IF NOT EXISTS to
+// MIGRATIONS or an ADD COLUMN to COLUMNS, never edit an old one.
 
 const MIGRATIONS = [
   `CREATE TABLE IF NOT EXISTS config (id INTEGER PRIMARY KEY CHECK (id = 1), json TEXT NOT NULL, version INTEGER NOT NULL, updated_at INTEGER NOT NULL)`,
@@ -17,7 +18,7 @@ const MIGRATIONS = [
   `CREATE TABLE IF NOT EXISTS rate_limits (key TEXT PRIMARY KEY, window_start INTEGER NOT NULL, count INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, author TEXT NOT NULL, text TEXT NOT NULL, colour TEXT NOT NULL, pinned INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, expires_at INTEGER)`,
   `CREATE TABLE IF NOT EXISTS cache (key TEXT PRIMARY KEY, json TEXT NOT NULL, fetched_at INTEGER NOT NULL)`,
-  // Photos kept in our own private Blob store (uploads and Google Photos picks); src/server/library.ts.
+  // Photos kept in our own private object store (uploads and Google Photos picks); src/server/library.ts.
   `CREATE TABLE IF NOT EXISTS photos (id TEXT PRIMARY KEY, source_id TEXT NOT NULL, pathname TEXT NOT NULL, w INTEGER NOT NULL, h INTEGER NOT NULL, taken TEXT, origin TEXT NOT NULL, origin_id TEXT, added_at INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS photos_by_source ON photos (source_id, added_at)`,
   // The meal plan: one row per day and meal (src/server/meals.ts).
@@ -226,11 +227,48 @@ const COLUMNS = [
   `ALTER TABLE family_events ADD COLUMN people TEXT`,
 ];
 
-async function migrate(c: Client): Promise<void> {
+function d1Value(v: unknown): unknown {
+  if (typeof v === "boolean") return v ? 1 : 0;
+  if (typeof v === "bigint") return Number(v);
+  if (v instanceof Date) return v.toISOString();
+  if (v === undefined) return null;
+  return v;
+}
+
+function d1Args(args: InArgs): unknown[] {
+  if (Array.isArray(args)) return args.map(d1Value);
+  if (args && typeof args === "object") return Object.values(args).map(d1Value);
+  return [];
+}
+
+function returnsRows(sql: string): boolean {
+  return /^\s*(SELECT|WITH|PRAGMA)\b/i.test(sql) || /\bRETURNING\b/i.test(sql);
+}
+
+function prepareD1(db: D1Database, sql: string, args: InArgs = []) {
+  const values = d1Args(args);
+  const stmt = db.prepare(sql);
+  return values.length ? stmt.bind(...values) : stmt;
+}
+
+async function migrateLibsql(c: Client): Promise<void> {
   await c.batch(MIGRATIONS, "write");
   for (const sql of COLUMNS) {
     try {
       await c.execute(sql);
+    } catch (e) {
+      if (!/duplicate column/i.test(String(e))) throw e;
+    }
+  }
+}
+
+async function migrateD1(db: D1Database): Promise<void> {
+  for (let i = 0; i < MIGRATIONS.length; i += 40) {
+    await db.batch(MIGRATIONS.slice(i, i + 40).map((sql) => db.prepare(sql)));
+  }
+  for (const sql of COLUMNS) {
+    try {
+      await db.prepare(sql).run();
     } catch (e) {
       if (!/duplicate column/i.test(String(e))) throw e;
     }
@@ -246,12 +284,21 @@ function open(): Client {
   return createClient(authToken ? { url, authToken } : { url });
 }
 
-async function db(): Promise<Client> {
+async function db(): Promise<Client | D1Database> {
+  const remote = d1();
+  if (remote) {
+    // A failed first migration used to stay cached as a rejected promise, so every request on that warm instance
+    // failed until the isolate was recycled. Forget it so the next request tries again.
+    ready ??= migrateD1(remote).catch((e: unknown) => {
+      ready = null;
+      throw e;
+    });
+    await ready;
+    return remote;
+  }
   client ??= open();
   const c = client;
-  // A failed first migration (Turso answering 502 for a moment) used to stay cached as a rejected promise, so every
-  // request on that warm instance failed until Vercel recycled it. Forget it so the next request tries again.
-  ready ??= migrate(c).catch((e: unknown) => {
+  ready ??= migrateLibsql(c).catch((e: unknown) => {
     ready = null;
     throw e;
   });
@@ -297,14 +344,29 @@ function neverConnected(e: unknown): boolean {
 
 export const dbTiming = { pause: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)) };
 
-async function execute(sql: string, args: InArgs) {
+async function execute(sql: string, args: InArgs): Promise<{ rows: unknown[]; rowsAffected: number }> {
   try {
-    return await (await db()).execute({ sql, args });
+    return await executeOnce(sql, args);
   } catch (e) {
     if (!isTransientDbError(e) || !(readOnly(sql) || neverConnected(e) || ready === null)) throw e;
     await dbTiming.pause(250);
-    return (await db()).execute({ sql, args });
+    return executeOnce(sql, args);
   }
+}
+
+async function executeOnce(sql: string, args: InArgs): Promise<{ rows: unknown[]; rowsAffected: number }> {
+  const c = await db();
+  if ("prepare" in c) {
+    const stmt = prepareD1(c, sql, args);
+    if (returnsRows(sql)) {
+      const r = await stmt.all();
+      return { rows: r.results, rowsAffected: r.meta.changes };
+    }
+    const r = await stmt.run();
+    return { rows: [], rowsAffected: r.meta.changes };
+  }
+  const r = await c.execute({ sql, args });
+  return { rows: r.rows, rowsAffected: r.rowsAffected };
 }
 
 export async function query<T = Row>(sql: string, args: InArgs = []): Promise<T[]> {
@@ -320,6 +382,10 @@ export async function run(sql: string, args: InArgs = []): Promise<number> {
 /** Several statements as one write (admin 2FA enrolment and similar). */
 export async function batch(stmts: { sql: string; args?: InArgs }[]): Promise<void> {
   const c = await db();
+  if ("prepare" in c) {
+    await c.batch(stmts.map((s) => prepareD1(c, s.sql, s.args ?? [])));
+    return;
+  }
   await c.batch(
     stmts.map((s) => ({ sql: s.sql, args: s.args ?? [] })),
     "write",

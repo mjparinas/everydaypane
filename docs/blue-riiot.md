@@ -2,7 +2,7 @@
 
 Household only. The **Pool** widget (`blueRiiot`) shows water temperature, pH, ORP, salinity and (after a test strip)
 free chlorine from a Blue Riiot **Blue Connect**, each coloured green, amber or red by Blue Riiot's own ranges, with
-the time the pool was last measured. Nothing goes in Vercel: each household signs in with its own Blue Riiot account.
+the time the pool was last measured. Nothing goes in Worker secrets: each household signs in with its own Blue Riiot account.
 
 ## Unofficial: read this first
 

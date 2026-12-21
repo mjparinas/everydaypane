@@ -4,7 +4,7 @@ import { loadConfig } from "@/server/config";
 import { photosGranted } from "@/server/google";
 import { createSession, deleteSession, getSession, importPage, PhotosNotAllowed } from "@/server/googlePhotos";
 import { json, readJson, sameOrigin, unauthorized } from "@/server/http";
-import { blobConfigured } from "@/server/library";
+import { objectConfigured } from "@/server/library";
 import { adminFor } from "@/server/viewer";
 
 // Google Photos picking for the admin panel: GET says whether it's allowed (or, with ?session=, whether the photos
@@ -21,7 +21,7 @@ export async function GET(req: Request) {
   if (!session) return unauthorized();
   const accountId = session.accountId;
   const id = new URL(req.url).searchParams.get("session");
-  if (!id) return json({ allowed: await photosGranted(accountId), storage: blobConfigured() });
+  if (!id) return json({ allowed: await photosGranted(accountId), storage: objectConfigured() });
   try {
     const s = await getSession(accountId, id);
     return json({ ready: s.ready, pollMs: s.pollMs });
@@ -51,7 +51,7 @@ export async function POST(req: Request) {
     const { config } = await loadConfig(accountId);
     if (!config.integrations.photos.sources.some((s) => s.id === source && s.kind === "library"))
       return json({ error: "Save the album first, then pick photos for it." }, 404);
-    if (!blobConfigured()) return json({ error: "Photo storage isn't set up (BLOB_READ_WRITE_TOKEN)" }, 503);
+    if (!objectConfigured()) return json({ error: "Photo storage isn't set up" }, 503);
     return json(await importPage(accountId, source, session, page));
   } catch (error) {
     return fail(error);
