@@ -27,6 +27,11 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
       - uses: ./.github/actions/setup
+      # public/display and public/fonts are gitignored; a clean checkout has neither, and the wall is blank without them.
+      - name: Build kitchen display
+        run: npm run build:display
+      - name: Kitchen display assets present
+        run: node scripts/check-display-assets.mjs
       - name: Deploy to Cloudflare
         run: npm run deploy:vinext
         env:
@@ -37,3 +42,7 @@ jobs:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
           SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+      - name: Kitchen display assets live
+        run: node scripts/check-display-live.mjs
+        env:
+          DISPLAY_ASSET_ORIGIN: https://www.everydaypane.com
