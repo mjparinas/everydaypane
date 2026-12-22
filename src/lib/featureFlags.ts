@@ -83,6 +83,11 @@ const FEATURES = {
     label: "Message Pop-Ups",
     description: "New message board notes in the bottom-right corner of the wall until someone dismisses them. Off, none pop up.",
   },
+  assistants: {
+    label: "AI Assistants",
+    description:
+      "Claude, ChatGPT and other assistants connecting over MCP to read the week and add to the family lists. Off, connections stop working and Settings hides them.",
+  },
   regionalPacks: {
     label: "Regional Packs",
     description:
@@ -280,6 +285,7 @@ export function applyFlags(config: DashboardConfig, off: FlagsOff): DashboardCon
 export const SETTINGS_FLAGS: Record<string, string[]> = {
   garbage: [widgetFlag("garbage")],
   "message-popups": [featureFlag("messagePopups")],
+  assistants: [featureFlag("assistants")],
   commute: [widgetFlag("commute")],
   chores: [widgetFlag("chores")],
   sports: [widgetFlag("sports")],

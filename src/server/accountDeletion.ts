@@ -72,6 +72,8 @@ export async function deleteAccount(email: string): Promise<DeletionResult> {
     await run("DELETE FROM account_members WHERE account_id = ? AND email = ?", [h.id, e]);
     await run("DELETE FROM mobile_devices WHERE account_id = ? AND email = ?", [h.id, e]);
     await run("DELETE FROM onboarding_sends WHERE account_id = ? AND email = ?", [h.id, e]);
+    await run("DELETE FROM oauth_grants WHERE account_id = ? AND email = ?", [h.id, e]);
+    await run("DELETE FROM oauth_codes WHERE account_id = ? AND email = ?", [h.id, e]);
   }
   // Their own trail outside any one household. Opt-outs stay, so a new account at the address isn't mailed again.
   await run("DELETE FROM signup_emails WHERE email = ?", [e]);

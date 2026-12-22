@@ -23,6 +23,8 @@ export interface OnboardingMailInput {
   siteUrl: string;
   unsubscribeUrl: string;
   postalAddress: string;
+  /** A one-off note about something new, to a household that's past the series: no "3 of 19". */
+  announcement?: boolean;
 }
 
 export interface OnboardingMail {
@@ -38,7 +40,7 @@ export function onboardingMail(m: OnboardingMailInput): OnboardingMail {
   const { step, plan, siteUrl } = m;
   const paidStep = step.tier === "household";
   const upsell = paidStep && plan !== "paid";
-  const kicker = `Getting started · ${m.n} of ${m.total}`;
+  const kicker = m.announcement ? "New in Everydaypane" : `Getting started · ${m.n} of ${m.total}`;
   const cta = upsell
     ? { label: "See What Household Adds", href: `${siteUrl}/household/#upgrade` }
     : { label: step.cta.label, href: `${siteUrl}${step.cta.path}` };
@@ -49,7 +51,9 @@ export function onboardingMail(m: OnboardingMailInput): OnboardingMail {
       : m.trialEndsOn
         ? `This is on in your Household trial until ${m.trialEndsOn}. No card needed to try it.`
         : "This is included in your Household plan.";
-  const why = "You're getting this because you started an Everydaypane household. One email a day while you settle in.";
+  const why = m.announcement
+    ? "You're getting this because you have an Everydaypane household. This one is sent once."
+    : "You're getting this because you started an Everydaypane household. One email a day while you settle in.";
 
   const text = [
     kicker,
@@ -103,5 +107,5 @@ export function onboardingMail(m: OnboardingMailInput): OnboardingMail {
     },
     legalHtml: `${escapeHtml(why)}<br><a href="${unsub}" style="color:${EMAIL.soft}">Unsubscribe from these tips</a> · ${escapeHtml(BRAND.name)}, ${escapeHtml(m.postalAddress)}`,
   });
-  return { subject: step.subject, text, html };
+  return { subject: m.announcement ? `New: ${step.subject[0]!.toLowerCase()}${step.subject.slice(1)}` : step.subject, text, html };
 }

@@ -125,6 +125,12 @@ const SCENES = {
   timers: wall(sample("timer-alert")),
   house: row(card(wid("laundry"), 420) + col(cardTop(wid("airthings"), 400, 150) + card(wid("unifi"), 400), 18)),
   sports: cardTop(wid("sports"), 780, 250),
+  // The wall as an assistant filled it (scripts/assistant-screenshots.mjs), with what was asked.
+  assistants: col(
+    `<div style="align-self:center;background:#3b5bdb;color:#fff;font-size:27px;font-weight:700;padding:15px 26px;border-radius:24px 24px 6px 24px">“Add this flyer to our calendar.”</div>` +
+      wall(pathToFileURL(path.join(root, "public/blog/assistant-wall.png")).href, { w: 850 }),
+    18,
+  ),
 };
 
 const page = (inner) => `<!doctype html><html><head><meta charset="utf-8"><style>

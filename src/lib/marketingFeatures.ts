@@ -125,6 +125,15 @@ export type FeatureBehaviour = { name: string; blurb: string; image?: string; wi
 
 // Every card has a picture (Melvin, 2026-11-27: "can you add screenshots to these"). Names are headings, so Title Case.
 export const FEATURE_BEHAVIOURS: FeatureBehaviour[] = [
+  {
+    name: "Claude, ChatGPT and Other Assistants",
+    blurb:
+      "Connect an AI assistant and ask it to add a flyer's dates to the calendar, plan the dinners and fill the shopping list. It can't delete anything, and never sees who's home, cameras or settings. Household.",
+    image: "/features/assistants.png",
+    width: 1280,
+    height: 608,
+    wide: true,
+  },
   // Smart notices and regional packs (Melvin, 2026-11-26: "add smart notices and regional packs").
   {
     name: "Smart Notices",

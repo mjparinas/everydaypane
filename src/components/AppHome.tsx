@@ -4,6 +4,7 @@ import { useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { SignOut } from "@/app/family/SignOut";
 import { AndroidAppUpdates, useAndroidAppUpdates } from "@/components/AndroidAppUpdates";
+import { ConnectedAssistants } from "@/components/ConnectedAssistants";
 import { DeleteAccount } from "@/components/DeleteAccount";
 import { FamilyEvents } from "@/components/FamilyEvents";
 import { FamilyPhotos } from "@/components/FamilyPhotos";
@@ -191,6 +192,7 @@ function More({ isAdmin, appUpdates }: { isAdmin: boolean; appUpdates: ReactNode
       <Section id="more-calendar" title="Family Calendar">
         <FamilyEvents />
       </Section>
+      <ConnectedAssistants />
       <ThisPhoneCard>{appUpdates}</ThisPhoneCard>
       <InstallPrompt />
       <Section id="more-displays" title="Displays">

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 
+import { ConnectedAssistants } from "@/components/ConnectedAssistants";
 import { DeleteAccount } from "@/components/DeleteAccount";
 import { InstallPrompt } from "@/components/InstallPrompt";
 import type { DashboardConfig } from "@/lib/config/schema";
@@ -28,7 +29,7 @@ import { MusicPanel } from "./MusicPanel";
 import { PackagesSection } from "./packages";
 import { PeoplePanel } from "./PeoplePanel";
 import { PhotosPanel } from "./PhotosPanel";
-import { HouseholdBadge, HouseholdSoftLock, PlanSettingsCard, usePlan } from "./plan";
+import { HouseholdBadge, HouseholdSoftLock, PlanSettingsCard, UpgradeLink, usePlan } from "./plan";
 import { ReportProblem } from "./ReportProblem";
 import { SchoolDaysPanel } from "./SchoolDaysPanel";
 import { ScreenSaverPanel, ScreenSaverSummary } from "./ScreenSaverPanel";
@@ -46,7 +47,7 @@ import { TIME_ZONES } from "./WidgetSettings";
 
 // Jump nav tiers (H1, 2026-11-24; distilled 2026-11-24 critique): Home → Everyday (≤4) → Advanced.
 const GROUPS = [
-  { id: "home", label: "Home", tier: "Home", sections: ["dashboard", "location", "people", "plan"] },
+  { id: "home", label: "Home", tier: "Home", sections: ["dashboard", "location", "people", "assistants", "plan"] },
   {
     id: "calendars",
     label: "Calendars & Tasks",
@@ -202,6 +203,10 @@ export function SettingsPanel() {
 
           <div id="settings-people" className="lg:col-span-2">
             <PeoplePanel />
+          </div>
+
+          <div id="settings-assistants" className="lg:col-span-2">
+            <ConnectedAssistants upgrade={<UpgradeLink reason="assistants">See Household</UpgradeLink>} />
           </div>
 
           <Section id="settings-location" title="Location">

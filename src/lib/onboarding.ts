@@ -5,10 +5,10 @@ import { zonedFormatter } from "./timeZone";
 // important/useful/fun feature … branded … concise but engaging … a graphic or screenshot of the app … a good portion
 // of them should be paid features … so we can appropriately articulate why they should pay"). Built the way
 // Liftsmith's tour works (src/server/tour.ts there): one email a day, one feature each, a kicker ("Getting started ·
-// 3 of 18"), a title, a short opening, a few points, a button to that screen and a real picture of the app.
+// 3 of 19"), a title, a short opening, a few points, a button to that screen and a real picture of the app.
 //
-// The series runs as long as there is something worth saying: 18 emails, seven about what every household gets and
-// eleven about Household, each Household one marked as such. Free has 13 widgets, so more Free emails would have been
+// The series runs as long as there is something worth saying: 19 emails, seven about what every household gets and
+// twelve about Household, each Household one marked as such. Free has 13 widgets, so more Free emails would have been
 // thin; the first week leans Free so a new family gets the wall working before being sold anything. Features that are
 // switched off platform-wide (feature flags) are skipped when the email comes up, and a point that needs a switched-off
 // widget or provider is dropped from its email.
@@ -354,11 +354,35 @@ export const ONBOARDING: readonly OnboardingStep[] = [
       { text: "A live score that flashes when someone scores." },
       { text: "Last night's result at breakfast, then the next game." },
     ],
-    tip: "That's the end of the tour. Reply to any of these emails if there's something you wish the wall did.",
     cta: { label: "Pick Your Teams", path: "/household/#settings/sports" },
     image: { file: "sports", alt: "Live and upcoming scores for the Canucks and Whitecaps" },
   },
+  {
+    id: "assistants",
+    tier: "household",
+    flags: ["feature.assistants"],
+    subject: "Ask your AI assistant to fill the wall",
+    preheader: "Connect Claude or ChatGPT and hand it the school newsletter. The dates land on the kitchen wall.",
+    title: "Hand It the Newsletter",
+    intro: "Connect Claude, ChatGPT or another assistant once, then ask in your own words instead of typing everything in.",
+    points: [
+      { text: "“Add the dates in this flyer to our calendar.” Check the list, say yes, and they're on the wall." },
+      { text: "“Plan five easy dinners and put what we need on the shopping list.”", flag: "widget.meals" },
+      { text: "“What's on for us on Saturday?” It reads the calendar, meals, lists and weather." },
+      { text: "It can't delete anything, and never sees who's home, cameras, photos or settings." },
+    ],
+    tip: "That's the end of the tour. Reply to any of these emails if there's something you wish the wall did.",
+    cta: { label: "Connect an Assistant", path: "/household/#settings/assistants" },
+    image: { file: "assistants", alt: "A kitchen wall showing events, dinners and shopping added by asking an AI assistant" },
+  },
 ];
+
+/**
+ * The same email, sent once to households that were here before assistants were (Melvin, 2026-12-21). Off until staff
+ * switch it on in /admin/ › Automations.
+ */
+export const ASSISTANTS_ANNOUNCEMENT = "announce-assistants";
+export const ASSISTANTS_SHIPPED = Date.UTC(2026, 11, 21);
 
 /** Local hour the emails go out (the dashboard's time zone), and the window they may go in. */
 export const SEND_HOUR = 10;

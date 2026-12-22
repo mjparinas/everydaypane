@@ -65,7 +65,7 @@ describe("getting-started emails", () => {
     await runOnboarding(SIGNUP + H, r.send);
     await runOnboarding(SIGNUP + 25 * H, r.send);
     expect(r.calls[1]!.mails[0]!.subject).toBe("Make the wall feel like home");
-    expect(r.calls[1]!.mails[0]!.html).toContain("Getting started · 2 of 17");
+    expect(r.calls[1]!.mails[0]!.html).toContain("Getting started · 2 of 18");
   });
 
   it("hands the email back when Resend refuses, so the next run tries again", async () => {
@@ -85,6 +85,33 @@ describe("getting-started emails", () => {
     await createAccount("Home", "other@example.com", SIGNUP);
     await saveAutomations({ onboarding: false });
     expect(await runOnboarding(SIGNUP + H, fakeResend().send)).toEqual({ sent: 0, reason: "off" });
+  });
+
+  it("tells households from before assistants about them once, and only when staff switch it on", async () => {
+    clearFlagCache();
+    await createAccount("Home", "old@example.com", Date.UTC(2026, 9, 1));
+    const later = Date.UTC(2026, 11, 22, 19); // noon in Vancouver
+    const r = fakeResend();
+    expect(await runOnboarding(later, r.send)).toEqual({ sent: 0 });
+
+    await saveAutomations({ announceAssistants: true });
+    expect(await runOnboarding(Date.UTC(2026, 11, 22, 13), r.send)).toEqual({ sent: 0 }); // 6 AM
+    expect(await runOnboarding(later, r.send)).toEqual({ sent: 1 });
+    const mail = r.calls[0]!.mails[0]!;
+    expect(mail.subject).toBe("New: ask your AI assistant to fill the wall");
+    expect(mail.html).toContain("New in Everydaypane");
+    expect(mail.html).not.toContain("Getting started");
+    expect(mail.html).toContain("/email/onboarding/assistants.jpg");
+    expect(await runOnboarding(later + 48 * H, r.send)).toEqual({ sent: 0 });
+  });
+
+  it("doesn't announce to anyone who unsubscribed or is still getting the series", async () => {
+    clearFlagCache();
+    await createAccount("Home", "old@example.com", Date.UTC(2026, 9, 1));
+    await createAccount("New", "new@example.com", SIGNUP);
+    await unsubscribe("old@example.com");
+    await saveAutomations({ announceAssistants: true, onboarding: false });
+    expect(await runOnboarding(Date.UTC(2026, 11, 22, 19), fakeResend().send)).toEqual({ sent: 0 });
   });
 
   it("leaves households from before the series alone", async () => {

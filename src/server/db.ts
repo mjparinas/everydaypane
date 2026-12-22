@@ -189,6 +189,13 @@ const MIGRATIONS = [
   )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS account_push_tokens_token ON account_push_tokens (token)`,
   `CREATE INDEX IF NOT EXISTS account_push_tokens_by_account ON account_push_tokens (account_id, member_key)`,
+  // AI assistants over MCP (src/server/assistantAuth.ts): apps that registered themselves, one-time sign-in codes, and
+  // each person's connection. Codes and tokens are stored only as hashes.
+  `CREATE TABLE IF NOT EXISTS oauth_clients (client_id TEXT PRIMARY KEY, name TEXT NOT NULL, redirect_uris TEXT NOT NULL, created_at INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS oauth_codes (code_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL, email TEXT NOT NULL, person TEXT NOT NULL, client_id TEXT NOT NULL, client_name TEXT NOT NULL, redirect_uri TEXT NOT NULL, challenge TEXT NOT NULL, scope TEXT NOT NULL, expires_at INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS oauth_grants (id TEXT PRIMARY KEY, account_id TEXT NOT NULL, email TEXT NOT NULL, person TEXT NOT NULL, client_id TEXT NOT NULL, client_name TEXT NOT NULL, scope TEXT NOT NULL, access_hash TEXT NOT NULL, access_expires_at INTEGER NOT NULL, refresh_hash TEXT NOT NULL, refresh_expires_at INTEGER NOT NULL, previous_refresh_hash TEXT, rotated_at INTEGER, created_at INTEGER NOT NULL, last_used_at INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS oauth_grants_by_access ON oauth_grants (access_hash)`,
+  `CREATE INDEX IF NOT EXISTS oauth_grants_by_account ON oauth_grants (account_id, email)`,
 ];
 
 // Columns added after a table was first created. SQLite has no ADD COLUMN IF NOT EXISTS, so each one runs on its own

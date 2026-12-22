@@ -111,6 +111,7 @@ export const UPGRADE_REASONS = {
   backup: "Settings backup and restore need Household.",
   alertEmail: "Emailing new red-strip alerts needs Household.",
   refresh: "Instant display refresh is on Household.",
+  assistants: "Connecting Claude, ChatGPT or another AI assistant is on Household.",
   default: "Household unlocks every widget, more views and the family tools.",
 } as const;
 
