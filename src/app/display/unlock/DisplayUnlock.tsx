@@ -58,19 +58,28 @@ export function DisplayUnlock({ signedInAs }: { signedInAs: string | null }) {
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const r = await fetch("/api/auth/device/start/", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
-      const body = (await r.json().catch(() => ({}))) as StartBody;
-      if (cancelled) return;
-      if (!r.ok || !body.code || !body.pollSecret || !body.qrSvg) {
-        setQrError(body.error ?? "Couldn't start phone unlock.");
-        return;
+      try {
+        const r = await fetch("/api/auth/device/start/", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{}",
+          credentials: "same-origin",
+        });
+        const body = (await r.json().catch(() => ({}))) as StartBody;
+        if (cancelled) return;
+        if (!r.ok || !body.code || !body.pollSecret || !body.qrSvg) {
+          setQrError(body.error ?? (r.status ? `Couldn't start phone unlock (${r.status}).` : "Couldn't start phone unlock."));
+          return;
+        }
+        setCode(body.code);
+        setQrSvg(body.qrSvg);
+        setQrError("");
+        pollSecret.current = body.pollSecret;
+        expiresAt.current = body.expiresAt ?? Date.now() + 600_000;
+        setStatus("waiting");
+      } catch {
+        if (!cancelled) setQrError("Couldn't reach the unlock service. Check the network and try New Code.");
       }
-      setCode(body.code);
-      setQrSvg(body.qrSvg);
-      setQrError("");
-      pollSecret.current = body.pollSecret;
-      expiresAt.current = body.expiresAt ?? Date.now() + 600_000;
-      setStatus("waiting");
     })();
     return () => {
       cancelled = true;
@@ -201,14 +210,15 @@ export function DisplayUnlock({ signedInAs }: { signedInAs: string | null }) {
             : "Scan the code, sign in on your phone, pick which display this is, then Approve. This screen finishes by itself."}
         </p>
         {qrSvg ? (
-          // eslint-disable-next-line @next/next/no-img-element -- inline SVG data URL from our own start route
-          <img
-            className="mx-auto h-48 w-48 rounded-lg bg-white p-2"
-            src={`data:image/svg+xml;utf8,${encodeURIComponent(qrSvg)}`}
-            alt="QR code to unlock this display on your phone"
+          // Server-built SVG from our start route — draw it inline so old WebViews don't have to load a data: image.
+          <div
+            className="mx-auto h-48 w-48 rounded-lg bg-white p-2 [&_svg]:h-full [&_svg]:w-full"
+            role="img"
+            aria-label="QR code to unlock this display on your phone"
+            dangerouslySetInnerHTML={{ __html: qrSvg }}
           />
         ) : (
-          <div className="mx-auto grid h-48 w-48 place-items-center rounded-lg bg-bg text-sm text-soft">Loading…</div>
+          <div className="mx-auto grid h-48 w-48 place-items-center rounded-lg bg-bg text-sm text-soft">{qrError ? "—" : "Loading…"}</div>
         )}
         <p className="text-center font-mono text-2xl font-bold tracking-widest" aria-live="polite">
           {code || "————"}
@@ -221,7 +231,19 @@ export function DisplayUnlock({ signedInAs }: { signedInAs: string | null }) {
             {qrError}
           </p>
         )}
-        <button type="button" className="btn-ghost" onClick={() => setQrNonce((n) => n + 1)} disabled={status === "unlocking"}>
+        <button
+          type="button"
+          className="btn-ghost"
+          onClick={() => {
+            setCode("");
+            setQrSvg("");
+            setQrError("");
+            pollSecret.current = "";
+            setStatus("waiting");
+            setQrNonce((n) => n + 1);
+          }}
+          disabled={status === "unlocking"}
+        >
           New Code
         </button>
       </section>

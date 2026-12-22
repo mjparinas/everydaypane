@@ -54,6 +54,10 @@ function cookieJson(body: unknown, cookies: string[], status = 200): Response {
   return res;
 }
 
+function isUniqueConflict(e: unknown): boolean {
+  return /UNIQUE|constraint failed|already exists/i.test(String(e));
+}
+
 /** Display starts a code session and shows the QR. */
 export async function startDeviceSignIn(req: Request, origin: string, now = Date.now()): Promise<Response> {
   if (!(await rateLimit(`device-signin-start:${clientIp(req)}`, 20, 15 * 60_000, now))) {
@@ -70,8 +74,10 @@ export async function startDeviceSignIn(req: Request, origin: string, now = Date
         pollSecretHash,
         now + DEVICE_SIGN_IN_MS,
       ]);
-    } catch {
-      continue;
+    } catch (e) {
+      // Only a code-hash collision is worth another try; any other database failure should surface.
+      if (isUniqueConflict(e)) continue;
+      throw e;
     }
     const url = phoneSignInUrl(code, origin);
     return json({

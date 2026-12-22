@@ -41,4 +41,17 @@ describe("mutation policy", () => {
     });
     expect(sameOrigin(req)).toBe(false);
   });
+
+  it("allows same-host posts that omit Origin when Referer matches (old WebViews)", () => {
+    const req = new Request("https://www.everydaypane.com/api/auth/device/start/", {
+      method: "POST",
+      headers: { referer: "https://www.everydaypane.com/display/unlock/" },
+    });
+    expect(sameOrigin(req)).toBe(true);
+  });
+
+  it("rejects posts with neither Origin, Sec-Fetch-Site, nor a matching Referer", () => {
+    const req = new Request("https://www.everydaypane.com/api/auth/device/start/", { method: "POST" });
+    expect(sameOrigin(req)).toBe(false);
+  });
 });

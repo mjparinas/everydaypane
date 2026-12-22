@@ -24,19 +24,27 @@ export async function withDisplayConfig<T>(run: () => Promise<T>): Promise<T | R
   }
 }
 
-/** Requests that change something must come from our own pages (no cross-site form posts). */
-export function sameOrigin(req: Request): boolean {
-  const origin = req.headers.get("origin");
-  if (!origin) return req.headers.get("sec-fetch-site") === "same-origin";
+function httpHostMatches(reqUrl: string, other: string): boolean {
   try {
-    const o = new URL(origin);
-    const u = new URL(req.url);
+    const u = new URL(reqUrl);
+    const o = new URL(other);
     // Capacitor (`capacitor://localhost`) shares the host string "localhost" — never treat custom schemes as our site.
     if (o.protocol !== "http:" && o.protocol !== "https:") return false;
     return o.host === u.host;
   } catch {
     return false;
   }
+}
+
+/** Requests that change something must come from our own pages (no cross-site form posts). */
+export function sameOrigin(req: Request): boolean {
+  const origin = req.headers.get("origin");
+  if (origin) return httpHostMatches(req.url, origin);
+  // Older WebViews (kitchen panels) often omit Origin on same-origin POSTs. Sec-Fetch-Site is the modern signal;
+  // Referer host is the fallback so phone-unlock QR can still start on those screens.
+  if (req.headers.get("sec-fetch-site") === "same-origin") return true;
+  const referer = req.headers.get("referer");
+  return Boolean(referer && httpHostMatches(req.url, referer));
 }
 
 /**
