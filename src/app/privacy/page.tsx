@@ -42,7 +42,10 @@ export default function PrivacyPage() {
       <ul className="mt-3 list-disc space-y-1 pl-6 text-soft">
         <li>The access token is stored encrypted on our server and is never sent to a browser or a screen.</li>
         <li>Events are kept for a few minutes at most, so the screens don&rsquo;t ask Google on every refresh.</li>
-        <li>Calendar data is never sold, shared, used for advertising, or used to train any model.</li>
+        <li>
+          Calendar data is never sold, used for advertising, or used to train any model. It is shared only with an AI assistant you connect
+          yourself (below).
+        </li>
         <li>
           Disconnecting in the household panel deletes the token and revokes it at Google. You can also remove access at{" "}
           <a className="text-brand underline" href="https://myaccount.google.com/permissions">
@@ -64,8 +67,23 @@ export default function PrivacyPage() {
         If a household admin also connects Google Tasks, {BRAND.name} asks for access to the account&rsquo;s task lists (<code>tasks</code>
         ). It reads the open tasks of the lists the admin picks to show them on the household&rsquo;s screens, and marks a task done when
         someone ticks it off on a screen. It never creates, edits or deletes tasks or lists. Tasks are kept for a minute at most, and the
-        same rules as for the calendar apply: the token stays encrypted on our server, and nothing is sold, shared or used to train any
-        model.
+        same rules as for the calendar apply: the token stays encrypted on our server, nothing is sold or used to train any model, and it is
+        shared only with an AI assistant you connect yourself.
+      </p>
+
+      <h2 className="mt-10 text-xl font-bold">AI Assistants</h2>
+      <p className="mt-3 text-soft">
+        Household members can connect an AI assistant, such as Claude or ChatGPT. Nothing is sent to one unless someone signs in and allows
+        it. When the assistant asks, {BRAND.name} gives it the household&rsquo;s calendar events (including those from connected Google,
+        Microsoft and linked calendars), meal plan, shopping list, to-do lists, weather and family members&rsquo; first names. If allowed,
+        it can also add events, meals, shopping, to-dos and notes, and tick things off. It can&rsquo;t read who&rsquo;s home, cameras, smart
+        devices, photos, message board notes, settings or passwords.
+      </p>
+      <p className="mt-3 text-soft">
+        The company that runs the assistant handles what it receives under its own privacy policy, which decides how long it keeps it and
+        whether it is used to improve its models, so check that before connecting. Disconnect an assistant at any time from the AI
+        Assistants card in the household panel or on the family page; it loses access at once. We store the app&rsquo;s name, who connected
+        it, when it was last used and a one-way hash of its tokens.
       </p>
 
       <h2 className="mt-10 text-xl font-bold">Billing</h2>
@@ -107,7 +125,7 @@ export default function PrivacyPage() {
         </Link>
         .
       </p>
-      <p className="mt-8 text-sm text-soft">Last updated November 29, 2026.</p>
+      <p className="mt-8 text-sm text-soft">Last updated December 21, 2026.</p>
     </SitePage>
   );
 }

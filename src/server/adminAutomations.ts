@@ -16,6 +16,8 @@ export type AutomationSettings = {
   morningDigest: boolean;
   /** Getting-started emails to new households (src/server/onboarding.ts). */
   onboarding: boolean;
+  /** The one-off "AI assistants are here" email to households from before them. Off until switched on. */
+  announceAssistants: boolean;
 };
 
 const DEFAULTS: AutomationSettings = {
@@ -24,6 +26,7 @@ const DEFAULTS: AutomationSettings = {
   report: true,
   morningDigest: true,
   onboarding: true,
+  announceAssistants: false,
 };
 
 export async function getAutomations(): Promise<AutomationSettings> {

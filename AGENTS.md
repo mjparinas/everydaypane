@@ -154,7 +154,7 @@ elsewhere in the U.S., outside both), or Settings › Location picks one by hand
 The region decides which alert sources are read and how their toggles are named (hidden where nothing feeds them),
 which transit agencies the departures widget offers first, and the "Your region" summary under Settings › Location.
 
-**Getting-started emails** (`src/lib/onboarding.ts`, `src/server/onboarding.ts`): 18 daily emails to a new household's admins, one feature each with a picture of the app (`public/email/onboarding/`, `node scripts/email-images.mjs`); 7 Free, 11 marked Household (during the trial they say "In Your Trial"). Plus two **trial-ending emails** on day 10 and day 13 with the household's own usage (`src/lib/trialEmail.ts`, Fitbod-style empathy and resume on the last send). After Household lapses (trial ended or paid → Free), **comeback emails** on day 3 and 14 (`src/lib/comebackEmail.ts`, `docs/retention-emails.md`, promo **COMEBACK**) ride the same hourly job and `onboarding_sends` table. One-click unsubscribe (`/api/email/unsubscribe/`), paused from `/admin/` › Automations.
+**Getting-started emails** (`src/lib/onboarding.ts`, `src/server/onboarding.ts`): 19 daily emails to a new household's admins, one feature each with a picture of the app (`public/email/onboarding/`, `node scripts/email-images.mjs`); 7 Free, 12 marked Household (during the trial they say "In Your Trial"). Plus two **trial-ending emails** on day 10 and day 13 with the household's own usage (`src/lib/trialEmail.ts`, Fitbod-style empathy and resume on the last send). After Household lapses (trial ended or paid → Free), **comeback emails** on day 3 and 14 (`src/lib/comebackEmail.ts`, `docs/retention-emails.md`, promo **COMEBACK**) ride the same hourly job and `onboarding_sends` table. One-click unsubscribe (`/api/email/unsubscribe/`), paused from `/admin/` › Automations. The **AI assistants** email also goes once to households from before 2026-12-21, only after staff switch on **AI assistants announcement** there (off by default).
 
 **Household trial and conversion** (Melvin, 2026-11-28): every new household gets **14 days of Household, no card** (`accounts.trial_ends_at`, `TRIAL_DAYS` in `src/lib/plans.ts`); a Free household that never had one starts it from any **Try Household** button (`POST /api/household/billing/?action=trial`). The plan chip counts the days, a banner joins in the last four, and Checkout during the trial keeps the days left (`subscription_data.trial_end`). When it ends the wall shows only Free things, with each Household widget left in its cell as a "paused" note (`lockForFree`, `src/lib/config/freeWall.ts`; the saved settings never change), and the household panel offers Keep Household or **Switch to the Free Layout** (`fitFree`). **Get Started** on the Views tab (calendar, photos, a screen; `GettingStarted.tsx`), and a new household's first visit moves the starter's weather, clock and date from Langley to the visitor's city from Cloudflare's IP headers (`src/server/firstLocation.ts`). Marketing pages lead with the trial; the Household price leads with yearly. Cancel survey: Stripe's own in the Customer Portal (cancellation reasons are on in the live portal configuration), answers recorded as `household_cancelled` events and shown in `/admin/` › Revenue with running trials.
 
@@ -191,6 +191,8 @@ on/off switch for every widget, smart-home provider, music and to-do service and
 **Integrations connected from Settings:** Google Calendar, Microsoft 365 calendars and **To Do** (OAuth, `?todo=1` / `?files=1`), Google Tasks, **Todoist**, Google Photos (Picker), iCal calendar links (with iCloud publish steps in Settings and `docs/icloud-calendar.md`),
 **Govee** (API key, Settings › Smart home), **Philips Hue** (OAuth, Settings › Smart home), **LIFX** (personal token, Settings › Smart home), Amazon Photos, **photo sources** (Bing, Reddit, weather albums, Immich API keys, Dropbox/Box/SmugMug OAuth, OneDrive via Microsoft, Flickr API key, iCloud published URLs), the photo library (R2 on Cloudflare, local disk otherwise), Home Assistant (Cloudflare Tunnel + Access), Spotify, Sonos, garbage
 zone lookup, sports teams to follow, TransLink (the TTC, Calgary, Edmonton, Halifax, King County Metro and BC Transit feeds need nothing), commute places (TomTom geocoding), optional **package tracking** key, **UniFi Site Manager** API key (Settings › UniFi network), **EcoFlow** access and secret keys, **Oura** (OAuth, Settings › Content & finance), **Airthings** (API client id and secret, Settings › Indoor air), **Rachio** (API key, Settings › Sprinklers), **Blue Riiot** (app email and password, Settings › Pool; unofficial), **LG ThinQ** personal access token (Settings › Laundry), **17TRACK** API key (Settings › Packages).
+
+**AI assistants (MCP)** (Melvin, 2026-12-21, Household, flag `feature.assistants`; `docs/mcp.md`): Claude, ChatGPT or any MCP client connects to `/api/mcp/` and each person signs in and allows it on `/oauth/authorize/` (can untick **Let It Add Things**). Seven tools: read the week (calendar, meals, weather, shopping, to-dos), add events, plan meals, add shopping, add to-dos, tick off, post a note. No deletes; never presence, cameras, smart devices, photos, message board reads, settings or secrets. The **AI Assistants** card (Settings › Home, the family page and the app's More tab) has the address and each connection with **Disconnect**. Guides `/blog/connect-ai-assistant/` and `/blog/school-newsletter-to-kitchen-calendar/`; screenshots from `scripts/assistant-screenshots.mjs`.
 
 **Android app updates** (Melvin, 2026-12-05): More › This Phone shows the installed app version, What’s New and Check for Updates. GitHub APK installs check on startup and on return after 12 hours, and offer the newer APK with its release notes. Google Play installs use Google Play. Android confirms the install and GitHub debug APKs require a fresh install because CI uses a new key each time. See [Mobile app setup](docs/mobile-app.md).
 
@@ -843,7 +845,7 @@ panel can be complex if you need it to be."
   Setup: `docs/translink.md`.
 - **Getting-started emails:** the series is `ONBOARDING` in `src/lib/onboarding.ts` (words, tier, flags, button,
   picture); `onboardingMail` in `src/lib/onboardingEmail.ts` draws each in the shared `email.ts` chrome with a kicker
-  ("Getting started · 3 of 18"), a Free / Household / In your plan pill, the picture (1008 × 630 JPEG shown at 504,
+  ("Getting started · 3 of 19"), a Free / Household / In your plan pill, the picture (1008 × 630 JPEG shown at 504,
   under 120 KB, from `scripts/email-images.mjs`, which draws scenes from the starter-template screenshots and the
   widget samples), the points and a tip. A Household email to a Free household ends with a "Household plan only" box
   with the price from `marketingPlans.ts`, and its button opens `/household/#upgrade`; to a paying household it says
@@ -1157,6 +1159,16 @@ panel can be complex if you need it to be."
     widget, a fixed set of actions, and speakers or favourites from the account's own list; art only from addresses
     the feed read, public https only. Controlling Spotify needs Premium, and the widget says so when Spotify refuses.
     Setup: `docs/music.md`.
+- **AI assistant access over MCP** (Melvin, 2026-12-21: "add the MCP to the consumer side as you've recommended", with
+  blog posts, emails and screenshots): customer side only, no platform-admin MCP. Claude's recommended limits, which
+  Melvin took: per-person OAuth sign-in and never the kitchen display token; family lists and calendar only; additions
+  and ticks, no deletes; Household. `src/server/mcp.ts` answers both the stateless 2026-07-28 revision and the
+  `initialize` ones, with no SDK. We are our own OAuth 2.1 authorization server (`src/server/assistantAuth.ts`: PKCE
+  S256, client ID metadata documents and dynamic registration, access tokens 1 h, rotating refresh tokens 90 days, reuse
+  revokes, only hashes stored), so nothing needs configuring in Clerk; Clerk still identifies the person. Membership and
+  plan are checked on every call. Message board notes are never returned (anyone with the kitchen link can write one, so
+  an assistant could read instructions from it); event titles can also come from outside, and the server's instructions
+  say not to follow them. Screenshots of Claude or ChatGPT themselves aren't made up in guides.
 - **Nest, ecobee and SmartThings without Home Assistant** (Phase 4, Household): a Smart device widget's `provider`
   picks Home Assistant (default), Nest, ecobee or SmartThings. OAuth and refresh tokens live like Music
   (`src/server/smartHomeAuth.ts`); device states merge into the same five-second `/api/display/ha/` feed as HaEntity rows

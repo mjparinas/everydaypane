@@ -113,6 +113,18 @@ async function pruneOld(accountId: string, now: number) {
   await run("DELETE FROM family_events WHERE account_id = ? AND end < ?", [accountId, cutoff]);
 }
 
+/** How many more events fit before the oldest start being dropped to make room. */
+export async function familyEventRoom(accountId: string, now = Date.now()): Promise<number> {
+  await pruneOld(accountId, now);
+  const count = (await query<{ n: number }>("SELECT COUNT(*) AS n FROM family_events WHERE account_id = ?", [accountId]))[0]?.n ?? 0;
+  return MAX_FAMILY_EVENTS - Number(count);
+}
+
+export async function hasFamilyEvent(accountId: string, title: string, start: string): Promise<boolean> {
+  const sql = "SELECT 1 FROM family_events WHERE account_id = ? AND lower(title) = lower(?) AND start = ? LIMIT 1";
+  return (await query(sql, [accountId, title, start])).length > 0;
+}
+
 export async function createFamilyEvent(
   accountId: string,
   input: { title: string; start: string; end: string; allDay: boolean; createdBy: string; people?: string[] },

@@ -1,5 +1,6 @@
 // Public blog: release notes, guides and comparisons. Structured data so the index, sitemap, RSS and pages share one list.
 
+import { ASSISTANT_POSTS } from "./assistantPosts";
 import { DEEP_GUIDES } from "./deepGuides";
 import { GROWTH_GUIDES } from "./growthGuides";
 
@@ -958,9 +959,16 @@ const STORIES: Post[] = [
   ),
 ];
 
-export const POSTS: Post[] = [...RELEASES, ...GUIDES, ...MORE_GUIDES, ...GROWTH_GUIDES, ...DEEP_GUIDES, ...COMPARES, ...STORIES].sort(
-  (a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.slug.localeCompare(b.slug)),
-);
+export const POSTS: Post[] = [
+  ...RELEASES,
+  ...GUIDES,
+  ...MORE_GUIDES,
+  ...GROWTH_GUIDES,
+  ...DEEP_GUIDES,
+  ...ASSISTANT_POSTS,
+  ...COMPARES,
+  ...STORIES,
+].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.slug.localeCompare(b.slug)));
 
 export function postBySlug(slug: string): Post | undefined {
   return POSTS.find((p) => p.slug === slug);

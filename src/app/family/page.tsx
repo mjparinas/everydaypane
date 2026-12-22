@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
+import { ConnectedAssistants } from "@/components/ConnectedAssistants";
 import { DeleteAccount } from "@/components/DeleteAccount";
 import { FamilyEvents } from "@/components/FamilyEvents";
 import { FamilyHome, MoreSection } from "@/components/FamilyHome";
@@ -39,6 +40,7 @@ export default async function FamilyPage() {
               <Whiteboard />
             </MoreSection>
             <FamilyPhotos />
+            <ConnectedAssistants />
             <ThisPhoneCard />
             <InstallPrompt />
             <MoreSection id="account-heading" title="Account">
