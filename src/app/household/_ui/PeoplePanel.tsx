@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 import { usePhotoCrop } from "@/components/PhotoCrop";
-import { forgetFamilyMember, MAX_CHORE_PEOPLE, MAX_FAMILY_PEOPLE, personTag, syncChorePeople } from "@/lib/familyPeople";
+import { EVERYONE_TAG, forgetFamilyMember, MAX_CHORE_PEOPLE, MAX_FAMILY_PEOPLE, personTag, syncChorePeople } from "@/lib/familyPeople";
 import { PHOTO_ACCEPT } from "@/lib/photoUpload";
 
 import { Colour, ConfirmButton, Range, Section, Select, Text, Toggle } from "./fields";
@@ -51,7 +51,7 @@ export function PeoplePanel() {
     <Section id="settings-people" title="Family Members">
       <p className="text-sm text-soft">
         Add each person once. Calendars, task lists, family events and the chore chart all use this list. On a shared calendar, put their
-        tag in the event title, such as Dentist @Sam.
+        tag in the event title, such as Dentist @Sam, or {EVERYONE_TAG} for everyone.
       </p>
       {people.map((p) => (
         <div key={p.id} className="grid gap-2 rounded-xl border border-line p-3">

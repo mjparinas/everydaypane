@@ -432,6 +432,10 @@ html.portrait-view .stage {
   max-width: 100%;
   vertical-align: middle;
 }
+/* About five faces a line, so an @all event never squeezes out its title. */
+.ag-row .cal-faces {
+  max-width: 5.5em;
+}
 .mo-ev .cal-faces,
 .wk-ev .cal-faces,
 .un-row .cal-faces,
@@ -485,6 +489,7 @@ html.portrait-view .stage {
 }
 .mo-detail-event .cal-faces {
   gap: 0.2rem;
+  max-width: 12.25rem;
 }
 .mo-detail-body {
   min-width: 0;

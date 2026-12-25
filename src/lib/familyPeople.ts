@@ -144,6 +144,9 @@ function firstNameCount(people: { name: string }[], name: string): number {
   return people.filter((p) => fold(firstName(p.name)) === first).length;
 }
 
+/** The tag that puts everyone in Family Members on an event (Melvin, 2026-12-25). */
+export const EVERYONE_TAG = "@all";
+
 /** The tag to type for this person. A shared first name uses the full name with spaces removed. */
 export function personTag(person: { name: string }, people: { name: string }[]): string {
   const first = firstName(person.name);
@@ -171,7 +174,7 @@ function matchName(text: string, at: number, names: string[]): string | null {
   return null;
 }
 
-/** People tagged in an event title, and the title with those tags removed. */
+/** People tagged in an event title (everyone for @all, unless a member's own name is "All"), and the title with those tags removed. */
 export function taggedPeople(title: string, people: FamilyPerson[]): { people: FamilyPerson[]; title: string } {
   if (!people.length) return { people: [], title };
   const found: FamilyPerson[] = [];
@@ -211,7 +214,14 @@ export function taggedPeople(title: string, people: FamilyPerson[]): { people: F
       const hit = matchName(title, i + 1, names);
       if (hit && (!best || hit.length > best.length)) best = { person, length: hit.length };
     }
-    if (!best) continue;
+    if (!best) {
+      const all = matchName(title, i, [EVERYONE_TAG]);
+      if (!all) continue;
+      cuts.push({ start: i, end: i + all.length });
+      people.forEach(add);
+      i += all.length - 1;
+      continue;
+    }
     cuts.push({ start: i, end: i + 1 + best.length });
     add(best.person);
     i += best.length;
@@ -227,6 +237,8 @@ export function taggedPeople(title: string, people: FamilyPerson[]): { people: F
   }
   cleaned += title.slice(cursor);
   cleaned = cleaned.replace(/\s+/g, " ").trim();
+  // "@all: Beach day" and "@Sam - Dentist" leave their separator behind.
+  if (cuts.some((c) => c.start === leadAt)) cleaned = cleaned.replace(/^[:–—-]\s+/, "");
   return { people: found, title: cleaned || title };
 }
 

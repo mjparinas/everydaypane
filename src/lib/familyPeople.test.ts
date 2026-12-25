@@ -59,6 +59,7 @@ describe("calendar people", () => {
     expect(taggedPeople("@Sam @Alex Soccer", people)).toMatchObject({ title: "Soccer", people: [{ id: "sam" }, { id: "alex" }] });
     expect(taggedPeople("Sam: Dentist", people)).toMatchObject({ title: "Dentist", people: [{ id: "sam" }] });
     expect(taggedPeople("Sam - Dentist", people).title).toBe("Dentist");
+    expect(taggedPeople("@Sam: Dentist", people).title).toBe("Dentist");
     expect(taggedPeople("Sam's dentist", people)).toMatchObject({ title: "Sam's dentist", people: [] });
     expect(taggedPeople("Pick up Sam", people).people).toEqual([]);
     expect(taggedPeople("@Nobody Dentist", people)).toMatchObject({ title: "@Nobody Dentist", people: [] });
@@ -71,6 +72,34 @@ describe("calendar people", () => {
     expect(personTag(twins[0]!, twins)).toBe("@SamLee");
     expect(taggedPeople("Dentist @Sam", twins).people).toEqual([]);
     expect(taggedPeople("Dentist @SamLee", twins).people.map((p) => p.id)).toEqual(["sam"]);
+  });
+
+  it("puts everyone on an event tagged @all", () => {
+    const people = [
+      { id: "sam", name: "Sam Lee", color: "#2f9e44", face: "initials" as const },
+      { id: "alex", name: "Alex", color: "#1c7ed6", face: "initials" as const },
+      { id: "allison", name: "Allison", color: "#e8590c", face: "initials" as const },
+    ];
+    const ids = (title: string) => taggedPeople(title, people).people.map((p) => p.id);
+    expect(taggedPeople("Family dinner @all", people).title).toBe("Family dinner");
+    expect(ids("Family dinner @all")).toEqual(["sam", "alex", "allison"]);
+    expect(taggedPeople("@All: Beach day", people).title).toBe("Beach day");
+    expect(ids("@Alex @ALL Beach day")).toEqual(["alex", "sam", "allison"]);
+    expect(ids("Dentist @Allison")).toEqual(["allison"]);
+    expect(ids("Fun for all")).toEqual([]);
+    expect(ids("Camp @all-day")).toEqual([]);
+    expect(ids("mail@all today")).toEqual([]);
+    expect(taggedPeople("Dinner @all", [])).toEqual({ people: [], title: "Dinner @all" });
+
+    const named = [...people, { id: "al", name: "All", color: "#1c7ed6", face: "initials" as const }];
+    expect(taggedPeople("Dentist @all", named).people.map((p) => p.id)).toEqual(["al"]);
+
+    const config = defaultConfig();
+    config.familyPeople = { people };
+    config.integrations.google.calendars = [{ id: "home", name: "Home", color: "#1c7ed6", enabled: true, personId: "alex" }];
+    const [dinner] = attachPeople([{ ...event("g:home", "Home"), title: "Dinner @all" }], config);
+    expect(dinner?.title).toBe("Dinner");
+    expect(dinner?.people?.map((p) => p.id)).toEqual(["sam", "alex", "allison"]);
   });
 
   it("lets an event tag win over the person assigned to the calendar", () => {
