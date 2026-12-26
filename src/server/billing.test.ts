@@ -1,3 +1,6 @@
+import { createHmac } from "node:crypto";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 import type Stripe from "stripe";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -56,7 +59,7 @@ describe("billing webhooks", () => {
     retrieve?: (id: string) => Promise<Stripe.Subscription>;
   }) {
     const stripe = {
-      webhooks: { constructEvent: handlers.constructEvent },
+      webhooks: { constructEventAsync: async (body: string, sig: string, secret: string) => handlers.constructEvent(body, sig, secret) },
       subscriptions: { retrieve: handlers.retrieve ?? (async () => ({ id: "sub_x", status: "active", metadata: {} })) },
       customers: { create: vi.fn() },
       checkout: { sessions: { create: vi.fn() } },
@@ -95,6 +98,21 @@ describe("billing webhooks", () => {
     expect(updated?.plan).toBe("paid");
     expect(updated?.stripeCustomerId).toBe("cus_123");
     expect(updated?.stripeSubscriptionId).toBe("sub_123");
+  });
+
+  // Production is a Cloudflare Worker, which gets Stripe's worker build: its synchronous signature check always throws,
+  // so every webhook answered 400 (2026-12-25). The other tests mock the check and can't see that.
+  it("verifies a signed webhook with the Stripe build Cloudflare Workers uses", async () => {
+    const workerBuild = pathToFileURL(path.resolve("node_modules/stripe/esm/stripe.esm.worker.js")).href;
+    const { default: WorkerStripe } = (await import(workerBuild)) as { default: typeof Stripe };
+    setStripeForTests(new WorkerStripe("sk_test_x"));
+    const body = JSON.stringify({ id: "evt_1", object: "event", type: "ping", data: { object: {} } });
+    const sign = (secret: string) => {
+      const t = Math.floor(Date.now() / 1000);
+      return `t=${t},v1=${createHmac("sha256", secret).update(`${t}.${body}`).digest("hex")}`;
+    };
+    await expect(handleStripeWebhook(body, sign("whsec_test"))).resolves.toBeUndefined();
+    await expect(handleStripeWebhook(body, sign("whsec_other"))).rejects.toThrow(/signature/i);
   });
 
   it("applies invoice.paid using parent.subscription_details", async () => {

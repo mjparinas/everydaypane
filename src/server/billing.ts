@@ -153,7 +153,8 @@ export function subscriptionIdFromInvoice(invoice: Stripe.Invoice): string | nul
 export async function handleStripeWebhook(rawBody: string, signature: string): Promise<void> {
   const secret = env.stripeWebhookSecret();
   if (!secret) throw new Error("STRIPE_WEBHOOK_SECRET is not set");
-  const event = stripe().webhooks.constructEvent(rawBody, signature, secret);
+  // Async on purpose: on Cloudflare Workers Stripe signs with SubtleCrypto, and the synchronous constructEvent always throws.
+  const event = await stripe().webhooks.constructEventAsync(rawBody, signature, secret);
 
   switch (event.type) {
     case "checkout.session.completed": {
