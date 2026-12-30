@@ -17,6 +17,14 @@ const NAV = [
   { href: "/blog/", label: "Blog" },
 ] as const;
 
+const OTHER_SITES = [
+  { href: "https://www.getliftsmith.com/", label: "Liftsmith" },
+  { href: "https://www.gradelings.com/", label: "Gradelings" },
+  { href: "https://jetsiege.com/", label: "Jet Siege" },
+  { href: "https://todaywecould.com/", label: "Today We Could" },
+  { href: "https://www.tunedplayer.com/", label: "Tuned" },
+] as const;
+
 /** Label + initials for the header: the profile name when there is one, else a guess from the email (Melvin, 2026-11-27). */
 function accountNavLabel(email: string, profileName?: string): { name: string; initials: string } {
   if (profileName) {
@@ -152,6 +160,16 @@ export function SiteFooter() {
           ]}
         />
       </div>
+      <nav aria-label="Other sites" className="border-t border-line">
+        <div className="mx-auto flex max-w-6xl flex-wrap gap-x-4 gap-y-2 px-4 py-4 text-sm text-soft">
+          <span className="font-semibold text-ink">Other sites</span>
+          {OTHER_SITES.map((site) => (
+            <a key={site.href} href={site.href} className="hover:text-ink">
+              {site.label}
+            </a>
+          ))}
+        </div>
+      </nav>
       <div className="border-t border-line">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-4 text-xs text-soft">
           <p>
