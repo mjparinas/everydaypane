@@ -93,4 +93,4 @@ Open decisions: exact public launch date. Decided: GST/HST is collected through 
 - Plans: `src/lib/plans.ts`, `src/lib/marketingPlans.ts`
 - Signup: `src/server/auth.ts` (`startSignUp`), `src/app/signin/SignInForm.tsx`
 - Billing: `src/server/billing.ts`, `src/app/household/_ui/plan.tsx` (`PlanSettingsCard`, upgrade dialog)
-- SEO: `src/lib/pageMeta.ts`, `src/app/sitemap.ts`, `src/app/robots.ts`
+- SEO: `src/lib/pageMeta.ts`, `src/app/sitemap.ts`, `src/app/robots.ts`, `/llms.txt` (`src/lib/llmsTxt.ts`)
