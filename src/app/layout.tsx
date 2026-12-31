@@ -49,6 +49,9 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   if (!clerkReady) {
     return (
       <html lang="en-CA">
+        <head>
+          <link rel="describedby" href="/llms.txt" />
+        </head>
         <body className="font-sans antialiased">{children}</body>
       </html>
     );
@@ -56,6 +59,9 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     <html lang="en-CA">
+      <head>
+        <link rel="describedby" href="/llms.txt" />
+      </head>
       <body className="font-sans antialiased">
         <AppClerkProvider nonce={nonce}>{children}</AppClerkProvider>
       </body>
